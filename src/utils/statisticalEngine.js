@@ -1079,6 +1079,7 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     modelAgreement: `${agreementCount}/${numActive}`,
     observationsUsed: historyList.length,
     digitForecast,
+    lastDrawnNumber: historyList[0]?.number,
     subModels: {
       historicalFrequency: { probA: Math.round(mHist.probA * 1000) / 10, choice: mHist.choice },
       rollingWindow: { probA: Math.round(mRoll.probA * 1000) / 10, choice: mRoll.choice },

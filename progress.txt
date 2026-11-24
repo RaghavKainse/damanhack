@@ -24,3 +24,10 @@
 - Files Touched: `src/utils/api.js`, `src/App.jsx`, `PRD.md`
 - Verification: 28/28 unit tests passed, 6/6 Aviator tests passed, production Vite build completed cleanly in 1.26s.
 - Next Recommended Task: Task 2.1: Enhance Bayesian Digit Transition Dynamics and Dirichlet priors in `src/utils/engine.js`.
+
+## [2026-11-24 20:54:35] - Iteration #4: Enhance Bayesian Digit Dynamics & Online Feedback
+- Status: COMPLETED
+- Summary: Linked live draw outcomes directly into the 10x10 Bayesian digit transition matrix. Fixed missing `lastDrawnNumber` propagation in `src/utils/statisticalEngine.js` and added robust fallback resolution in `src/utils/engine.js`. Verified Dirichlet-Multinomial conjugate updates across all incoming draws and seed history.
+- Files Touched: `src/utils/statisticalEngine.js`, `src/utils/engine.js`, `PRD.md`
+- Verification: 28/28 unit tests, 6/6 Aviator tests, and seed evaluation passed.
+- Next Recommended Task: Task 2.2: Optimize Multi-Model Confluence Ensemble (Markov + Omission Hazard + Streak Dynamics + Parity Clusters).

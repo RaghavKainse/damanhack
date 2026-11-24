@@ -348,12 +348,19 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     weights.lastTrainedIssue = actualDraw.issueNumber;
   }
 
-  // 4. Update Bayesian 10x10 Transition Matrix
-  if (lastPredictions.lastDrawnNumber !== undefined && lastPredictions.lastDrawnNumber !== null) {
-    const prevNum = parseInt(lastPredictions.lastDrawnNumber, 10);
-    const currNum = actualClass.number;
-    if (!isNaN(prevNum) && !isNaN(currNum) && prevNum >= 0 && prevNum <= 9 && currNum >= 0 && currNum <= 9) {
-      const matrix = getBayesianTransitionMatrix();
+  // 4. Update Bayesian 10x10 Transition Matrix with Dirichlet conjugate update
+  let prevNum = lastPredictions.lastDrawnNumber !== undefined && lastPredictions.lastDrawnNumber !== null
+    ? parseInt(lastPredictions.lastDrawnNumber, 10)
+    : NaN;
+
+  if (isNaN(prevNum) && lastPredictions.rawDraw?.previousNumber !== undefined) {
+    prevNum = parseInt(lastPredictions.rawDraw.previousNumber, 10);
+  }
+
+  const currNum = actualClass.number;
+  if (!isNaN(prevNum) && !isNaN(currNum) && prevNum >= 0 && prevNum <= 9 && currNum >= 0 && currNum <= 9) {
+    const matrix = getBayesianTransitionMatrix();
+    if (matrix && matrix[prevNum]) {
       matrix[prevNum][currNum] = (matrix[prevNum][currNum] || 0) + 1;
       saveBayesianTransitionMatrix(matrix);
     }
