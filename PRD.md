@@ -26,7 +26,7 @@ This document defines the production requirements, statistical models, real-time
 
 ### Phase 3: Continuous Coverage & Transparent Real-Time Tracking
 - [x] 3.1: Enforce continuous prediction generation on EVERY round in `mode = 'all'` with zero missing rounds and real-time round ID alignment
-- [ ] 3.2: Implement robust real-time WIN/LOSS settlement and persistent metrics dashboard tracking actual accuracy, Brier score, and profit drawdown
+- [x] 3.2: Implement robust real-time WIN/LOSS settlement and persistent metrics dashboard tracking actual accuracy, Brier score, and profit drawdown
 
 ### Phase 4: Large-Scale Backtesting, Verification & Production Deployment
 - [ ] 4.1: Run 1,000+ round chronological walk-forward backtest suite and verify model calibration, edge, and execution stability

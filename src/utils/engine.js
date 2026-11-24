@@ -1753,8 +1753,8 @@ export function evaluateHistoryPerformance(list, mode = 'ultra_sniper', targetTy
   let maxWinStreak = 0;
   let goldenBasketHits = 0;
 
-  // Rolling performance window: 100 draws provides deep, transparent audit history with sub-half-second execution
-  const testWindow = Math.min(list.length - 1, 100);
+  // Rolling performance window: up to 200 draws provides deep, transparent audit history with sub-second execution
+  const testWindow = Math.min(list.length - 1, 200);
 
   for (let i = testWindow - 1; i >= 0; i--) {
     const pastData = list.slice(i + 1);
