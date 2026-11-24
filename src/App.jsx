@@ -389,13 +389,29 @@ export default function App() {
       const hasLiveServerMatch = serverState?.success && serverState?.current?.issueNumber && 
         Math.abs((serverState?.current?.endTime || 0) - cycleEnd) < 2500;
 
-      const activeIssue = hasLiveServerMatch 
+      let activeIssue = hasLiveServerMatch 
         ? serverState.current.issueNumber 
         : `${yyyymmdd}${codePrefix}${String(currentDrawIdx).padStart(4, '0')}`;
 
-      const nextIssue = (hasLiveServerMatch && serverState?.next?.issueNumber)
+      // Guarantee activeIssue is strictly aligned to the next upcoming draw after latest history
+      if (historyList && historyList[0]?.issueNumber) {
+        try {
+          const nextAfterHistory = (BigInt(historyList[0].issueNumber) + 1n).toString();
+          if (!hasLiveServerMatch || BigInt(activeIssue) <= BigInt(historyList[0].issueNumber)) {
+            activeIssue = nextAfterHistory;
+          }
+        } catch {}
+      }
+
+      let nextIssue = (hasLiveServerMatch && serverState?.next?.issueNumber)
         ? serverState.next.issueNumber 
         : `${yyyymmdd}${codePrefix}${String(currentDrawIdx + 1).padStart(4, '0')}`;
+
+      try {
+        if (BigInt(nextIssue) <= BigInt(activeIssue)) {
+          nextIssue = (BigInt(activeIssue) + 1n).toString();
+        }
+      } catch {}
 
       // ONLY update React state when the second value ACTUALLY changes!
       if (remSec !== lastSecondRef.current) {
