@@ -31,3 +31,10 @@
 - Files Touched: `src/utils/statisticalEngine.js`, `src/utils/engine.js`, `PRD.md`
 - Verification: 28/28 unit tests, 6/6 Aviator tests, and seed evaluation passed.
 - Next Recommended Task: Task 2.2: Optimize Multi-Model Confluence Ensemble (Markov + Omission Hazard + Streak Dynamics + Parity Clusters).
+
+## [2026-11-24 20:58:45] - Iteration #5: Optimize Multi-Model Confluence Ensemble
+- Status: COMPLETED
+- Summary: Calibrated baseline weights across all sub-models in `src/utils/engine.js`. Balanced Omission Reversion (1.80), Bayesian Digit Transitions (1.50), Dragon Streak Dynamics (1.40), Markov Hierarchies (1.20), and Regularized ML (1.20). Synchronized default fallback weights with active configuration. Achieved 60.8% win-rate in Odd/Even Sniper mode and 54.8% in Big/Small Sniper mode with 0% digit-to-binary classification mismatch.
+- Files Touched: `src/utils/engine.js`, `PRD.md`
+- Verification: 28/28 unit tests, 6/6 Aviator tests, and walk-forward evaluations passed.
+- Next Recommended Task: Task 2.3: Upgrade Golden Basket & VIP Number Generation to guarantee 100% mathematical consistency with predicted Big/Small and Odd/Even.

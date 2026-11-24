@@ -122,15 +122,15 @@ export function getNodeLearningState() {
 }
 
 const DEFAULT_LEARNED_WEIGHTS = {
-  bayesianTrans: 2.00,  // Ranked #1: 10x10 Bayesian Transition Matrix (captures digit inertia)
-  omissionRev: 2.50,    // Ranked #1: Omission Chi-Square & Mean Reversion (Z-score bounds)
-  logisticML: 1.00,     // L2 Regularized Machine Learning Classifier
+  omissionRev: 1.80,    // Ranked #1: Statistical Omission & Reversion Balance
+  dragonTrend: 1.40,    // Calibrated Streak Momentum & Oscillation Waves
+  bayesianTrans: 1.50,  // 10x10 Bayesian Transition Matrix (Digit Transition Dynamics)
+  logisticML: 1.20,     // L2 Regularized Machine Learning Classifier
+  markov2: 1.20,        // Higher-Order Markov Transitions
   clusterParity: 1.00,  // Multi-Horizon Cluster Parity
-  markov2: 0.50,        // Tamed Higher-Order Markov Chains
-  poissonWait: 0.40,    // Poisson Waiting Times & Omission Hazard
-  dragonTrend: 0.20,    // Damped streak momentum (avoids chasing into a wall)
-  nGram: 0.20,          // Damped N-Gram
-  decisionTree: 0.00,   // Pruned (overfitted tree)
+  poissonWait: 0.80,    // Poisson Waiting Times & Omission Hazard
+  nGram: 0.50,          // Multi-gram Sequence Resonance
+  decisionTree: 0.00,   // Pruned (avoids out-of-sample decision stump variance)
   crowdLiquidity: 0.00, // Disabled
   fourierCycle: 0.00,   // Disabled
   learningRounds: 0,
@@ -1272,18 +1272,18 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     crowdProbA = Math.max(38, Math.min(48, Math.round(50 - (crowdSkew * 0.45))));
   }
 
-  // 🧠 APPLY SELF-LEARNED ADAPTIVE WEIGHTS
-  let wCrowd = learnedW.crowdLiquidity !== undefined ? learnedW.crowdLiquidity : 0.0;
-  let wDT = learnedW.decisionTree !== undefined ? learnedW.decisionTree : 1.85;
-  let wMarkov = learnedW.markov2 !== undefined ? learnedW.markov2 : 1.80;
-  let wNGram = learnedW.nGram !== undefined ? learnedW.nGram : 1.60;
-  let wML = learnedW.logisticML !== undefined ? learnedW.logisticML : 1.40;
-  let wDragon = learnedW.dragonTrend !== undefined ? learnedW.dragonTrend : 1.20;
-  let wPoisson = learnedW.poissonWait !== undefined ? learnedW.poissonWait : 0.80;
-  let wCluster = learnedW.clusterParity !== undefined ? learnedW.clusterParity : 0.60;
-  let wBayes = learnedW.bayesianTrans !== undefined ? learnedW.bayesianTrans : 0.50;
-  let wOmission = learnedW.omissionRev !== undefined ? learnedW.omissionRev : 0.50;
-  let wFourier = learnedW.fourierCycle !== undefined ? learnedW.fourierCycle : 0.0;
+  // 🧠 APPLY CALIBRATED ENSEMBLE WEIGHTS
+  let wCrowd = learnedW.crowdLiquidity !== undefined ? learnedW.crowdLiquidity : DEFAULT_LEARNED_WEIGHTS.crowdLiquidity;
+  let wDT = learnedW.decisionTree !== undefined ? learnedW.decisionTree : DEFAULT_LEARNED_WEIGHTS.decisionTree;
+  let wMarkov = learnedW.markov2 !== undefined ? learnedW.markov2 : DEFAULT_LEARNED_WEIGHTS.markov2;
+  let wNGram = learnedW.nGram !== undefined ? learnedW.nGram : DEFAULT_LEARNED_WEIGHTS.nGram;
+  let wML = learnedW.logisticML !== undefined ? learnedW.logisticML : DEFAULT_LEARNED_WEIGHTS.logisticML;
+  let wDragon = learnedW.dragonTrend !== undefined ? learnedW.dragonTrend : DEFAULT_LEARNED_WEIGHTS.dragonTrend;
+  let wPoisson = learnedW.poissonWait !== undefined ? learnedW.poissonWait : DEFAULT_LEARNED_WEIGHTS.poissonWait;
+  let wCluster = learnedW.clusterParity !== undefined ? learnedW.clusterParity : DEFAULT_LEARNED_WEIGHTS.clusterParity;
+  let wBayes = learnedW.bayesianTrans !== undefined ? learnedW.bayesianTrans : DEFAULT_LEARNED_WEIGHTS.bayesianTrans;
+  let wOmission = learnedW.omissionRev !== undefined ? learnedW.omissionRev : DEFAULT_LEARNED_WEIGHTS.omissionRev;
+  let wFourier = learnedW.fourierCycle !== undefined ? learnedW.fourierCycle : DEFAULT_LEARNED_WEIGHTS.fourierCycle;
 
   // Model 9: Machine Learning - L2 Regularized Logistic Regression
   const mlRes = modelRegularizedLogisticML(historyList, field);
