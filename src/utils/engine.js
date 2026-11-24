@@ -1085,9 +1085,8 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     };
   }
 
-  // Extract strictly contiguous draws to prevent cross-gap Markov & pattern corruption
-  const contiguous = getContiguousHistory(historyList);
-  const activeList = contiguous.length >= 5 ? contiguous : historyList.slice(0, 50);
+  // Use deep historical window (up to 100 draws) for rich statistical modeling and multi-horizon signals
+  const activeList = historyList.slice(0, Math.min(historyList.length, 100));
 
   const items = activeList.map(h => classifyNumber(h.number));
   const chronological = [...items].reverse().map(i => i[field]);

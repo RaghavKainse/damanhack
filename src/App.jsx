@@ -196,25 +196,10 @@ export default function App() {
             }
           });
 
-          // Extract unbroken contiguous draws from newest to oldest
-          const contiguous = [combined[0]];
-          for (let i = 1; i < combined.length; i++) {
-            try {
-              const prevIss = BigInt(combined[i - 1].issueNumber);
-              const currIss = BigInt(combined[i].issueNumber);
-              if (prevIss - currIss === 1n) {
-                contiguous.push(combined[i]);
-              } else {
-                break; // Stop at first gap to preserve Markov chain integrity
-              }
-            } catch {
-              break;
-            }
-          }
+          // Maintain deep accumulated historical memory (up to 1,000 draws) without artificial gap truncation
+          const activeCleanList = combined;
 
-          const activeCleanList = contiguous.length >= 10 ? contiguous : combined;
-
-          // 24/7 Continuous Self-Training Catch-Up (Offline/Missed Rounds Experience Replay on clean contiguous history)
+          // 24/7 Continuous Self-Training Catch-Up (Offline/Missed Rounds Experience Replay on deep history)
           try {
             const freshWeights = replayUntrainedHistory(activeCleanList, predictionModeRef.current, targetTypeRef.current);
             setLearnedWeights({ ...freshWeights });
@@ -223,7 +208,7 @@ export default function App() {
           }
 
           try {
-            localStorage.setItem(STORAGE_ACCUM_HISTORY, JSON.stringify(activeCleanList.slice(0, 200)));
+            localStorage.setItem(STORAGE_ACCUM_HISTORY, JSON.stringify(activeCleanList.slice(0, 300)));
           } catch {}
           return activeCleanList;
         });
@@ -359,26 +344,11 @@ export default function App() {
           }
         });
 
-        // Extract unbroken contiguous draws from newest to oldest
-        const contiguous = [combined[0]];
-        for (let i = 1; i < combined.length; i++) {
-          try {
-            const prevIss = BigInt(combined[i - 1].issueNumber);
-            const currIss = BigInt(combined[i].issueNumber);
-            if (prevIss - currIss === 1n) {
-              contiguous.push(combined[i]);
-            } else {
-              break;
-            }
-          } catch {
-            break;
-          }
-        }
-
-        const activeCleanList = contiguous.length >= 10 ? contiguous : combined;
+        // Store deep historical memory without truncating on round gaps
+        const activeCleanList = combined;
 
         try {
-          localStorage.setItem(STORAGE_ACCUM_HISTORY, JSON.stringify(activeCleanList.slice(0, 200)));
+          localStorage.setItem(STORAGE_ACCUM_HISTORY, JSON.stringify(activeCleanList.slice(0, 300)));
         } catch {}
         return activeCleanList;
       });
