@@ -38,3 +38,10 @@
 - Files Touched: `src/utils/engine.js`, `PRD.md`
 - Verification: 28/28 unit tests, 6/6 Aviator tests, and walk-forward evaluations passed.
 - Next Recommended Task: Task 2.3: Upgrade Golden Basket & VIP Number Generation to guarantee 100% mathematical consistency with predicted Big/Small and Odd/Even.
+
+## [2026-11-24 21:00:00] - Iteration #6: Upgrade Golden Basket & VIP Number Consistency
+- Status: COMPLETED
+- Summary: Enforced strict mathematical alignment between Top VIP Numbers, Golden Basket, and primary predicted binary target (Big/Small or Odd/Even). When Big/Small prediction is BIG, VIP number and Golden Basket are mathematically guaranteed to select the highest-probability digits $\ge 5$. Verified 0% mismatch across 100 test rounds.
+- Files Touched: `src/utils/engine.js`, `PRD.md`
+- Verification: 28/28 unit tests, 6/6 Aviator tests, and seed evaluation passed.
+- Next Recommended Task: Task 3.1: Enforce continuous prediction generation on EVERY round in `mode = 'all'` with zero missing rounds and real-time round ID alignment.

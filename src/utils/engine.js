@@ -1535,11 +1535,17 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
     };
   });
 
-  const topNumber = enhancedDigits[0];
-  const secondaryNumbers = enhancedDigits.slice(1, 4);
+  // Filter digits that strictly match the primary prediction to ensure 100% mathematical consistency
+  const isPrimaryBS = targetType === 'bigSmall';
+  const matchingDigits = primary.prediction !== 'NO CLEAR SIGNAL'
+    ? enhancedDigits.filter(d => (isPrimaryBS ? (primary.prediction === 'BIG' ? d.number >= 5 : d.number < 5) : (primary.prediction === 'ODD' ? d.number % 2 !== 0 : d.number % 2 === 0)))
+    : enhancedDigits;
 
-  // Golden Basket: Top 3 numbers together (Effective odds = 3.00x)
-  const goldenBasket = enhancedDigits.slice(0, 3);
+  const topNumber = matchingDigits[0] || enhancedDigits[0];
+  const goldenBasket = matchingDigits.slice(0, 3).length === 3 
+    ? matchingDigits.slice(0, 3) 
+    : enhancedDigits.slice(0, 3);
+  const secondaryNumbers = enhancedDigits.filter(d => !goldenBasket.some(g => g.number === d.number)).slice(0, 3);
   const goldenBasketCoverage = Math.round(goldenBasket.reduce((acc, curr) => acc + curr.prob, 0) * 10) / 10;
   const basketEV = Math.round((((goldenBasketCoverage / 100) * 3.00) - 1.0) * 10000) / 100;
   const basketKelly = calculateKellyFraction(3.00, goldenBasketCoverage / 100, 0.25);
