@@ -308,12 +308,12 @@ export default function App() {
     }
   }, [historyList, predictionMode, targetType, learnedWeights]);
 
-  // Background safety polling (every 10 seconds)
+  // Background safety polling (every 6 seconds for zero lag)
   useEffect(() => {
     loadData();
     const interval = setInterval(() => {
       loadData();
-    }, 10000);
+    }, 6000);
     return () => clearInterval(interval);
   }, [loadData]);
 
@@ -406,11 +406,14 @@ export default function App() {
           prevActiveIssueRef.current = activeIssue;
           setCurrentPeriod(activeIssue);
           setNextPeriod(nextIssue);
+          // Immediate zero-latency trigger on round rollover
+          if (loadDataRef.current) {
+            loadDataRef.current();
+          }
         }
 
-        // When a new round starts, fetch settled draw at remSec = totalDuration - 2, with retry at totalDuration - 5
-        // This gives the official Daman draw server 2-5 seconds to settle RNG and write results
-        if (remSec === totalDuration - 2 || remSec === totalDuration - 5) {
+        // Fetch settled draw at remSec = totalDuration - 2, with fast retries at -4 and -7
+        if (remSec === totalDuration - 2 || remSec === totalDuration - 4 || remSec === totalDuration - 7) {
           loadDataRef.current();
         }
 

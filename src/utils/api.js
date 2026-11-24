@@ -16,6 +16,43 @@ export const GAME_MODES = {
 };
 
 /**
+ * Low-latency concurrent fetch race: queries endpoints with immediate first-success return
+ */
+async function fetchFirstSuccessful(endpoints, validateAndFormat, timeoutMs = 2500) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  const promises = endpoints.map(async (url) => {
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'Accept': 'application/json, text/plain, */*' },
+        cache: 'no-store'
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const formatted = validateAndFormat(json, url);
+      if (formatted && formatted.success) {
+        controller.abort(); // Cancel remaining slow requests once first valid answer arrives
+        return formatted;
+      }
+      throw new Error('Invalid payload');
+    } catch (e) {
+      throw e;
+    }
+  });
+
+  try {
+    const result = await Promise.any(promises);
+    clearTimeout(timeoutId);
+    return result;
+  } catch {
+    clearTimeout(timeoutId);
+    return null;
+  }
+}
+
+/**
  * Fetch official server game state (exact current issue, next issue, and exact endTime timestamp)
  */
 export async function fetchGameState(gameCode = 'WinGo_30S') {
@@ -26,37 +63,22 @@ export async function fetchGameState(gameCode = 'WinGo_30S') {
     `https://api.allorigins.win/raw?url=${encodeURIComponent(`https://draw.ar-lottery06.com/WinGo/${gameCode}.json?ts=${ts}`)}`
   ];
 
-  for (const endpoint of endpoints) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
-
-      const res = await fetch(endpoint, {
-        signal: controller.signal,
-        headers: { 'Accept': 'application/json, text/plain, */*' }
-      });
-      clearTimeout(timeoutId);
-
-      if (res.ok) {
-        const json = await res.json();
-        if (json.current && json.current.issueNumber) {
-          return {
-            success: true,
-            source: endpoint.startsWith('/draw-api') ? 'Vite Live Proxy' : 'Direct Server',
-            current: json.current,
-            previous: json.previous,
-            next: json.next,
-            intervalMinute: json.intervalMinute,
-            state: json.state
-          };
-        }
-      }
-    } catch {
-      // try next
+  const result = await fetchFirstSuccessful(endpoints, (json, url) => {
+    if (json?.current?.issueNumber) {
+      return {
+        success: true,
+        source: url.startsWith('/draw-api') ? 'Vite Live Proxy' : 'Direct Server',
+        current: json.current,
+        previous: json.previous,
+        next: json.next,
+        intervalMinute: json.intervalMinute,
+        state: json.state
+      };
     }
-  }
+    return null;
+  }, 2500);
 
-  return { success: false };
+  return result || { success: false };
 }
 
 /**
@@ -70,50 +92,36 @@ export async function fetchLiveHistory(gameCode = 'WinGo_30S') {
     `https://api.allorigins.win/raw?url=${encodeURIComponent(`https://draw.ar-lottery06.com/WinGo/${gameCode}/GetHistoryIssuePage.json?ts=${ts}`)}`
   ];
 
-  for (const endpoint of endpoints) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+  const result = await fetchFirstSuccessful(endpoints, (json, url) => {
+    if (json?.data?.list && Array.isArray(json.data.list) && json.data.list.length > 0) {
+      const validatedList = json.data.list
+        .filter(item => validateDraw(item).valid)
+        .map(item => {
+          const v = validateDraw(item);
+          return {
+            issueNumber: v.issueNumber,
+            number: String(v.number),
+            colour: v.colour,
+            timestamp: v.timestamp
+          };
+        });
 
-      const res = await fetch(endpoint, {
-        signal: controller.signal,
-        headers: { 'Accept': 'application/json, text/plain, */*' }
-      });
-      clearTimeout(timeoutId);
-
-      if (res.ok) {
-        const json = await res.json();
-        if (json.data && Array.isArray(json.data.list) && json.data.list.length > 0) {
-          const validatedList = json.data.list
-            .filter(item => validateDraw(item).valid)
-            .map(item => {
-              const v = validateDraw(item);
-              return {
-                issueNumber: v.issueNumber,
-                number: String(v.number),
-                colour: v.colour,
-                timestamp: v.timestamp
-              };
-            });
-
-          if (validatedList.length > 0) {
-            return {
-              success: true,
-              source: endpoint.startsWith('/draw-api') ? 'Daman Live CDN' : 'Direct Server',
-              list: validatedList,
-              totalPage: json.data.totalPage,
-              totalCount: json.data.totalCount,
-              serviceTime: json.serviceTime || Date.now()
-            };
-          }
-        }
+      if (validatedList.length > 0) {
+        return {
+          success: true,
+          source: url.startsWith('/draw-api') ? 'Daman Live CDN' : 'Direct Server',
+          list: validatedList,
+          totalPage: json.data.totalPage,
+          totalCount: json.data.totalCount,
+          serviceTime: json.serviceTime || Date.now()
+        };
       }
-    } catch {
-      // Try next endpoint
     }
-  }
+    return null;
+  }, 2800);
 
-  // Never pass simulated data as real live draw data
+  if (result) return result;
+
   return {
     success: false,
     source: 'Offline / Network Disconnected',
@@ -195,23 +203,34 @@ export async function recordPredictionSettlement(settlementData) {
     'http://localhost:4001/api/record-prediction-result'
   ];
 
-  for (const ep of endpoints) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 2500);
+
+  const promises = endpoints.map(async (ep) => {
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
       const res = await fetch(ep, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settlementData),
         signal: controller.signal
       });
-      clearTimeout(timeoutId);
       if (res.ok) {
         const json = await res.json();
         return { success: true, ...json };
       }
-    } catch {}
+      throw new Error(`HTTP ${res.status}`);
+    } catch (e) {
+      throw e;
+    }
+  });
+
+  try {
+    const result = await Promise.any(promises);
+    clearTimeout(timeoutId);
+    return result;
+  } catch {
+    clearTimeout(timeoutId);
+    return { success: false };
   }
-  return { success: false };
 }
 
