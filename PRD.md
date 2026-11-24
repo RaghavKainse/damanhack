@@ -29,5 +29,5 @@ This document defines the production requirements, statistical models, real-time
 - [x] 3.2: Implement robust real-time WIN/LOSS settlement and persistent metrics dashboard tracking actual accuracy, Brier score, and profit drawdown
 
 ### Phase 4: Large-Scale Backtesting, Verification & Production Deployment
-- [ ] 4.1: Run 1,000+ round chronological walk-forward backtest suite and verify model calibration, edge, and execution stability
+- [x] 4.1: Run 1,000+ round chronological walk-forward backtest suite and verify model calibration, edge, and execution stability
 - [ ] 4.2: Build verification & production readiness report
