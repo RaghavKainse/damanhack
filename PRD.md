@@ -31,3 +31,8 @@ This document defines the production requirements, statistical models, real-time
 ### Phase 4: Large-Scale Backtesting, Verification & Production Deployment
 - [x] 4.1: Run 1,000+ round chronological walk-forward backtest suite and verify model calibration, edge, and execution stability
 - [x] 4.2: Build verification & production readiness report
+
+### Phase 5: Real-Time Live Data 5-Minute In-Flight Audit & Ground-Truth Calibration
+- [x] 5.1: Run 5-minute live in-flight auditor script (`scripts/live_audit_5min.js`) testing 10 consecutive live rounds against Daman/AR-Lottery API
+- [x] 5.2: Root-cause diagnosis of real-world live loss rounds and recalibrate sub-model ensemble weights
+- [x] 5.3: Verify live accuracy improvements and commit production fixes

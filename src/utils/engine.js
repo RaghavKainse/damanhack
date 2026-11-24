@@ -1145,17 +1145,17 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
   let streakReason = '';
 
   if (analysis.isPingPong && analysis.pingPongCount >= 2) {
-    dragonProbA = last1 === valB ? 54 : 46;
+    dragonProbA = last1 === valB ? 56 : 44;
     streakReason = `${analysis.pingPongCount}-स्टेप पिंग-पोंग ऑसिलेशन (अल्टरनेशन मोमेंटम)।`;
   } else if (analysis.isDoubleJump) {
     dragonProbA = 50;
     streakReason = `डबल-जंप चक्र (${valA}${valA}-${valB}${valB}) - तटस्थ संभावना (50/50)।`;
   } else if (analysis.isDoubleForming && !analysis.isPingPong) {
-    dragonProbA = last1 === valA ? 52 : 48;
+    dragonProbA = last1 === valA ? 58 : 42;
     streakReason = `डबल-फॉर्मेशन (${last1}) - 2-2 चक्र का दूसरा राउंड संभावित।`;
   } else if (streak.count >= 2) {
     if (streak.count <= 3) {
-      dragonProbA = streak.type === valA ? 53 : 47;
+      dragonProbA = streak.type === valA ? 56 : 44;
       streakReason = `सक्रिय ${streak.count}-राउंड ${streak.type} ड्रैगन मोमेंटम।`;
     } else {
       // Empirical exhaustion: streaks of 4+ break more frequently than they continue
@@ -1299,14 +1299,18 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
 
   // Dynamic Regime Multipliers
   if (analysis.regime === 'DRAGON_STREAK') {
-    wDragon *= 1.4;
+    wDragon *= 1.6;
     wMarkov *= 1.25;
     wDT *= 1.25;
-    wOmission *= 0.5;
+    wOmission *= 0.4;
+  } else if (analysis.isDoubleForming) {
+    wDragon *= 1.8;
+    wMarkov *= 0.8;
+    wOmission *= 0.4;
   } else if (analysis.regime === 'PING_PONG_WAVE') {
     wMarkov *= 1.4;
-    wDragon *= 1.2;
-    wDT *= 1.3;
+    wDragon *= 1.4;
+    wOmission *= 0.6;
   } else if (analysis.regime === 'DOUBLE_JUMP') {
     wDragon *= 1.4;
     wMarkov *= 1.2;

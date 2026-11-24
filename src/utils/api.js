@@ -164,6 +164,22 @@ export function generateSimulatedList(count = 30) {
  * Fetches deep historical draws (up to 5,000+ rounds) from local storage adapter or MongoDB
  */
 export async function fetchFullDayServerHistory(limit = 5000) {
+  if (typeof window === 'undefined') {
+    try {
+      const { storage } = await import('../../server/storage.js');
+      await storage.init();
+      const list = await storage.getHistory(limit);
+      if (list && list.length > 0) {
+        return {
+          success: true,
+          source: storage.isMongoConnected ? 'MongoDB Atlas' : 'Local Storage',
+          count: list.length,
+          list
+        };
+      }
+    } catch {}
+  }
+
   const endpoints = [
     `/api/history?limit=${limit}`,
     `/api/learning/history?limit=${limit}`,
