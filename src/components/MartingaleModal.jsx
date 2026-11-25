@@ -114,7 +114,7 @@ export default function MartingaleModal({ isOpen, onClose, language }) {
               {isHi ? 'गणितीय पूंजी प्रबंधन एवं रिस्क कैलकुलेटर' : 'Quantitative Capital Sizing & Risk Planner'}
             </h3>
             <p style={{ fontSize: '0.76rem', color: '#94a3b8' }}>
-              {isHi ? 'शून्य-रुइन क्वार्टर-केली मॉडल बनाम 3X मार्टिंगेल विश्लेषण' : 'Quarter-Kelly Zero Ruin Staking vs Geometric Martingale Analysis'}
+              {isHi ? 'फ्रैक्शनल क्वार्टर-केली मॉडल बनाम 3X मार्टिंगेल विश्लेषण' : 'Fractional Quarter-Kelly Risk Sizing vs Geometric Martingale Analysis'}
             </p>
           </div>
         </div>
@@ -332,13 +332,13 @@ export default function MartingaleModal({ isOpen, onClose, language }) {
                 textAlign: 'center'
               }}>
                 <div style={{ fontSize: '0.68rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: 800 }}>
-                  {isHi ? 'रुइन (कंगाल होने का) जोखिम' : 'Risk of Ruin'}
+                  {isHi ? 'न्यूनतम ड्रॉडाउन जोखिम' : 'Bounded Drawdown'}
                 </div>
                 <div className="font-mono glow-text-cyan" style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--neon-cyan)', marginTop: '4px' }}>
-                  &lt; 0.01%
+                  0.25×
                 </div>
                 <div style={{ fontSize: '0.7rem', color: '#cbd5e1' }}>
-                  {isHi ? 'अति सुरक्षित सुरक्षा कवच' : 'Zero-Ruin Guardrail'}
+                  {isHi ? 'फ्रैक्शनल केली कैपिंग' : 'Fractional Kelly Cap'}
                 </div>
               </div>
             </div>
@@ -360,10 +360,10 @@ export default function MartingaleModal({ isOpen, onClose, language }) {
                   <strong>{isHi ? 'फॉर्मूला:' : 'Formula:'}</strong> <code>f* = 0.25 × [(b × p - q) / b]</code> — {isHi ? 'जहाँ b = 0.96 (1.96x ऑड्स), p = जीत संभावना, q = हार संभावना।' : 'where b = 0.96 (1.96x odds), p = win prob, q = loss prob.'}
                 </li>
                 <li>
-                  <strong>{isHi ? 'ड्रॉडउन सुरक्षा:' : 'Drawdown Protection:'}</strong> {isHi ? 'फुल-केली में 50% गिरावट का जोखिम रहता है, जबकि क्वार्टर-केली 75% तक उतार-चढ़ाव कम करके ज्यामितीय ग्रोथ को सुरक्षित रखता है।' : 'Full-Kelly has a 50% peak-to-trough drawdown risk; Quarter-Kelly cuts volatility by 75% while capturing 93% of optimal geometric growth.'}
+                  <strong>{isHi ? 'ड्रॉडउन सुरक्षा:' : 'Drawdown Protection:'}</strong> {isHi ? 'फुल-केली में 50% गिरावट का जोखिम रहता है, जबकि क्वार्टर-केली 75% तक उतार-चढ़ाव कम करके पूंजी की गिरावट को सीमित करता है।' : 'Full-Kelly carries high variance; Quarter-Kelly cuts stake volatility by 75% to limit sharp drawdowns.'}
                 </li>
                 <li>
-                  <strong>{isHi ? 'हारे तो छोटा दांव:' : 'Adaptive Sizing:'}</strong> {isHi ? 'हारने पर बैलेंस घटता है तो दांव अपने आप छोटा हो जाता है, जिससे खाता कभी खाली नहीं हो सकता।' : 'When balance dips, the stake automatically scales down in rupee terms, making bankruptcy mathematically impossible.'}
+                  <strong>{isHi ? 'हारे तो छोटा दांव:' : 'Adaptive Sizing:'}</strong> {isHi ? 'हारने पर बैलेंस घटता है तो दांव अपने आप छोटा हो जाता है, जिससे ड्रॉडाउन धीमा रहता है (नकारात्मक EV वाले दांव में दीर्घकालिक हानि संभव है)।' : 'When balance dips, stakes scale down proportionally relative to remaining funds (though negative-EV bets still carry long-term loss risk).'}
                 </li>
               </ul>
             </div>

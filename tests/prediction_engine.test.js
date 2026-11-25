@@ -50,7 +50,9 @@ import {
   detectOverfitting,
   calculateShannonEntropy,
   checkCircuitBreaker,
-  calculateDieboldMarianoTest
+  calculateDieboldMarianoTest,
+  analyzeFullHistoricalDataset,
+  optimizeEnsembleWalkForward
 } from '../src/utils/engine.js';
 
 import { DualStorageAdapter } from '../server/storage.js';
@@ -823,6 +825,71 @@ async function runTestSuite() {
     const smallDigits = pred.digitForecast.numberProbabilities.filter(d => !d.isBig);
     for (const sd of smallDigits) {
       assert(sd.prob > 4.0, 'Small digits must not be artificially crushed by Big/Small lean');
+    }
+  });
+
+  // -------------------------------------------------------------
+  // Test Group 24: Full Historical Dataset Analysis & Optimizer
+  // -------------------------------------------------------------
+  console.log('\n📌 GROUP 24: Deep Historical Dataset Statistical Profiler & Walk-Forward Optimizer');
+
+  it('Analyzes complete historical dataset metrics honestly without fabricating 1-year data', () => {
+    const sampleHistory = [];
+    for (let i = 0; i < 120; i++) {
+      const issue = (20261124100050120n - BigInt(i)).toString();
+      sampleHistory.push({
+        issueNumber: issue,
+        number: String((i * 7 + (i % 3)) % 10),
+        timestamp: Date.now() - i * 30000
+      });
+    }
+
+    const report = analyzeFullHistoricalDataset(sampleHistory);
+    assert.strictEqual(report.metadata.totalDraws, 120);
+    assert.strictEqual(report.metadata.isFullYearAvailable, false, 'Must never falsely claim 1 year on partial data');
+    assert.strictEqual(report.digitFrequencies.length, 10);
+    assert.strictEqual(report.digitGaps.length, 10);
+    assert(typeof report.chiSquareTest.chiSquare === 'number');
+    assert(report.topSequences.order2.length > 0);
+    assert(report.binaryTrends.last20.bigPercent >= 0);
+
+    const opt = optimizeEnsembleWalkForward(sampleHistory, 'bigSmall');
+    assert.strictEqual(opt.success, true);
+    assert(opt.roundsEvaluated > 50);
+    assert(opt.bestConfig && opt.bestConfig.optimizedWeights);
+    assert(typeof opt.bestConfig.winRate === 'number');
+  });
+
+  // -------------------------------------------------------------
+  // Test Group 25: Zero-Skip Every-Round Coverage & Transparent Losses
+  // -------------------------------------------------------------
+  console.log('\n📌 GROUP 25: Every-Round Zero-Skip Coverage & Transparent Result Tracking');
+
+  it('Predicts every single round without abstaining in alwaysPredict / all mode and never hides losses', () => {
+    const sampleHistory = [];
+    for (let i = 0; i < 80; i++) {
+      const issue = (20261124100050080n - BigInt(i)).toString();
+      sampleHistory.push({
+        issueNumber: issue,
+        number: String((i * 3 + 1) % 10)
+      });
+    }
+
+    const directPred = generateCalibratedPrediction(sampleHistory, 'bigSmall', null, { alwaysPredict: true });
+    assert.notStrictEqual(directPred.prediction, 'NO CLEAR SIGNAL');
+    assert.strictEqual(directPred.action, 'CONFIRMED_BET');
+    assert(directPred.predictedNumber >= 0 && directPred.predictedNumber <= 9);
+    assert(directPred.probA > 0 && directPred.probA < 1);
+    assert(directPred.confidence >= 50 && directPred.confidence <= 62);
+
+    const perf = evaluateHistoryPerformance(sampleHistory, 'all', 'bigSmall');
+    assert.strictEqual(perf.skippedRounds, 0, 'Every-round mode must have 0 skipped rounds');
+    assert.strictEqual(perf.totalWins + perf.totalLosses, perf.totalBets, 'All decided wins and losses must sum strictly to totalBets');
+    assert.strictEqual(perf.logs.length, perf.totalBets);
+    for (const row of perf.logs) {
+      assert.notStrictEqual(row.action, 'NO_CLEAR_SIGNAL');
+      assert(typeof row.probabilityPercent === 'number');
+      assert(row.predictedNumber >= 0 && row.predictedNumber <= 9);
     }
   });
 

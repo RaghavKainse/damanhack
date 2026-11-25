@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import confetti from 'canvas-confetti';
 
 import Header from './components/Header';
 import LiveTimerCard from './components/LiveTimerCard';
 import PredictionHero from './components/PredictionHero';
 import FullDayAnalytics from './components/FullDayAnalytics';
-import CrowdLiquidityCard from './components/CrowdLiquidityCard';
+import HistoricalDeepAnalytics from './components/HistoricalDeepAnalytics';
 import SelfLearningMatrix from './components/SelfLearningMatrix';
 import AccuracyMetrics from './components/AccuracyMetrics';
 import TrendRoadmap from './components/TrendRoadmap';
@@ -14,22 +14,58 @@ import AviatorPredictor from './components/AviatorPredictor';
 import MartingaleModal from './components/MartingaleModal';
 import ManualModal from './components/ManualModal';
 
-import { fetchLiveHistory, fetchGameState, fetchFullDayServerHistory, recordPredictionSettlement, GAME_MODES } from './utils/api';
-import { 
-  generatePrediction, 
-  getMartingalePlan, 
+import {
+  fetchLiveHistory,
+  fetchGameState,
+  fetchFullDayServerHistory,
+  fetchPredictionAudits,
+  recordPredictionSettlement,
+  GAME_MODES
+} from './utils/api';
+import {
+  generatePrediction,
+  getMartingalePlan,
   evaluateHistoryPerformance,
   classifyNumber,
   getLearnedWeights,
   updateLearningFromOutcome,
   replayUntrainedHistory,
-  resetLearnedWeights
+  resetLearnedWeights,
+  analyzeFullHistoricalDataset,
+  optimizeEnsembleWalkForward
 } from './utils/engine';
 import { soundManager } from './utils/audio';
 import { INITIAL_SEED_HISTORY } from './data/seedHistory';
 
-const STORAGE_ACCUM_HISTORY = 'wingo_accumulated_history_v3';
 const STORAGE_CLOCK_OFFSET = 'wingo_server_clock_offset_v3';
+
+function getGamePrefix(gameCode) {
+  if (gameCode === 'WinGo_1M') return '10001';
+  if (gameCode === 'WinGo_3M') return '10002';
+  if (gameCode === 'WinGo_5M') return '10003';
+  return '10005';
+}
+
+function getAccumStorageKey(gameCode) {
+  return `wingo_accumulated_history_v4_${gameCode || 'WinGo_30S'}`;
+}
+
+function matchesGamePrefix(issueNumber, gameCode) {
+  const s = String(issueNumber || '');
+  return s.length < 13 || s.slice(8, 13) === getGamePrefix(gameCode);
+}
+
+function sortHistoryDesc(list) {
+  return [...list].sort((a, b) => {
+    try {
+      const aBig = BigInt(a.issueNumber);
+      const bBig = BigInt(b.issueNumber);
+      return aBig > bBig ? -1 : (aBig < bBig ? 1 : 0);
+    } catch {
+      return String(b.issueNumber || '').localeCompare(String(a.issueNumber || ''));
+    }
+  });
+}
 
 function getSavedClockOffset() {
   if (typeof window === 'undefined') return 0;
@@ -47,30 +83,42 @@ function getSavedClockOffset() {
   }
 }
 
-function getInitialHistory() {
-  if (typeof window === 'undefined') return INITIAL_SEED_HISTORY || [];
+function getInitialHistory(gameCode = 'WinGo_30S') {
+  const fallback = gameCode === 'WinGo_30S' ? (INITIAL_SEED_HISTORY || []) : [];
+  if (typeof window === 'undefined') return fallback;
   try {
-    const raw = localStorage.getItem(STORAGE_ACCUM_HISTORY);
+    const raw = localStorage.getItem(getAccumStorageKey(gameCode));
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length >= 20) {
-        // Discard stale cached history if seed data is newer
-        if (INITIAL_SEED_HISTORY && INITIAL_SEED_HISTORY.length > 0) {
-          const seedLatest = BigInt(INITIAL_SEED_HISTORY[0].issueNumber);
-          const cachedLatest = BigInt(parsed[0].issueNumber);
-          if (cachedLatest >= seedLatest) {
-            return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const filtered = parsed.filter(item => matchesGamePrefix(item?.issueNumber, gameCode));
+        if (filtered.length >= 10) {
+          if (gameCode === 'WinGo_30S' && fallback.length > 0) {
+            try {
+              const seedLatest = BigInt(fallback[0].issueNumber);
+              const cachedLatest = BigInt(filtered[0].issueNumber);
+              if (cachedLatest >= seedLatest) {
+                return filtered;
+              }
+            } catch {
+              return filtered;
+            }
+          } else {
+            return filtered;
           }
         }
       }
     }
   } catch {}
-  return INITIAL_SEED_HISTORY || [];
+  return fallback;
 }
 
 export default function App() {
   const [selectedGame, setSelectedGame] = useState('WinGo_30S');
-  const [historyList, setHistoryList] = useState(getInitialHistory);
+  const [historyList, setHistoryList] = useState(() => getInitialHistory('WinGo_30S'));
+  const [liveAudits, setLiveAudits] = useState([]);
+  const [optimizationReport, setOptimizationReport] = useState(null);
+  const [isOptimizing, setIsOptimizing] = useState(false);
   const [isLive, setIsLive] = useState(true);
   const [dataSource, setDataSource] = useState('Connecting to Daman...');
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -111,6 +159,10 @@ export default function App() {
   // Live state tracking refs to prevent stale closure traps
   const predictionRef = useRef(prediction);
   predictionRef.current = prediction;
+  const historyListRef = useRef(historyList);
+  historyListRef.current = historyList;
+  const selectedGameRef = useRef(selectedGame);
+  selectedGameRef.current = selectedGame;
   const learnedWeightsRef = useRef(learnedWeights);
   learnedWeightsRef.current = learnedWeights;
   const predictionModeRef = useRef(predictionMode);
@@ -133,12 +185,16 @@ export default function App() {
   const loadData = useCallback(async (isManualRefresh = false) => {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
+    const activeGame = selectedGame;
     if (isManualRefresh) setIsRefreshing(true);
     try {
       const [historyRes, stateRes] = await Promise.all([
-        fetchLiveHistory(selectedGame),
-        fetchGameState(selectedGame)
+        fetchLiveHistory(activeGame),
+        fetchGameState(activeGame)
       ]);
+
+      // Discard stale response if user switched games mid-flight
+      if (activeGame !== selectedGameRef.current) return;
 
       // Cache official game state and synchronize clock against server round boundary
       if (stateRes && stateRes.success && stateRes.current) {
@@ -159,45 +215,53 @@ export default function App() {
 
       // 2. Process draw history and check for settled results
       if (historyRes && historyRes.list && historyRes.list.length > 0) {
+        const cleanIncoming = historyRes.list.filter(x => matchesGamePrefix(x?.issueNumber, activeGame));
+        if (cleanIncoming.length === 0) return;
+
         setIsLive(historyRes.success);
         setDataSource(historyRes.source);
 
-        const latestDraw = historyRes.list[0];
+        const latestDraw = cleanIncoming[0];
         if (latestDraw) {
-          // Settle active prediction FIRST before updating historical cache
+          // Settle ALL newly arrived rounds chronologically (even if tab missed intermediate polls)
           if (prevIssueRef.current && prevIssueRef.current !== latestDraw.issueNumber) {
-            if (handleNewResultArrivalRef.current) {
-              handleNewResultArrivalRef.current(latestDraw);
+            let newDraws = [];
+            try {
+              const prevBig = BigInt(prevIssueRef.current);
+              newDraws = cleanIncoming.filter(d => {
+                try {
+                  return BigInt(d.issueNumber) > prevBig;
+                } catch {
+                  return false;
+                }
+              });
+            } catch {
+              newDraws = [latestDraw];
+            }
+            newDraws.reverse(); // Chronological oldest-first order
+            for (const settledDraw of newDraws) {
+              if (handleNewResultArrivalRef.current) {
+                handleNewResultArrivalRef.current(settledDraw);
+              }
             }
           }
           prevIssueRef.current = latestDraw.issueNumber;
         }
 
-        // Merge and accumulate deep history, strictly sorted descending
+        // Merge and accumulate complete game-scoped history, strictly sorted descending (up to 25,000 draws)
         setHistoryList(prev => {
-          const combined = [...historyRes.list];
-          const seen = new Set(historyRes.list.map(x => x.issueNumber));
+          const combined = [...cleanIncoming];
+          const seen = new Set(cleanIncoming.map(x => x.issueNumber));
           for (const item of prev) {
+            if (!item?.issueNumber || !matchesGamePrefix(item.issueNumber, activeGame)) continue;
             if (!seen.has(item.issueNumber)) {
               combined.push(item);
               seen.add(item.issueNumber);
             }
-            if (combined.length >= 1000) break;
+            if (combined.length >= 25000) break;
           }
 
-          // Sort strictly newest first
-          combined.sort((a, b) => {
-            try {
-              const aBig = BigInt(a.issueNumber);
-              const bBig = BigInt(b.issueNumber);
-              return aBig > bBig ? -1 : (aBig < bBig ? 1 : 0);
-            } catch {
-              return b.issueNumber.localeCompare(a.issueNumber);
-            }
-          });
-
-          // Maintain deep accumulated historical memory (up to 1,000 draws) without artificial gap truncation
-          const activeCleanList = combined;
+          const activeCleanList = sortHistoryDesc(combined);
 
           // 24/7 Continuous Self-Training Catch-Up (Offline/Missed Rounds Experience Replay on deep history)
           try {
@@ -208,7 +272,7 @@ export default function App() {
           }
 
           try {
-            localStorage.setItem(STORAGE_ACCUM_HISTORY, JSON.stringify(activeCleanList.slice(0, 300)));
+            localStorage.setItem(getAccumStorageKey(activeGame), JSON.stringify(activeCleanList.slice(0, 1000)));
           } catch {}
           return activeCleanList;
         });
@@ -219,7 +283,7 @@ export default function App() {
       isFetchingRef.current = false;
       if (isManualRefresh) setIsRefreshing(false);
     }
-  }, [selectedGame]);
+  }, [selectedGame, totalDuration]);
 
   // Handle new round settlement & trigger self-learning adaptation
   const handleNewResultArrival = (newDraw) => {
@@ -227,8 +291,10 @@ export default function App() {
     const currentWeights = learnedWeightsRef.current;
     const currentMode = predictionModeRef.current;
     const currentTarget = targetTypeRef.current;
+    const activeGame = selectedGameRef.current;
+    const currentHist = historyListRef.current;
     const classified = classifyNumber(newDraw.number);
-    
+
     // 1. Online reinforcement learning: update weights & Bayesian matrix dynamically from active prediction!
     let freshWeights = currentWeights;
     if (activePred) {
@@ -236,23 +302,25 @@ export default function App() {
       setLearnedWeights({ ...freshWeights });
     }
 
-    // 2. Continuous local data persistence: append confirmed result to local historical memory
+    // 2. Continuous local data persistence: append confirmed result to game-scoped historical memory
     setHistoryList(currentHistory => {
-      const merged = [newDraw, ...currentHistory.filter(h => h.issueNumber !== newDraw.issueNumber)].slice(0, 10000);
+      const merged = [
+        newDraw,
+        ...currentHistory.filter(h => h.issueNumber !== newDraw.issueNumber && matchesGamePrefix(h.issueNumber, activeGame))
+      ].slice(0, 25000);
       try {
-        localStorage.setItem(STORAGE_ACCUM_HISTORY, JSON.stringify(merged.slice(0, 200)));
+        localStorage.setItem(getAccumStorageKey(activeGame), JSON.stringify(merged.slice(0, 1000)));
       } catch {}
       return merged;
     });
 
-    // 3. Check if previous prediction was active (if action was WAIT_SKIP or NO_CLEAR_SIGNAL, 0 LOSS safe pass!)
+    // 3. Track settled prediction win/loss & audio/visual alert
     if (activePred && activePred.action === 'CONFIRMED_BET') {
       const actualTarget = currentTarget === 'bigSmall' ? classified.bigSmall : classified.oddEven;
       const isWin = activePred.prediction === actualTarget;
       if (isWin) {
         setLossStreak(0);
         soundManager.playWin();
-        // Confetti burst!
         confetti({
           particleCount: 85,
           spread: 75,
@@ -270,22 +338,44 @@ export default function App() {
       const actualTarget = currentTarget === 'bigSmall' ? classified.bigSmall : classified.oddEven;
       const isSkip = !activePred || activePred.action === 'NO_CLEAR_SIGNAL' || activePred.action === 'WAIT_SKIP' || activePred.prediction === 'NO CLEAR SIGNAL';
       const isWin = isSkip ? null : (activePred?.prediction === actualTarget);
-      
+      const predictedNumber = activePred?.predictedNumber ?? activePred?.topNumber?.number ?? null;
+      const predictedNumberProb = activePred?.predictedNumberProb ?? activePred?.topNumber?.prob ?? null;
+      const probPercent = activePred?.probabilityPercent ?? activePred?.confidence ?? 50;
+
       const payload = {
         targetIssue: String(newDraw.issueNumber),
+        gameCode: activeGame,
         predicted: activePred?.prediction || 'NO CLEAR SIGNAL',
+        predictedNumber,
+        predictedNumberProb,
         actual: actualTarget,
         actualNumber: classified.number,
-        probA: (activePred?.signals?.markov2?.a ?? 50) / 100,
+        probA: activePred?.ensembleProbA ?? ((activePred?.probabilities?.sideA ?? 50) / 100),
+        probabilityPercent: probPercent,
         confidence: activePred?.confidence || 50,
         action: activePred?.action || 'NO_CLEAR_SIGNAL',
         isWin,
         predictionMode: currentMode,
         targetType: currentTarget,
+        signals: activePred?.signals || null,
+        lastDrawnNumber: activePred?.lastDrawnNumber ?? currentHist?.[0]?.number ?? null,
         rawDraw: newDraw
       };
 
-      recordPredictionSettlement(payload);
+      const optimisticAudit = {
+        ...payload,
+        timestamp: Date.now(),
+        exactHit: predictedNumber !== null && Number(predictedNumber) === classified.number
+      };
+      setLiveAudits(prev => [optimisticAudit, ...prev.filter(a => a.targetIssue !== payload.targetIssue)].slice(0, 1000));
+
+      recordPredictionSettlement(payload).then(() => {
+        fetchPredictionAudits(1000, activeGame).then(res => {
+          if (res?.success && Array.isArray(res.audits) && activeGame === selectedGameRef.current) {
+            setLiveAudits(res.audits);
+          }
+        }).catch(() => {});
+      });
     } catch (e) {
       console.warn('Real-time settlement sync error:', e);
     }
@@ -297,7 +387,7 @@ export default function App() {
     setLearnedWeights({ ...resetW });
   };
 
-  // Re-calculate predictions whenever historyList, predictionMode, targetType, OR learnedWeights change
+  // Re-calculate predictions & walk-forward performance whenever historyList, mode, targetType, OR weights change
   useEffect(() => {
     if (historyList && historyList.length > 0) {
       const pred = generatePrediction(historyList, predictionMode, targetType, learnedWeights);
@@ -305,8 +395,90 @@ export default function App() {
 
       const perf = evaluateHistoryPerformance(historyList, predictionMode, targetType, learnedWeights);
       setPerformance(perf);
+    } else {
+      setPrediction(null);
+      setPerformance(null);
     }
   }, [historyList, predictionMode, targetType, learnedWeights]);
+
+  // Comprehensive statistical analysis across the entire loaded historical dataset
+  const deepAnalysis = useMemo(() => {
+    return analyzeFullHistoricalDataset(historyList);
+  }, [historyList]);
+
+  // Run chronological walk-forward weight optimization across available historical data
+  const handleRunOptimization = useCallback(() => {
+    const activeHist = historyListRef.current;
+    if (!activeHist || activeHist.length < 40) return;
+    setIsOptimizing(true);
+    setTimeout(() => {
+      try {
+        const report = optimizeEnsembleWalkForward(activeHist, targetTypeRef.current);
+        setOptimizationReport(report);
+        if (report?.success && report?.bestConfig?.optimizedWeights) {
+          setLearnedWeights(prev => ({
+            ...prev,
+            ...report.bestConfig.optimizedWeights
+          }));
+        }
+      } catch (e) {
+        console.warn('Walk-forward optimization error:', e);
+      } finally {
+        setIsOptimizing(false);
+      }
+    }, 20);
+  }, []);
+
+  // On startup & whenever selectedGame changes: isolate local cache + load deep server history & live audits
+  useEffect(() => {
+    let isMounted = true;
+    prevIssueRef.current = null;
+    prevActiveIssueRef.current = null;
+    gameStateRef.current = null;
+    lastRefreshedIssueRef.current = '';
+    setHistoryList(getInitialHistory(selectedGame));
+    setLiveAudits([]);
+    setOptimizationReport(null);
+
+    fetchFullDayServerHistory(25000, selectedGame).then(res => {
+      if (!isMounted || !res?.success || !Array.isArray(res.list) || res.list.length === 0) return;
+      const cleanServer = res.list.filter(x => matchesGamePrefix(x?.issueNumber, selectedGame));
+      if (cleanServer.length === 0) return;
+
+      setHistoryList(prev => {
+        const combined = [];
+        const seen = new Set();
+        for (const item of prev) {
+          if (!item?.issueNumber || !matchesGamePrefix(item.issueNumber, selectedGame)) continue;
+          if (!seen.has(item.issueNumber)) {
+            combined.push(item);
+            seen.add(item.issueNumber);
+          }
+        }
+        for (const item of cleanServer) {
+          if (!seen.has(item.issueNumber)) {
+            combined.push(item);
+            seen.add(item.issueNumber);
+          }
+          if (combined.length >= 25000) break;
+        }
+
+        const activeCleanList = sortHistoryDesc(combined);
+        try {
+          localStorage.setItem(getAccumStorageKey(selectedGame), JSON.stringify(activeCleanList.slice(0, 1000)));
+        } catch {}
+        return activeCleanList;
+      });
+    }).catch(() => {});
+
+    fetchPredictionAudits(1000, selectedGame).then(res => {
+      if (isMounted && res?.success && Array.isArray(res.audits)) {
+        setLiveAudits(res.audits);
+      }
+    }).catch(() => {});
+
+    return () => { isMounted = false; };
+  }, [selectedGame]);
 
   // Background safety polling (every 6 seconds for zero lag)
   useEffect(() => {
@@ -316,45 +488,6 @@ export default function App() {
     }, 6000);
     return () => clearInterval(interval);
   }, [loadData]);
-
-  // On startup: populate deep historical memory from verified server storage
-  useEffect(() => {
-    let isMounted = true;
-    fetchFullDayServerHistory(500).then(res => {
-      if (!isMounted || !res.success || !res.list || res.list.length === 0) return;
-      setHistoryList(prev => {
-        const combined = [...prev];
-        const seen = new Set(prev.map(x => x.issueNumber));
-        for (const item of res.list) {
-          if (!seen.has(item.issueNumber)) {
-            combined.push(item);
-            seen.add(item.issueNumber);
-          }
-          if (combined.length >= 1000) break;
-        }
-
-        // Sort strictly newest first
-        combined.sort((a, b) => {
-          try {
-            const aBig = BigInt(a.issueNumber);
-            const bBig = BigInt(b.issueNumber);
-            return aBig > bBig ? -1 : (aBig < bBig ? 1 : 0);
-          } catch {
-            return b.issueNumber.localeCompare(a.issueNumber);
-          }
-        });
-
-        // Store deep historical memory without truncating on round gaps
-        const activeCleanList = combined;
-
-        try {
-          localStorage.setItem(STORAGE_ACCUM_HISTORY, JSON.stringify(activeCleanList.slice(0, 300)));
-        } catch {}
-        return activeCleanList;
-      });
-    }).catch(() => {});
-    return () => { isMounted = false; };
-  }, []);
 
   loadDataRef.current = loadData;
 
@@ -368,7 +501,7 @@ export default function App() {
       const cycleEnd = (Math.floor(serverNow / durationMs) + 1) * durationMs;
       const cycleStart = cycleEnd - durationMs;
       const remainingMs = Math.max(0, cycleEnd - serverNow);
-      
+
       // Countdown smoothly from totalDuration down to 1
       const remSec = Math.max(0, Math.min(totalDuration, Math.ceil(remainingMs / 1000)));
 
@@ -378,33 +511,30 @@ export default function App() {
       const secSinceMidnightUTC = Math.floor((cycleStart - midnightUTC) / 1000);
       const currentDrawIdx = Math.floor(secSinceMidnightUTC / totalDuration) + 1;
       const yyyymmdd = cycleStartDate.toISOString().slice(0, 10).replace(/-/g, '');
-
-      let codePrefix = '10005';
-      if (selectedGame === 'WinGo_1M') codePrefix = '10001';
-      else if (selectedGame === 'WinGo_3M') codePrefix = '10002'; // Official AR-Lottery 3M code
-      else if (selectedGame === 'WinGo_5M') codePrefix = '10003'; // Official AR-Lottery 5M code
+      const codePrefix = getGamePrefix(selectedGame);
 
       // Align active and next issues with official live game state when available
       const serverState = gameStateRef.current;
-      const hasLiveServerMatch = serverState?.success && serverState?.current?.issueNumber && 
+      const hasLiveServerMatch = serverState?.success && serverState?.current?.issueNumber &&
         Math.abs((serverState?.current?.endTime || 0) - cycleEnd) < 2500;
 
-      let activeIssue = hasLiveServerMatch 
-        ? serverState.current.issueNumber 
+      let activeIssue = hasLiveServerMatch
+        ? serverState.current.issueNumber
         : `${yyyymmdd}${codePrefix}${String(currentDrawIdx).padStart(4, '0')}`;
 
       // Guarantee activeIssue is strictly aligned to the next upcoming draw after latest history
-      if (historyList && historyList[0]?.issueNumber) {
+      const latestIssue = historyListRef.current?.[0]?.issueNumber;
+      if (latestIssue && matchesGamePrefix(latestIssue, selectedGame)) {
         try {
-          const nextAfterHistory = (BigInt(historyList[0].issueNumber) + 1n).toString();
-          if (!hasLiveServerMatch || BigInt(activeIssue) <= BigInt(historyList[0].issueNumber)) {
+          const nextAfterHistory = (BigInt(latestIssue) + 1n).toString();
+          if (!hasLiveServerMatch || BigInt(activeIssue) <= BigInt(latestIssue)) {
             activeIssue = nextAfterHistory;
           }
         } catch {}
       }
 
       let nextIssue = (hasLiveServerMatch && serverState?.next?.issueNumber)
-        ? serverState.next.issueNumber 
+        ? serverState.next.issueNumber
         : `${yyyymmdd}${codePrefix}${String(currentDrawIdx + 1).padStart(4, '0')}`;
 
       try {
@@ -442,11 +572,11 @@ export default function App() {
         const currentPred = predictionRef.current;
         if (remSec === 12 && currentPred && activeIssue !== lastSpokenPeriodRef.current) {
           soundManager.speakPrediction(
-            currentPred.prediction, 
-            currentPred.confidence, 
+            currentPred.prediction,
+            currentPred.confidence,
             currentPred.action,
             currentPred.topNumber?.number,
-            currentPred.badge === 'ULTRA_SNIPER'
+            currentPred.badge === 'HIGH_CONVICTION' || currentPred.badge === 'ULTRA_SNIPER'
           );
           lastSpokenPeriodRef.current = activeIssue;
         }
@@ -543,13 +673,13 @@ export default function App() {
             language={language}
           />
 
-          {/* 2.2 💰 Crowd Liquidity & House Risk Monitor */}
-          <CrowdLiquidityCard
-            crowdLiquidity={prediction?.crowdLiquidity}
-            targetType={targetType}
+          {/* 2.2 📊 Complete Historical Dataset Analytics & Walk-Forward Optimizer */}
+          <HistoricalDeepAnalytics
+            deepAnalysis={deepAnalysis}
+            optimizationReport={optimizationReport}
+            onRunOptimization={handleRunOptimization}
+            isOptimizing={isOptimizing}
             language={language}
-            remainingSeconds={remainingSeconds}
-            totalDuration={totalDuration}
           />
 
           {/* 2.5 🧠 Self-Learning Neural Matrix */}
@@ -563,6 +693,7 @@ export default function App() {
           {/* 3. Accuracy & Performance Metrics */}
           <AccuracyMetrics
             performance={performance}
+            liveAudits={liveAudits}
             language={language}
           />
 
@@ -576,6 +707,8 @@ export default function App() {
           {/* 5. Detailed Audit Log & History Table */}
           <HistoryTable
             historyLogs={performance?.logs}
+            liveAudits={liveAudits}
+            targetType={targetType}
             language={language}
           />
         </>

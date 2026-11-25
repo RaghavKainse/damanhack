@@ -84,9 +84,10 @@ export function createMetricsServer(port = 4001) {
       }
 
       if (url.pathname === '/api/learning/history' || url.pathname === '/api/history') {
-        const limit = Math.min(10000, Math.max(10, parseInt(url.searchParams.get('limit') || '5000', 10)));
+        const limit = Math.min(50000, Math.max(10, parseInt(url.searchParams.get('limit') || '10000', 10)));
         const offset = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10));
-        const history = await storage.getHistory(limit, offset);
+        const gameCode = url.searchParams.get('gameCode') || 'WinGo_30S';
+        const history = await storage.getHistory(limit, offset, gameCode);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ success: true, count: history.length, limit, offset, list: history }));
         return;
@@ -140,14 +141,16 @@ export function createMetricsServer(port = 4001) {
             await storage.saveRound(rawDraw);
 
             const classified = classifyNumber(rawDraw.number);
-            const actualBS = classified.bigSmall;
+            const targetType = data.targetType === 'oddEven' ? 'oddEven' : 'bigSmall';
+            const actualTarget = targetType === 'oddEven' ? classified.oddEven : classified.bigSmall;
+            const valA = targetType === 'oddEven' ? 'ODD' : 'BIG';
             const predicted = data.predicted || 'NO CLEAR SIGNAL';
             const action = data.action || 'CONFIRMED_BET';
             const isSkip = action === 'NO_CLEAR_SIGNAL' || action === 'WAIT_SKIP' || predicted === 'NO CLEAR SIGNAL';
-            const isWin = isSkip ? null : (predicted === actualBS);
+            const isWin = isSkip ? null : (predicted === actualTarget);
 
             const probA = typeof data.probA === 'number' ? data.probA : 0.50;
-            const actualBinary = actualBS === 'BIG' ? 1.0 : 0.0;
+            const actualBinary = actualTarget === valA ? 1.0 : 0.0;
             const brierError = Math.round(Math.pow(probA - actualBinary, 2) * 10000) / 10000;
             const boundedP = Math.max(1e-6, Math.min(1 - 1e-6, probA));
             const logLossError = Math.round(-(actualBinary * Math.log(boundedP) + (1 - actualBinary) * Math.log(1 - boundedP)) * 10000) / 10000;
@@ -156,10 +159,14 @@ export function createMetricsServer(port = 4001) {
 
             const auditRecord = {
               targetIssue,
+              targetType,
               predicted,
-              actual: actualBS,
+              predictedNumber: data.predictedNumber ?? null,
+              predictedNumberProb: data.predictedNumberProb ?? null,
+              actual: actualTarget,
               actualNumber: classified.number,
               probA,
+              probabilityPercent: data.probabilityPercent ?? (predicted === valA ? Math.round(probA * 1000) / 10 : Math.round((1 - probA) * 1000) / 10),
               isWin,
               action,
               brierError,
@@ -173,7 +180,14 @@ export function createMetricsServer(port = 4001) {
             const daily = await storage.updateDailyProgress(auditRecord);
 
             try {
-              const freshWeights = updateLearningFromOutcome({ prediction: predicted }, rawDraw);
+              const freshWeights = updateLearningFromOutcome({
+                prediction: predicted,
+                action,
+                targetType,
+                signals: data.signals || {},
+                lastDrawnNumber: data.lastDrawnNumber,
+                rawDraw
+              }, rawDraw);
               saveLearnedWeights(freshWeights);
               await storage.saveLearningState(freshWeights, getBayesianTransitionMatrix());
             } catch {}
@@ -228,8 +242,9 @@ export function createMetricsServer(port = 4001) {
       }
 
       if (url.pathname === '/api/learning/prediction') {
-        const history = await storage.getHistory(300);
-        const pred = generateCalibratedPrediction(history, 'bigSmall');
+        const gameCode = url.searchParams.get('gameCode') || 'WinGo_30S';
+        const history = await storage.getHistory(1500, 0, gameCode);
+        const pred = generateCalibratedPrediction(history, 'bigSmall', getLearnedWeights(), { alwaysPredict: true });
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(pred, null, 2));
         return;
@@ -242,9 +257,10 @@ export function createMetricsServer(port = 4001) {
         return;
       }
 
-      if (url.pathname === '/api/learning/audits') {
-        const limit = parseInt(url.searchParams.get('limit') || '50', 10);
-        const audits = await storage.getPredictionAudits(limit);
+      if (url.pathname === '/api/learning/audits' || url.pathname === '/api/audits') {
+        const limit = parseInt(url.searchParams.get('limit') || '500', 10);
+        const gameCode = url.searchParams.get('gameCode') || 'WinGo_30S';
+        const audits = await storage.getPredictionAudits(limit, gameCode);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ count: audits.length, audits }, null, 2));
         return;

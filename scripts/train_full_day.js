@@ -87,8 +87,9 @@ async function runTraining() {
     console.warn('Live fetch warning:', err.message);
   }
 
-  // 3. Load entire verified history sorted chronologically
-  const rawHistory = await storage.getHistory(1000);
+  // 3. Load entire verified WinGo_30S history sorted chronologically
+  const weightsOnly = process.argv.includes('--weights-only');
+  const rawHistory = await storage.getHistory(25000, 0, 'WinGo_30S');
   console.log(`\n📚 Total Verified Rounds in Database: ${rawHistory.length}`);
 
   if (rawHistory.length < 15) {
@@ -108,13 +109,17 @@ async function runTraining() {
     }
   });
 
-  // 4. Load or initialize learning state
+  // 4. Initialize clean baseline learning weights when replaying from scratch (or repair polluted state)
   const previousState = await storage.loadLearningState();
-  if (previousState) {
+  const hasCorruptedHistory = Array.isArray(previousState?.weights?.accuracyHistory) &&
+    previousState.weights.accuracyHistory.length >= 4 &&
+    previousState.weights.accuracyHistory.every(x => Number(x) === 0);
+
+  if (previousState && !hasCorruptedHistory && !weightsOnly) {
     setNodeLearningState(previousState.weights, previousState.matrix);
     console.log(`🧠 Loaded prior learning weights from ${previousState.source}`);
   } else {
-    console.log('🌱 Initializing foundational prior weights and uniform Bayesian transition matrix.');
+    console.log('🌱 Initializing clean balanced prior weights and fresh Bayesian transition matrix.');
   }
 
   let weights = getLearnedWeights();
@@ -149,15 +154,17 @@ async function runTraining() {
     // Strictly past slice: all rounds up to i-1, ordered newest first
     const pastSlice = historyChrono.slice(0, i).reverse();
 
-    // Generate prediction using calibrated model & current weights
-    const pred = generatePrediction(pastSlice, 'ultra_sniper', 'bigSmall', weights);
+    // Generate prediction using every-round calibrated model & current weights
+    const pred = generatePrediction(pastSlice, 'all', 'bigSmall', weights);
     const classified = classifyNumber(currentDraw.number);
     const actualBS = classified.bigSmall;
     const isWin = pred.prediction === actualBS;
     const isSkip = pred.action === 'NO_CLEAR_SIGNAL' || pred.action === 'WAIT_SKIP';
 
-    // Calculate prediction error
-    const probBig = pred.probabilities?.BIG ?? 0.50;
+    // Calculate prediction error using calibrated ensemble probability
+    const probBig = typeof pred.ensembleProbA === 'number'
+      ? pred.ensembleProbA
+      : ((pred.probabilities?.BIG ?? 50) / 100);
     const actualBinary = actualBS === 'BIG' ? 1.0 : 0.0;
     const brier = Math.pow(probBig - actualBinary, 2);
 
@@ -195,12 +202,18 @@ async function runTraining() {
 
     auditsToSave.push({
       targetIssue: String(currentDraw.issueNumber),
+      gameCode: 'WinGo_30S',
       predicted: pred.prediction,
+      predictedNumber: pred.predictedNumber ?? pred.topNumber?.number ?? null,
+      predictedNumberProb: pred.predictedNumberProb ?? pred.topNumber?.prob ?? null,
       actual: actualBS,
       actualNumber: classified.number,
       probA: probBig,
+      probabilityPercent: pred.probabilityPercent ?? pred.confidence,
+      confidence: pred.confidence,
       isWin,
       action: pred.action,
+      targetType: 'bigSmall',
       brierError: Math.round(brier * 10000) / 10000,
       timestamp: currentDraw.timestamp || Date.now()
     });
@@ -215,9 +228,11 @@ async function runTraining() {
     : 50.0;
   dailyRollup.completionPercent = Math.min(100.0, Math.round((dailyRollup.totalDrawsProcessed / 2880) * 1000) / 10);
 
-  // 5. Persist to MongoDB Atlas in fast batch transactions
-  console.log(`💾 Committing ${auditsToSave.length} audited rounds to MongoDB Atlas...`);
-  await storage.savePredictionAuditsBatch(auditsToSave);
+  // 5. Persist to storage
+  if (!weightsOnly) {
+    console.log(`💾 Committing ${auditsToSave.length} audited rounds to storage...`);
+    await storage.savePredictionAuditsBatch(auditsToSave);
+  }
   await storage.saveDailyRollup(dailyRollup);
 
   saveLearnedWeights(weights);
@@ -257,9 +272,9 @@ async function runTraining() {
   console.log(`   - Settled Wins / Losses:    ${savedDaily.winCount} W / ${savedDaily.lossCount} L`);
   console.log(`   - Active Hourly Buckets:    ${Object.keys(savedDaily.hourlyBuckets || {}).length} hours logged`);
 
-  // 7. Generate Live Prediction for Next Upcoming Draw
-  const latestHistory = await storage.getHistory(300);
-  const nextPred = generateCalibratedPrediction(latestHistory, 'bigSmall', weights);
+  // 7. Generate Live Prediction for Next Upcoming Draw (Every-Round mode)
+  const latestHistory = await storage.getHistory(300, 0, 'WinGo_30S');
+  const nextPred = generateCalibratedPrediction(latestHistory, 'bigSmall', weights, { alwaysPredict: true });
   const nextIssue = nextPred.targetIssue;
 
   console.log('\n===============================================================');

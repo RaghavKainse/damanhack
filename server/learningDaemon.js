@@ -81,9 +81,9 @@ class LearningDaemon {
     }
 
     if (history.length >= 20) {
-      const initialPred = generateCalibratedPrediction(history, 'bigSmall', this.learnedWeights);
+      const initialPred = generateCalibratedPrediction(history, 'bigSmall', this.learnedWeights, { alwaysPredict: true });
       this.pendingPredictions.set(initialPred.targetIssue, initialPred);
-      console.log(`🎯 Active Baseline Prediction for Issue #${initialPred.targetIssue}: ${initialPred.prediction} (${initialPred.calibratedConfidence}%) | Action: ${initialPred.action}`);
+      console.log(`🎯 Active Baseline Prediction for Issue #${initialPred.targetIssue}: ${initialPred.prediction} #${initialPred.predictedNumber} (${initialPred.calibratedConfidence}%) | Action: ${initialPred.action}`);
     }
 
     this.isRunning = true;
@@ -272,11 +272,15 @@ class LearningDaemon {
       const auditRecord = {
         targetIssue: issueStr,
         predicted: pred,
+        predictedNumber: predObj.predictedNumber,
+        predictedNumberProb: predObj.predictedNumberProb,
         actual: actualBS,
         actualNumber: classified.number,
         probA,
+        probabilityPercent: pred === 'BIG' ? Math.round(probA * 1000) / 10 : Math.round((1 - probA) * 1000) / 10,
         isWin,
         action: predObj.action,
+        edgeStatus: predObj.edgeStatus,
         brierError: Math.round(brierErr * 10000) / 10000,
         logLossError: Math.round(logLossErr * 10000) / 10000,
         driftDetected: drift.driftDetected,
@@ -290,7 +294,7 @@ class LearningDaemon {
       await storage.updateDailyProgress(auditRecord);
 
       const hitStr = isSkip ? '➖ SKIP' : (isWin ? '✅ HIT' : '❌ MISS');
-      console.log(`🎯 Settlement [#${issueStr}]: Action: [${predObj.action}] | Pred: ${pred} | Actual: ${actualBS} (${classified.number}) | ${hitStr} | Brier: ${brierErr.toFixed(4)} | Drift: ${drift.driftDetected ? '⚠️ DRIFT' : 'OK'}`);
+      console.log(`🎯 Settlement [#${issueStr}]: Action: [${predObj.action}] | Pred: ${pred} #${predObj.predictedNumber ?? '-'} | Actual: ${actualBS} (${classified.number}) | ${hitStr} | Brier: ${brierErr.toFixed(4)} | Drift: ${drift.driftDetected ? '⚠️ DRIFT' : 'OK'}`);
 
       // 2. Online reinforcement weight adaptation & Bayesian matrix persistence
       try {
@@ -303,9 +307,9 @@ class LearningDaemon {
       }
     }
 
-    // 3. Generate and enqueue prediction for next round
-    const history = await storage.getHistory(300);
-    const nextPred = generateCalibratedPrediction(history, 'bigSmall', this.learnedWeights);
+    // 3. Generate and enqueue prediction for next round (Every round covered without skipping)
+    const history = await storage.getHistory(1500, 0, this.gameCode);
+    const nextPred = generateCalibratedPrediction(history, 'bigSmall', this.learnedWeights, { alwaysPredict: true });
     this.pendingPredictions.set(nextPred.targetIssue, nextPred);
 
     // Bound pending predictions map size

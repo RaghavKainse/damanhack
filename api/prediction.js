@@ -16,9 +16,10 @@ export default async function handler(req, res) {
     if (state) {
       setNodeLearningState(state.weights, state.matrix);
     }
-    const history = await storage.getHistory(300);
+    const gameCode = req.query?.gameCode || 'WinGo_30S';
+    const history = await storage.getHistory(2000, 0, gameCode);
     const weights = getLearnedWeights();
-    const pred = generateCalibratedPrediction(history, 'bigSmall', weights);
+    const pred = generateCalibratedPrediction(history, 'bigSmall', weights, { alwaysPredict: true });
     return res.status(200).json(pred);
   } catch (err) {
     return res.status(500).json({ error: err.message });

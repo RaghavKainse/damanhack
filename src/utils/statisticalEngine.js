@@ -345,28 +345,35 @@ export function modelRegularizedLogisticML(historyList, field = 'bigSmall') {
   const chron = rawChron.length > maxTrain ? rawChron.slice(-maxTrain) : rawChron;
   const N = chron.length;
 
+  // Pre-classify once and build prefix sum for O(1) rolling window lookup
+  const isAVec = new Uint8Array(N);
+  const prefixA = new Int32Array(N + 1);
+  for (let idx = 0; idx < N; idx++) {
+    const isA = classifyNumber(chron[idx].number)[field] === valA ? 1 : 0;
+    isAVec[idx] = isA;
+    prefixA[idx + 1] = prefixA[idx] + isA;
+  }
+
   const X = [];
   const Y = [];
+  let runLen = 1;
 
   for (let i = 3; i < N; i++) {
-    const y = classifyNumber(chron[i].number)[field] === valA ? 1 : 0;
-    const l1 = classifyNumber(chron[i - 1].number)[field] === valA ? 1 : -1;
-    const l2 = classifyNumber(chron[i - 2].number)[field] === valA ? 1 : -1;
-    const l3 = classifyNumber(chron[i - 3].number)[field] === valA ? 1 : -1;
-
-    let s = 1;
-    const lastF = classifyNumber(chron[i - 1].number)[field];
-    for (let k = i - 2; k >= 0; k--) {
-      if (classifyNumber(chron[k].number)[field] === lastF) s++;
-      else break;
+    if (i > 1) {
+      runLen = isAVec[i - 1] === isAVec[i - 2] ? runLen + 1 : 1;
     }
-    const streakSign = lastF === valA ? 1 : -1;
-    const streakFeat = (streakSign * Math.min(s, 5)) / 5.0;
+    const y = isAVec[i];
+    const l1 = isAVec[i - 1] ? 1 : -1;
+    const l2 = isAVec[i - 2] ? 1 : -1;
+    const l3 = isAVec[i - 3] ? 1 : -1;
+
+    const streakSign = isAVec[i - 1] ? 1 : -1;
+    const streakFeat = (streakSign * Math.min(runLen, 5)) / 5.0;
 
     const rStart = Math.max(0, i - 10);
-    const rSlice = chron.slice(rStart, i);
-    const rCountA = rSlice.filter(c => classifyNumber(c.number)[field] === valA).length;
-    const rollingFeat = (rCountA / rSlice.length) - 0.50;
+    const rLen = i - rStart;
+    const rCountA = prefixA[i] - prefixA[rStart];
+    const rollingFeat = (rCountA / rLen) - 0.50;
 
     X.push([1.0, l1, l2, l3, streakFeat, rollingFeat]);
     Y.push(y);
@@ -974,19 +981,20 @@ export function runChronologicalWalkForward(historyList, field = 'bigSmall', tar
 // 6. CALIBRATED ENSEMBLE WITH "NO RELIABLE EDGE" GATER
 // -------------------------------------------------------------
 
-export function generateCalibratedPrediction(historyList, field = 'bigSmall', customWeights = null) {
+export function generateCalibratedPrediction(historyList, field = 'bigSmall', customWeights = null, options = {}) {
+  const { alwaysPredict = false } = options || {};
   const isBS = field === 'bigSmall';
   const valA = isBS ? 'BIG' : 'ODD';
   const valB = isBS ? 'SMALL' : 'EVEN';
 
   const defaultWeights = {
-    HistoricalFrequency: 1.0,
-    RollingWindow: 0.8,
-    BayesianBetaBinomial: 1.25,
-    MarkovTransition: 1.30,
-    ExponentiallyWeighted: 0.85,
-    PatternSequence: 1.10,
-    RegularizedLogisticML: 1.20,
+    HistoricalFrequency: 0.90,
+    RollingWindow: 0.85,
+    BayesianBetaBinomial: 1.15,
+    MarkovTransition: 1.45,
+    ExponentiallyWeighted: 0.95,
+    PatternSequence: 1.05,
+    RegularizedLogisticML: 1.00,
     StatisticalBaseline: 0.0 // Baseline control does not vote in predictive ensemble
   };
   const weights = customWeights || defaultWeights;
@@ -1001,13 +1009,13 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
   const mBase = modelStatisticalBaseline(historyList, field);
 
   const subModels = [
-    { key: 'HistoricalFrequency', res: mHist, weight: weights.HistoricalFrequency !== undefined ? weights.HistoricalFrequency : 1.0 },
-    { key: 'RollingWindow', res: mRoll, weight: weights.RollingWindow !== undefined ? weights.RollingWindow : 0.8 },
-    { key: 'BayesianBetaBinomial', res: mBayes, weight: weights.BayesianBetaBinomial !== undefined ? weights.BayesianBetaBinomial : 1.25 },
-    { key: 'MarkovTransition', res: mMarkov, weight: weights.MarkovTransition !== undefined ? weights.MarkovTransition : 1.30 },
-    { key: 'ExponentiallyWeighted', res: mEWMA, weight: weights.ExponentiallyWeighted !== undefined ? weights.ExponentiallyWeighted : 0.85 },
-    { key: 'PatternSequence', res: mPat, weight: weights.PatternSequence !== undefined ? weights.PatternSequence : 1.10 },
-    { key: 'RegularizedLogisticML', res: mML, weight: weights.RegularizedLogisticML !== undefined ? weights.RegularizedLogisticML : 1.20 },
+    { key: 'HistoricalFrequency', res: mHist, weight: weights.HistoricalFrequency !== undefined ? weights.HistoricalFrequency : 0.90 },
+    { key: 'RollingWindow', res: mRoll, weight: weights.RollingWindow !== undefined ? weights.RollingWindow : 0.85 },
+    { key: 'BayesianBetaBinomial', res: mBayes, weight: weights.BayesianBetaBinomial !== undefined ? weights.BayesianBetaBinomial : 1.15 },
+    { key: 'MarkovTransition', res: mMarkov, weight: weights.MarkovTransition !== undefined ? weights.MarkovTransition : 1.45 },
+    { key: 'ExponentiallyWeighted', res: mEWMA, weight: weights.ExponentiallyWeighted !== undefined ? weights.ExponentiallyWeighted : 0.95 },
+    { key: 'PatternSequence', res: mPat, weight: weights.PatternSequence !== undefined ? weights.PatternSequence : 1.05 },
+    { key: 'RegularizedLogisticML', res: mML, weight: weights.RegularizedLogisticML !== undefined ? weights.RegularizedLogisticML : 1.00 },
     { key: 'StatisticalBaseline', res: mBase, weight: weights.StatisticalBaseline !== undefined ? weights.StatisticalBaseline : 0.0 }
   ];
 
@@ -1029,53 +1037,74 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
   const rawDelta = Math.abs(ensembleProbA - 0.50);
   const entropy = calculateShannonEntropy(ensembleProbA);
 
-  const prediction = ensembleProbA >= 0.5 ? valA : valB;
+  // Neutral tie-breaking if ensembleProbA === 0.50: use last drawn parity instead of biased default
+  let prediction;
+  if (Math.abs(ensembleProbA - 0.50) < 1e-9 && historyList && historyList.length > 0) {
+    const lastN = parseInt(historyList[0].number, 10);
+    prediction = (lastN % 2 === 0) ? valB : valA;
+  } else {
+    prediction = ensembleProbA >= 0.5 ? valA : valB;
+  }
   const agreementCount = prediction === valA ? votesA : (numActive - votesA);
 
   // Evidence Level & Gating Rule:
-  // If raw delta < 2.0% (prob between 48.0% and 52.0%), entropy > 0.985, or consensus split (< 60%),
-  // signal NO_CLEAR_SIGNAL / NO RELIABLE EDGE
   let evidenceLevel = 'INSUFFICIENT';
   let action = 'NO_CLEAR_SIGNAL';
+  let edgeStatus = 'LOW_EDGE_EQUILIBRIUM';
 
   if (rawDelta >= 0.035 && agreementCount >= Math.ceil(numActive * 0.70) && entropy <= 0.975) {
     evidenceLevel = 'HIGH';
     action = 'CONFIRMED_BET';
+    edgeStatus = 'HIGH_CONFLUENCE';
   } else if (rawDelta >= 0.020 && agreementCount >= Math.ceil(numActive * 0.60) && entropy <= 0.985) {
     evidenceLevel = 'MODERATE';
     action = 'CONFIRMED_BET';
+    edgeStatus = 'MODERATE_LEAN';
+  } else if (alwaysPredict) {
+    // Continuous Every-Round Coverage Mode: never skips any round, outputs directional lean + honest low-edge tag
+    evidenceLevel = rawDelta >= 0.01 ? 'LOW_LEAN' : 'EQUILIBRIUM';
+    action = 'CONFIRMED_BET';
+    edgeStatus = 'NEAR_EQUILIBRIUM_LOW_EDGE';
   } else {
     evidenceLevel = 'INSUFFICIENT';
     action = 'NO_CLEAR_SIGNAL';
+    edgeStatus = 'INSUFFICIENT_EDGE';
   }
 
-  // Calibrated Probability & Confidence:
-  // If evidence is insufficient (abstain), confidence is strictly 50.0% (uninformative null).
-  // Otherwise, bounded strictly within realistic 51.5% - 58.5% empirical range. Never fabricated 90%+!
+  // Calibrated Probability & Confidence: strictly empirical without artificial inflation
   const calibratedConfidence = action === 'NO_CLEAR_SIGNAL'
     ? 50.0
-    : Math.min(58.5, Math.max(50.0, Math.round((50.0 + rawDelta * 100 * 0.75) * 10) / 10));
+    : Math.min(62.0, Math.max(50.0, Math.round((50.0 + rawDelta * 100 * 0.85) * 10) / 10));
 
   // Discrete 0-9 Digit Probability Calculation (Independent from Big/Small)
   const digitForecast = calculateDiscreteDigitProbabilities(historyList);
+  const matchingDigits = digitForecast.numberProbabilities.filter(d => (isBS ? (prediction === 'BIG' ? d.isBig : !d.isBig) : (prediction === 'ODD' ? d.isOdd : !d.isOdd)));
+  const alignedTopNumber = matchingDigits[0] || digitForecast.topNumber;
 
   const predictionId = `pred_${(historyList[0]?.issueNumber || '0')}_${Date.now().toString(36).slice(-4)}`;
 
   return {
     predictionId,
+    targetType: field,
     targetIssue: historyList[0]?.issueNumber ? (BigInt(historyList[0].issueNumber) + 1n).toString() : 'Next',
     timestamp: Date.now(),
     action,
+    edgeStatus,
+    alwaysPredict: Boolean(alwaysPredict),
     prediction: action === 'NO_CLEAR_SIGNAL' ? 'NO CLEAR SIGNAL' : prediction,
+    predictedNumber: alignedTopNumber?.number ?? digitForecast.topNumber?.number ?? 0,
+    predictedNumberProb: alignedTopNumber?.prob ?? digitForecast.topNumber?.prob ?? 10.0,
+    probA: Math.round(ensembleProbA * 10000) / 10000,
     probabilities: {
       [valA]: Math.round(ensembleProbA * 1000) / 1000,
       [valB]: Math.round(ensembleProbB * 1000) / 1000
     },
     calibratedConfidence,
+    confidence: calibratedConfidence,
     rawDelta: Math.round(rawDelta * 10000) / 100,
     entropy,
     evidenceLevel,
-    selectedModel: 'ScientificEnsemble_v4',
+    selectedModel: alwaysPredict ? 'ScientificEnsemble_EveryRound_v5' : 'ScientificEnsemble_v4',
     modelAgreement: `${agreementCount}/${numActive}`,
     observationsUsed: historyList.length,
     digitForecast,
@@ -1321,5 +1350,476 @@ export function analyzeMarketOdds(marketType, modelProb, customOdds = null, samp
     kellyStakePercent: kelly.stakePercent,
     fullKelly: kelly.fullKelly,
     verdict: isValuableOpportunity ? 'POSITIVE_EXPECTED_VALUE' : 'NEGATIVE_EXPECTED_VALUE_OR_NO_EDGE'
+  };
+}
+
+// -------------------------------------------------------------
+// 9. COMPLETE HISTORICAL DATASET ANALYZER (NON-FABRICATED)
+// -------------------------------------------------------------
+
+function formatIssueDateStr(issueStr) {
+  if (!issueStr || String(issueStr).length < 8) return 'Unknown';
+  const s = String(issueStr);
+  return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+}
+
+/**
+ * Computes full-dataset frequencies, gaps/omissions, streaks, N-gram sequences,
+ * multi-window trends, Chi-square uniformity test, and probabilities across EVERY available round.
+ * Never fabricates missing historical dates; accurately reports actual dataset span.
+ */
+export function analyzeFullHistoricalDataset(historyList) {
+  if (!historyList || historyList.length === 0) {
+    return {
+      metadata: {
+        totalDraws: 0,
+        earliestIssue: null,
+        latestIssue: null,
+        earliestDate: null,
+        latestDate: null,
+        spanDays: 0,
+        targetDays: 365,
+        oneYearCoveragePercent: 0,
+        isFullYearAvailable: false
+      },
+      digitFrequencies: [],
+      chiSquareTest: { chiSquare: 0, degreesOfFreedom: 9, criticalValue05: 16.92, isUniform: true },
+      digitGaps: [],
+      binaryTrends: {},
+      streakDistribution: [],
+      patterns: {},
+      topSequences: { order2: [], order3: [] },
+      probabilities: null
+    };
+  }
+
+  // Chronological sort: oldest [0] -> newest [N-1]
+  const chron = [...historyList].sort((a, b) => {
+    try {
+      const ab = BigInt(a.issueNumber);
+      const bb = BigInt(b.issueNumber);
+      return ab > bb ? 1 : (ab < bb ? -1 : 0);
+    } catch {
+      return String(a.issueNumber).localeCompare(String(b.issueNumber));
+    }
+  });
+
+  const N = chron.length;
+  const earliestIssue = String(chron[0].issueNumber);
+  const latestIssue = String(chron[N - 1].issueNumber);
+  const earliestDate = formatIssueDateStr(earliestIssue);
+  const latestDate = formatIssueDateStr(latestIssue);
+
+  let spanDays = 1;
+  try {
+    const t0 = Date.parse(earliestDate);
+    const t1 = Date.parse(latestDate);
+    if (!isNaN(t0) && !isNaN(t1) && t1 >= t0) {
+      spanDays = Math.max(1, Math.round((t1 - t0) / 86400000) + 1);
+    }
+  } catch {}
+
+  const metadata = {
+    totalDraws: N,
+    earliestIssue,
+    latestIssue,
+    earliestDate,
+    latestDate,
+    spanDays,
+    targetDays: 365,
+    oneYearCoveragePercent: Math.min(100, Math.round((spanDays / 365) * 1000) / 10),
+    isFullYearAvailable: spanDays >= 365
+  };
+
+  // 1. Digit Frequencies (0-9) & Gap Tracking in O(N)
+  const digitCounts = Array(10).fill(0);
+  const lastSeenIdx = Array(10).fill(-1);
+  const gapSums = Array(10).fill(0);
+  const gapCounts = Array(10).fill(0);
+  const maxGaps = Array(10).fill(0);
+  const minGaps = Array(10).fill(Infinity);
+
+  const seqBS = new Array(N);
+  const seqOE = new Array(N);
+  const seqNum = new Int8Array(N);
+
+  for (let i = 0; i < N; i++) {
+    const num = parseInt(chron[i].number, 10);
+    if (isNaN(num) || num < 0 || num > 9) continue;
+
+    digitCounts[num]++;
+    seqNum[i] = num;
+    seqBS[i] = num >= 5 ? 'BIG' : 'SMALL';
+    seqOE[i] = num % 2 !== 0 ? 'ODD' : 'EVEN';
+
+    if (lastSeenIdx[num] !== -1) {
+      const gap = i - lastSeenIdx[num] - 1;
+      gapSums[num] += gap;
+      gapCounts[num]++;
+      if (gap > maxGaps[num]) maxGaps[num] = gap;
+      if (gap < minGaps[num]) minGaps[num] = gap;
+    }
+    lastSeenIdx[num] = i;
+  }
+
+  const expectedDigitCount = N / 10;
+  const digitStdDev = Math.sqrt(N * 0.09) || 1;
+  let chiSquare = 0;
+
+  const digitFrequencies = [];
+  const digitGaps = [];
+
+  for (let d = 0; d < 10; d++) {
+    const count = digitCounts[d];
+    const pct = Math.round((count / N) * 10000) / 100;
+    const dev = Math.round((pct - 10.0) * 100) / 100;
+    const z = Math.round(((count - expectedDigitCount) / digitStdDev) * 100) / 100;
+    if (expectedDigitCount > 0) {
+      chiSquare += Math.pow(count - expectedDigitCount, 2) / expectedDigitCount;
+    }
+
+    let status = 'NORMAL';
+    if (z >= 1.5) status = 'HOT';
+    else if (z <= -1.5) status = 'COLD';
+
+    digitFrequencies.push({
+      number: d,
+      count,
+      percent: pct,
+      expectedPercent: 10.0,
+      deviationPercent: dev,
+      zScore: z,
+      status,
+      isBig: d >= 5,
+      isOdd: d % 2 !== 0
+    });
+
+    const curGap = lastSeenIdx[d] === -1 ? N : (N - 1 - lastSeenIdx[d]);
+    const meanGap = gapCounts[d] > 0 ? Math.round((gapSums[d] / gapCounts[d]) * 10) / 10 : 9.0;
+    const overdueRatio = meanGap > 0 ? Math.round((curGap / meanGap) * 100) / 100 : 1.0;
+
+    digitGaps.push({
+      number: d,
+      currentGap: curGap,
+      meanGap,
+      maxGap: Math.max(curGap, maxGaps[d]),
+      minGap: minGaps[d] === Infinity ? curGap : minGaps[d],
+      occurrences: count,
+      overdueRatio,
+      isOverdue: curGap >= Math.max(15, meanGap * 1.8)
+    });
+  }
+
+  chiSquare = Math.round(chiSquare * 1000) / 1000;
+  const chiSquareTest = {
+    chiSquare,
+    degreesOfFreedom: 9,
+    criticalValue05: 16.92,
+    isUniform: chiSquare <= 16.92,
+    verdict: chiSquare <= 16.92 ? 'STATISTICALLY_UNIFORM_RNG' : 'NON_UNIFORM_DEVIATION_DETECTED'
+  };
+
+  // 2. Multi-Window Trends
+  const computeWindowTrend = (size) => {
+    const start = size === 'ALL' ? 0 : Math.max(0, N - size);
+    const len = N - start;
+    if (len <= 0) return null;
+    let big = 0, odd = 0;
+    for (let i = start; i < N; i++) {
+      if (seqBS[i] === 'BIG') big++;
+      if (seqOE[i] === 'ODD') odd++;
+    }
+    const bigPct = Math.round((big / len) * 1000) / 10;
+    const oddPct = Math.round((odd / len) * 1000) / 10;
+    const sd = Math.sqrt(len * 0.25) || 1;
+    const zBS = Math.round(((big - len * 0.5) / sd) * 100) / 100;
+    const zOE = Math.round(((odd - len * 0.5) / sd) * 100) / 100;
+    return {
+      label: size === 'ALL' ? `All (${len})` : `Last ${len}`,
+      sampleSize: len,
+      bigCount: big,
+      smallCount: len - big,
+      bigPercent: bigPct,
+      smallPercent: Math.round((100 - bigPct) * 10) / 10,
+      oddCount: odd,
+      evenCount: len - odd,
+      oddPercent: oddPct,
+      evenPercent: Math.round((100 - oddPct) * 10) / 10,
+      zScoreBS: zBS,
+      zScoreOE: zOE,
+      entropyBS: calculateShannonEntropy(big / len)
+    };
+  };
+
+  const binaryTrends = {
+    last20: computeWindowTrend(20),
+    last100: computeWindowTrend(100),
+    last500: computeWindowTrend(500),
+    all: computeWindowTrend('ALL')
+  };
+
+  // 3. Streaks, Transitions, Double-Formations & N-Gram Sequences
+  let bsSame = 0, bsFlip = 0, oeSame = 0, oeFlip = 0;
+  let dblFormTot = 0, dblFormComp = 0;
+  let mirrorTot = 0, mirrorAlt = 0;
+  const streakCounts = {};
+  let curRun = 1;
+
+  const gram2 = {};
+  const gram3 = {};
+
+  for (let i = 0; i < N - 1; i++) {
+    const a = seqBS[i];
+    const b = seqBS[i + 1];
+    if (a === b) bsSame++; else bsFlip++;
+    if (seqOE[i] === seqOE[i + 1]) oeSame++; else oeFlip++;
+
+    if (b === a) curRun++;
+    else {
+      streakCounts[curRun] = (streakCounts[curRun] || 0) + 1;
+      curRun = 1;
+    }
+
+    // 2-gram sequence
+    if (i < N - 2) {
+      const k2 = `${a[0]}${b[0]}`; // BB, BS, SB, SS
+      if (!gram2[k2]) gram2[k2] = { pattern: k2, total: 0, nextBig: 0, nextSmall: 0 };
+      gram2[k2].total++;
+      if (seqBS[i + 2] === 'BIG') gram2[k2].nextBig++; else gram2[k2].nextSmall++;
+    }
+
+    // 3-gram & pattern symmetries
+    if (i < N - 3) {
+      const c = seqBS[i + 2];
+      const d = seqBS[i + 3];
+      const k3 = `${a[0]}${b[0]}${c[0]}`;
+      if (!gram3[k3]) gram3[k3] = { pattern: k3, total: 0, nextBig: 0, nextSmall: 0 };
+      gram3[k3].total++;
+      if (d === 'BIG') gram3[k3].nextBig++; else gram3[k3].nextSmall++;
+
+      // Double-forming: A != B && B == C && C != next
+      if (a !== b && b === c && d !== c) {
+        dblFormTot++;
+        if (i + 4 < N && seqBS[i + 4] === d) dblFormComp++;
+      }
+
+      // Mirror symmetry A-B-B-A
+      if (a === d && b === c && a !== b) {
+        mirrorTot++;
+        if (i + 4 < N && seqBS[i + 4] !== d) mirrorAlt++;
+      }
+    }
+  }
+  streakCounts[curRun] = (streakCounts[curRun] || 0) + 1;
+
+  const totalStreaks = Object.values(streakCounts).reduce((s, v) => s + v, 0) || 1;
+  const streakDistribution = [];
+  for (let k = 1; k <= 8; k++) {
+    const cnt = k < 8
+      ? (streakCounts[k] || 0)
+      : Object.entries(streakCounts).filter(([len]) => Number(len) >= 8).reduce((s, [, v]) => s + v, 0);
+    streakDistribution.push({
+      length: k < 8 ? String(k) : '8+',
+      count: cnt,
+      observedPercent: Math.round((cnt / totalStreaks) * 1000) / 10,
+      expectedPercent: Math.round((k < 8 ? Math.pow(0.5, k) : Math.pow(0.5, 7)) * 1000) / 10
+    });
+  }
+
+  const formatGramList = (obj) => Object.values(obj)
+    .map(g => ({
+      ...g,
+      nextBigPercent: g.total > 0 ? Math.round((g.nextBig / g.total) * 1000) / 10 : 50.0,
+      nextSmallPercent: g.total > 0 ? Math.round((g.nextSmall / g.total) * 1000) / 10 : 50.0
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  const transTot = Math.max(1, N - 1);
+  const patterns = {
+    totalTransitions: N - 1,
+    bsSamePercent: Math.round((bsSame / transTot) * 1000) / 10,
+    bsFlipPercent: Math.round((bsFlip / transTot) * 1000) / 10,
+    oeSamePercent: Math.round((oeSame / transTot) * 1000) / 10,
+    oeFlipPercent: Math.round((oeFlip / transTot) * 1000) / 10,
+    doubleFormingTotal: dblFormTot,
+    doubleFormingCompleteRate: dblFormTot > 0 ? Math.round((dblFormComp / dblFormTot) * 1000) / 10 : 50.0,
+    mirrorAbbaTotal: mirrorTot,
+    mirrorContinueRate: mirrorTot > 0 ? Math.round((mirrorAlt / mirrorTot) * 1000) / 10 : 50.0
+  };
+
+  // Current newest-first view for discrete probabilities
+  const newestFirst = [...chron].reverse();
+  const digitForecast = calculateDiscreteDigitProbabilities(newestFirst);
+  const predBS = generateCalibratedPrediction(newestFirst, 'bigSmall', null, { alwaysPredict: true });
+  const predOE = generateCalibratedPrediction(newestFirst, 'oddEven', null, { alwaysPredict: true });
+
+  return {
+    metadata,
+    digitFrequencies,
+    chiSquareTest,
+    digitGaps,
+    binaryTrends,
+    streakDistribution,
+    patterns,
+    topSequences: {
+      order2: formatGramList(gram2),
+      order3: formatGramList(gram3)
+    },
+    probabilities: {
+      bigPercent: Math.round((predBS.probabilities.BIG || 0.5) * 1000) / 10,
+      smallPercent: Math.round((predBS.probabilities.SMALL || 0.5) * 1000) / 10,
+      oddPercent: Math.round((predOE.probabilities.ODD || 0.5) * 1000) / 10,
+      evenPercent: Math.round((predOE.probabilities.EVEN || 0.5) * 1000) / 10,
+      digits: digitForecast.numberProbabilities
+    }
+  };
+}
+
+/**
+ * Chronological Out-of-Sample Walk-Forward Hyperparameter & Weight Optimizer.
+ * Tests multiple Exponentiated Gradient learning rates strictly without future lookahead
+ * and returns the best calibrated model weights + Brier/Accuracy/Diebold-Mariano report.
+ */
+export function optimizeEnsembleWalkForward(historyList, field = 'bigSmall') {
+  if (!historyList || historyList.length < 40) {
+    return { success: false, reason: 'Minimum 40 verified draws required for out-of-sample optimization' };
+  }
+
+  const isBS = field === 'bigSmall';
+  const valA = isBS ? 'BIG' : 'ODD';
+  const valB = isBS ? 'SMALL' : 'EVEN';
+
+  const chron = [...historyList].sort((a, b) => {
+    try {
+      const ab = BigInt(a.issueNumber);
+      const bb = BigInt(b.issueNumber);
+      return ab > bb ? 1 : (ab < bb ? -1 : 0);
+    } catch {
+      return String(a.issueNumber).localeCompare(String(b.issueNumber));
+    }
+  });
+
+  // Cap optimization scan to latest 600 rounds for snappy sub-second browser/API responsiveness
+  const sliceChron = chron.length > 600 ? chron.slice(-600) : chron;
+  const N = sliceChron.length;
+  const warmup = 30;
+
+  const modelKeys = [
+    'HistoricalFrequency',
+    'RollingWindow',
+    'BayesianBetaBinomial',
+    'MarkovTransition',
+    'ExponentiallyWeighted',
+    'PatternSequence',
+    'RegularizedLogisticML'
+  ];
+
+  // Precompute single walk-forward submodel outputs once (strict zero future lookahead)
+  const stepRecords = [];
+  for (let t = warmup; t < N; t++) {
+    const past = sliceChron.slice(0, t).reverse();
+    const actual = classifyNumber(sliceChron[t].number)[field];
+    const probs = {
+      HistoricalFrequency: modelHistoricalFrequency(past, field).probA,
+      RollingWindow: modelRollingWindow(past, field, 25).probA,
+      BayesianBetaBinomial: modelBayesianBetaBinomial(past, field, 10, 10).probA,
+      MarkovTransition: modelMarkovTransition(past, field).probA,
+      ExponentiallyWeighted: modelExponentiallyWeighted(past, field, 0.05).probA,
+      PatternSequence: modelPatternSequence(past, field).probA,
+      RegularizedLogisticML: modelRegularizedLogisticML(past, field).probA
+    };
+    stepRecords.push({ probs, isA: actual === valA, actual });
+  }
+
+  const candidateConfigs = [
+    { name: 'Uniform_Baseline', eta: 0.0, decay: 0.0 },
+    { name: 'Hedge_Conservative (eta=0.10)', eta: 0.10, decay: 0.02 },
+    { name: 'Hedge_Adaptive (eta=0.25)', eta: 0.25, decay: 0.02 },
+    { name: 'Hedge_Responsive (eta=0.45)', eta: 0.45, decay: 0.03 }
+  ];
+
+  const candidateResults = [];
+  for (const cfg of candidateConfigs) {
+    const w = Object.fromEntries(modelKeys.map(k => [k, 1.0]));
+    const ensProbs = [];
+    const outcomes = [];
+    const preds = [];
+    const actuals = [];
+    const errors = [];
+    let wins = 0;
+
+    for (const step of stepRecords) {
+      let sumP = 0, sumW = 0;
+      for (const k of modelKeys) {
+        sumP += step.probs[k] * w[k];
+        sumW += w[k];
+      }
+      const pA = sumW > 0 ? sumP / sumW : 0.50;
+      const pred = pA >= 0.50 ? valA : valB;
+      if (pred === step.actual) wins++;
+
+      ensProbs.push(pA);
+      outcomes.push(step.isA);
+      preds.push(pred);
+      actuals.push(step.actual);
+      errors.push(Math.pow(pA - (step.isA ? 1.0 : 0.0), 2));
+
+      if (cfg.eta > 0) {
+        for (const k of modelKeys) {
+          const bErr = Math.pow(step.probs[k] - (step.isA ? 1.0 : 0.0), 2);
+          w[k] = w[k] * Math.exp(-cfg.eta * (bErr - 0.25));
+          w[k] = (1 - cfg.decay) * w[k] + cfg.decay * 1.0;
+          w[k] = Math.max(0.15, Math.min(2.50, w[k]));
+        }
+      }
+    }
+
+    const total = stepRecords.length;
+    const brier = calculateBrierScore(ensProbs, outcomes);
+    const logLoss = calculateLogLoss(ensProbs, outcomes);
+    const sig = calculateBinomialSignificance(wins, total, 0.50);
+
+    candidateResults.push({
+      name: cfg.name,
+      eta: cfg.eta,
+      sampleSize: total,
+      wins,
+      losses: total - wins,
+      winRate: Math.round((wins / total) * 1000) / 10,
+      brierScore: brier,
+      logLoss,
+      pValueVsRandom: sig.pValue,
+      finalWeights: Object.fromEntries(modelKeys.map(k => [k, Math.round(w[k] * 100) / 100])),
+      errors
+    });
+  }
+
+  // Pick lowest out-of-sample Brier Score candidate
+  const sorted = [...candidateResults].sort((a, b) => a.brierScore - b.brierScore);
+  const best = sorted[0];
+  const baseline = candidateResults[0];
+  const dmVsBaseline = calculateDieboldMarianoTest(baseline.errors, best.errors);
+
+  return {
+    success: true,
+    field,
+    roundsEvaluated: stepRecords.length,
+    bestConfig: {
+      name: best.name,
+      winRate: best.winRate,
+      wins: best.wins,
+      losses: best.losses,
+      brierScore: best.brierScore,
+      logLoss: best.logLoss,
+      pValueVsRandom: best.pValueVsRandom,
+      optimizedWeights: best.finalWeights
+    },
+    baselineComparison: {
+      baselineWinRate: baseline.winRate,
+      baselineBrier: baseline.brierScore,
+      dmPValue: dmVsBaseline.pValue,
+      statisticallySuperior: dmVsBaseline.isModelBBetter
+    },
+    candidates: candidateResults.map(({ errors: _e, ...rest }) => rest)
   };
 }

@@ -36,3 +36,10 @@ This document defines the production requirements, statistical models, real-time
 - [x] 5.1: Run 5-minute live in-flight auditor script (`scripts/live_audit_5min.js`) testing 10 consecutive live rounds against Daman/AR-Lottery API
 - [x] 5.2: Root-cause diagnosis of real-world live loss rounds and recalibrate sub-model ensemble weights
 - [x] 5.3: Verify live accuracy improvements and commit production fixes
+
+### Phase 6: Complete Every-Round Coverage, Deep Historical Analytics, Walk-Forward Optimization & Total Transparency
+- [x] 6.1: Upgrade storage & server endpoints (`server/storage.js`, `api/*`, `vite.config.js`, `learningDaemon.js`) for game-isolated deep retention, every-round prediction without skips, and clean audit persistence
+- [x] 6.2: Build `analyzeFullHistoricalDataset` & `optimizeEnsembleWalkForward` in `statisticalEngine.js` analyzing all available draws (frequencies, gaps, sequences, patterns, trends, probabilities)
+- [x] 6.3: Upgrade `engine.js` with Brier-loss Hedge online optimization and purge all fabricated/guaranteed-win claims (`CrowdLiquidity`, fake `91.1%`/`+₹512`)
+- [x] 6.4: Upgrade live dashboard (`App.jsx`, `PredictionHero.jsx`, `HistoricalDeepAnalytics.jsx`, `HistoryTable.jsx`, `AccuracyMetrics.jsx`, `MartingaleModal.jsx`) with full transparent WIN/LOSS history
+- [x] 6.5: Add automated tests for every-round coverage & historical analytics, verify `npm test`, `npm run build`, `oxlint`, and run a live API verification check

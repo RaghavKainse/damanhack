@@ -69,10 +69,10 @@ export default async function handler(req, res) {
       for (const raw of chrono) {
         const v = validateDraw(raw);
         if (!v.valid) continue;
-        // Zero data leakage: generate prediction strictly using past history BEFORE committing new round
-        const priorHistory = await storage.getHistory(50);
+        // Zero data leakage: generate prediction strictly using full past history BEFORE committing new round
+        const priorHistory = await storage.getHistory(1500, 0, gameCode);
         const currentWeights = getLearnedWeights();
-        const pred = generateCalibratedPrediction(priorHistory, 'bigSmall', currentWeights);
+        const pred = generateCalibratedPrediction(priorHistory, 'bigSmall', currentWeights, { alwaysPredict: true });
 
         const isNew = await storage.saveRound(raw);
         if (isNew) {
@@ -82,8 +82,7 @@ export default async function handler(req, res) {
           saveLearnedWeights(updatedWeights);
 
           const classified = classifyNumber(raw.number);
-          const isSkip = pred.action === 'NO_CLEAR_SIGNAL' || pred.action === 'WAIT_SKIP' || pred.prediction === 'NO CLEAR SIGNAL';
-          const isWin = isSkip ? null : (pred.prediction === classified.bigSmall);
+          const isWin = pred.prediction === classified.bigSmall;
           const probBig = pred.probabilities?.BIG ?? 0.50;
           const actualBinary = classified.bigSmall === 'BIG' ? 1.0 : 0.0;
           const brier = Math.pow(probBig - actualBinary, 2);
@@ -93,11 +92,15 @@ export default async function handler(req, res) {
           const auditRec = {
             targetIssue: String(raw.issueNumber),
             predicted: pred.prediction,
+            predictedNumber: pred.predictedNumber,
+            predictedNumberProb: pred.predictedNumberProb,
             actual: classified.bigSmall,
             actualNumber: classified.number,
             probA: probBig,
+            probabilityPercent: pred.prediction === 'BIG' ? Math.round(probBig * 1000) / 10 : Math.round((1 - probBig) * 1000) / 10,
             isWin,
             action: pred.action,
+            edgeStatus: pred.edgeStatus,
             brierError: Math.round(brier * 10000) / 10000,
             calibratedConfidence: pred.calibratedConfidence,
             diagnosis,
@@ -114,10 +117,10 @@ export default async function handler(req, res) {
       }
     }
 
-    // 4. Generate next upcoming prediction
-    const history = await storage.getHistory(300);
+    // 4. Generate next upcoming prediction (every round, zero skips)
+    const history = await storage.getHistory(1500, 0, gameCode);
     const weights = getLearnedWeights();
-    const nextPred = generateCalibratedPrediction(history, 'bigSmall', weights);
+    const nextPred = generateCalibratedPrediction(history, 'bigSmall', weights, { alwaysPredict: true });
     const daily = await storage.getDailyProgress();
 
     return res.status(200).json({

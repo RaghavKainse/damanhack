@@ -1,23 +1,28 @@
 import React from 'react';
 import { Award, Flame, Target, CheckCircle2, ShieldCheck, Sparkles, TrendingUp, HelpCircle, AlertTriangle, Scale } from 'lucide-react';
 
-function AccuracyMetrics({ performance, language }) {
+function AccuracyMetrics({ performance, liveAudits = [], language }) {
   const isHi = language === 'hi';
-  const { 
-    winRate = null, 
-    totalWins = 0, 
-    totalLosses = 0, 
-    skippedRounds = 0, 
-    totalBets = 0, 
-    maxStreak = 0,
+  const {
+    winRate = null,
+    totalWins = 0,
+    totalLosses = 0,
+    skippedRounds = 0,
+    totalBets = 0,
+    exactNumberHits = 0,
+    exactNumberHitRate = 0,
+    goldenBasketHitRate = 0,
     brierScore = 0.2500,
-    logLoss = 0.6931,
     significance = null
   } = performance || {};
 
+  const liveDecided = (liveAudits || []).filter(a => a && a.isWin !== null && a.isWin !== undefined);
+  const liveWins = liveDecided.filter(a => a.isWin === true).length;
+  const liveExactHits = liveDecided.filter(a => a.exactHit || (a.predictedNumber !== null && a.predictedNumber !== undefined && Number(a.predictedNumber) === Number(a.actualNumber))).length;
+  const liveWinRate = liveDecided.length > 0 ? Math.round((liveWins / liveDecided.length) * 1000) / 10 : null;
+
   const hasData = totalBets > 0 && winRate !== null;
   const pValue = significance?.pValue ?? 1.0;
-  const isSignificant = significance?.isSignificant ?? false;
   const hasEdge = significance?.hasEdge ?? false;
   const baselineDelta = hasData ? (winRate - 50.0).toFixed(1) : '0.0';
   const isPositiveDelta = parseFloat(baselineDelta) > 0;
@@ -122,30 +127,38 @@ function AccuracyMetrics({ performance, language }) {
           </div>
         </div>
 
-        {/* 4. Filtered Noise / NO CLEAR SIGNAL Rounds */}
+        {/* 4. Every-Round Coverage & Exact Digit Accuracy */}
         <div className="glass-panel" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '14px' }}>
           <div style={{
             width: '46px',
             height: '46px',
             borderRadius: '12px',
-            background: 'rgba(251, 133, 0, 0.15)',
-            border: '1px solid rgba(251, 133, 0, 0.4)',
+            background: skippedRounds === 0 ? 'rgba(0, 245, 155, 0.15)' : 'rgba(251, 133, 0, 0.15)',
+            border: `1px solid ${skippedRounds === 0 ? 'rgba(0, 245, 155, 0.4)' : 'rgba(251, 133, 0, 0.4)'}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: 'var(--neon-amber)'
+            color: skippedRounds === 0 ? 'var(--neon-green)' : 'var(--neon-amber)'
           }}>
             <ShieldCheck size={24} />
           </div>
           <div>
             <span style={{ fontSize: '0.74rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: 700 }}>
-              {isHi ? 'अस्पष्ट सिग्नल (छोड़े गए राउंड)' : 'No Clear Signal (Abstain)'}
+              {skippedRounds === 0
+                ? (isHi ? 'राउंड कवरेज और सटीक अंक हिट' : 'Coverage & Digit Hit Rate')
+                : (isHi ? 'अस्पष्ट सिग्नल (छोड़े गए राउंड)' : 'No Clear Signal (Abstain)')}
             </span>
-            <div className="font-mono" style={{ fontSize: '1.5rem', fontWeight: 900, lineHeight: 1.1, color: 'var(--neon-amber)' }}>
-              {skippedRounds} <span style={{ fontSize: '0.85rem' }}>ROUNDS</span>
+            <div className="font-mono" style={{ fontSize: '1.35rem', fontWeight: 900, lineHeight: 1.1, color: skippedRounds === 0 ? 'var(--neon-green)' : 'var(--neon-amber)' }}>
+              {skippedRounds === 0 ? (
+                <>100% <span style={{ fontSize: '0.78rem', color: 'var(--neon-gold)' }}>({exactNumberHitRate}% #{exactNumberHits})</span></>
+              ) : (
+                <>{skippedRounds} <span style={{ fontSize: '0.85rem' }}>ROUNDS</span></>
+              )}
             </div>
-            <span style={{ fontSize: '0.7rem', color: '#64748b' }}>
-              {isHi ? 'अपर्याप्त साक्ष्य पर दांव से परहेज' : 'Abstained when signal is noise'}
+            <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+              {skippedRounds === 0
+                ? (isHi ? `Top-3 बास्केट हिट: ${goldenBasketHitRate}% • लाइव: ${liveWinRate !== null ? `${liveWinRate}% (${liveWins}/${liveDecided.length}, #${liveExactHits})` : 'Waiting'}` : `Top-3 Hit: ${goldenBasketHitRate}% • Live Audited: ${liveWinRate !== null ? `${liveWinRate}% (${liveWins}/${liveDecided.length})` : 'Pending'}`)
+                : (isHi ? 'अपर्याप्त साक्ष्य पर दांव से परहेज' : 'Abstained when signal is noise')}
             </span>
           </div>
         </div>
@@ -176,12 +189,12 @@ function AccuracyMetrics({ performance, language }) {
             <strong>{isHi ? 'सांख्यिकीय ईमानदारी रिपोर्ट:' : 'Statistical Integrity Report:'}</strong>{' '}
             {hasEdge ? (
               isHi 
-                ? `सत्यापित $N = ${totalBets}$ राउंड्स में मॉडल का प्रदर्शन 50% रैंडम बेसलाइन से सांख्यिकीय रूप से बेहतर है (p = ${pValue.toFixed(4)} < 0.05)।`
-                : `Out-of-sample performance significantly exceeds 50% random baseline (p = ${pValue.toFixed(4)} < 0.05, N = ${totalBets}).`
+                ? `सत्यापित N = ${totalBets} राउंड्स में मॉडल का प्रदर्शन 50% रैंडम बेसलाइन से सांख्यिकीय रूप से बेहतर है (p = ${pValue.toFixed(4)} < 0.05)। फिर भी किसी जीत की गारंटी नहीं है।`
+                : `Out-of-sample performance exceeds the 50% random baseline (p = ${pValue.toFixed(4)} < 0.05, N = ${totalBets}). Future outcomes remain stochastic and no wins are guaranteed.`
             ) : (
               isHi 
-                ? `वर्तमान $N = ${totalBets}$ आउट-ऑफ-सैंपल राउंड्स में ऐतिहासिक पैटर्न 50/50 रैंडम बेसलाइन से भिन्न नहीं हैं (p = ${pValue.toFixed(4)} ≥ 0.05)। सिस्टम केवल मजबूत संगम होने पर ही संकेत देता है; अन्यथा NO CLEAR SIGNAL रहता है।`
-                : `Current out-of-sample data does not demonstrate a statistically significant edge over a 50/50 baseline (p = ${pValue.toFixed(4)} ≥ 0.05). The system will output NO CLEAR SIGNAL when evidence is uninformative.`
+                ? `वर्तमान N = ${totalBets} आउट-ऑफ-सैंपल राउंड्स में ऐतिहासिक परिणाम 50/50 रैंडम बेसलाइन के करीब हैं (p = ${pValue.toFixed(4)} ≥ 0.05)। हर राउंड का अनुमान कैलिब्रेटेड संभावना के साथ दिखाया जाता है और सभी WIN/LOSS पारदर्शी रहते हैं।`
+                : `Across N = ${totalBets} out-of-sample rounds, empirical outcomes remain close to a 50/50 baseline (p = ${pValue.toFixed(4)} >= 0.05). Every upcoming round receives a calibrated prediction with all wins and losses transparently tracked—no wins are guaranteed.`
             )}
           </span>
         </div>
@@ -194,7 +207,7 @@ function AccuracyMetrics({ performance, language }) {
             color: hasEdge ? 'var(--neon-green)' : 'var(--neon-gold)',
             fontWeight: 800
           }}>
-            {hasEdge ? 'EDGE DETECTED' : 'NULL HYPOTHESIS ACTIVE'}
+            {hasEdge ? 'EDGE DETECTED' : 'TRANSPARENT AUDIT'}
           </span>
         </div>
       </div>

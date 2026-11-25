@@ -270,11 +270,11 @@ export class DualStorageAdapter {
       const payload = JSON.stringify({
         lastUpdated: Date.now(),
         roundsCount: this.walCache.rounds.length,
-        rounds: this.walCache.rounds.slice(0, 5000), // Retain newest 5,000 draws
-        evaluations: this.walCache.evaluations.slice(0, 200),
-        predictionAudits: (this.walCache.predictionAudits || []).slice(0, 500),
+        rounds: this.walCache.rounds.slice(0, 25000), // Retain up to 25,000 draws in WAL; MongoDB holds full 1-year archive
+        evaluations: this.walCache.evaluations.slice(0, 500),
+        predictionAudits: (this.walCache.predictionAudits || []).slice(0, 5000),
         dailyRollups: this.walCache.dailyRollups || {}
-      }, null, 2);
+      });
 
       safeAtomicWrite(this.walFilePath, payload);
     } catch (err) {
@@ -338,13 +338,29 @@ export class DualStorageAdapter {
   }
 
   /**
-   * Retrieves historical draw rounds sorted newest first
+   * Maps gameCode to issueNumber prefix code (10005=30S, 10001=1M, 10002=3M, 10003=5M)
    */
-  async getHistory(limit = 300, offset = 0) {
+  _getGamePrefix(gameCode) {
+    const map = {
+      'WinGo_30S': '10005',
+      'WinGo_1M': '10001',
+      'WinGo_3M': '10002',
+      'WinGo_5M': '10003'
+    };
+    return gameCode ? (map[gameCode] || null) : null;
+  }
+
+  /**
+   * Retrieves historical draw rounds sorted newest first (optionally filtered by gameCode)
+   */
+  async getHistory(limit = 300, offset = 0, gameCode = null) {
+    const prefix = this._getGamePrefix(gameCode);
+    const filter = prefix ? { issueNumber: { $regex: `^\\d{8}${prefix}` } } : {};
+
     if (this.isMongoConnected && this.db) {
       try {
         return await this.db.collection('draw_rounds')
-          .find({})
+          .find(filter)
           .sort({ issueNumber: -1 })
           .skip(offset)
           .limit(limit)
@@ -354,7 +370,10 @@ export class DualStorageAdapter {
       }
     }
 
-    return this.walCache.rounds.slice(offset, offset + limit);
+    const filtered = prefix
+      ? this.walCache.rounds.filter(r => String(r.issueNumber).slice(8, 13) === prefix)
+      : this.walCache.rounds;
+    return filtered.slice(offset, offset + limit);
   }
 
   /**
@@ -494,20 +513,36 @@ export class DualStorageAdapter {
   }
 
   /**
-   * Retrieves recent prediction audits
+   * Retrieves recent prediction audits (optionally filtered by gameCode, sorted newest first)
    */
-  async getPredictionAudits(limit = 100) {
+  async getPredictionAudits(limit = 200, gameCode = null) {
+    const prefix = this._getGamePrefix(gameCode);
+    const filter = prefix ? { targetIssue: { $regex: `^\\d{8}${prefix}` } } : {};
+
     if (this.isMongoConnected && this.db) {
       try {
         return await this.db.collection('prediction_audits')
-          .find({})
-          .sort({ timestamp: -1 })
+          .find(filter)
+          .sort({ targetIssue: -1, timestamp: -1 })
           .limit(limit)
           .toArray();
       } catch {}
     }
 
-    return (this.walCache.predictionAudits || []).slice(0, limit);
+    const list = prefix
+      ? (this.walCache.predictionAudits || []).filter(a => String(a.targetIssue).slice(8, 13) === prefix)
+      : (this.walCache.predictionAudits || []);
+    return [...list]
+      .sort((a, b) => {
+        try {
+          const ab = BigInt(a.targetIssue);
+          const bb = BigInt(b.targetIssue);
+          return bb > ab ? 1 : (bb < ab ? -1 : 0);
+        } catch {
+          return (b.timestamp || 0) - (a.timestamp || 0);
+        }
+      })
+      .slice(0, limit);
   }
 
   /**

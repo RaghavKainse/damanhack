@@ -80,3 +80,10 @@
 - Files Touched: `src/utils/engine.js`, `src/utils/api.js`, `scripts/live_audit_5min.js`, `PRD.md`
 - Verification: Passed all 35 automated tests (28 statistical + 6 Aviator + 1000-round walk-forward).
 - Next Recommended Task: Complete review and user alignment on profitable betting execution.
+
+## [2026-11-25 09:42:00] - Iteration #12: Phase 6 Complete Every-Round Coverage, Deep Historical Analytics & Full Transparency
+- Status: COMPLETED
+- Summary: Upgraded backend/serverless endpoints (`server/storage.js`, `api/history.js`, `api/prediction.js`, `api/poll.js`, `api/audits.js`, `server/api.js`, `server/learningDaemon.js`, `vite.config.js`) for game-isolated retention up to 25,000 draws and zero-skip every-round predictions/settlements. Built `analyzeFullHistoricalDataset` and `optimizeEnsembleWalkForward` in `src/utils/statisticalEngine.js` with honest dataset-span reporting (disclosing upstream 10-draw CDN limit vs real stored archive), Brier-loss Hedge online learning in `src/utils/engine.js`, repaired `data/learning_state.json`, purged fabricated `CrowdLiquidity`/fake win-rate claims across `PredictionHero.jsx`, `AccuracyMetrics.jsx`, `MartingaleModal.jsx`, and `App.jsx`, added `HistoricalDeepAnalytics.jsx`, upgraded `HistoryTable.jsx` with live + walk-forward transparent WIN/LOSS views, and added Groups 24-25 automated tests.
+- Files Touched: `PRD.md`, `progress.txt`, `server/*`, `api/*`, `vite.config.js`, `src/App.jsx`, `src/utils/*`, `src/components/*`, `tests/prediction_engine.test.js`, `scripts/train_full_day.js`, `data/learning_state.json`
+- Verification: Passed 30/30 prediction engine unit tests, 6/6 Aviator tests, 1,000-round walk-forward validation, production Vite build (952ms), `oxlint` (0 errors), live API training/audit across 1,491 real draws (757W/734L, 0 skips).
+- Next Recommended Task: ALL PHASE 6 TASKS COMPLETED.

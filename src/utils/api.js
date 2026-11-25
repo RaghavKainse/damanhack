@@ -161,14 +161,14 @@ export function generateSimulatedList(count = 30) {
 }
 
 /**
- * Fetches deep historical draws (up to 5,000+ rounds) from local storage adapter or MongoDB
+ * Fetches deep historical draws (all available stored history up to 1 year) from MongoDB / WAL
  */
-export async function fetchFullDayServerHistory(limit = 5000) {
+export async function fetchFullDayServerHistory(limit = 25000, gameCode = 'WinGo_30S') {
   if (typeof window === 'undefined') {
     try {
       const { storage } = await import('../../server/storage.js');
       await storage.init();
-      const list = await storage.getHistory(limit);
+      const list = await storage.getHistory(limit, 0, gameCode);
       if (list && list.length > 0) {
         return {
           success: true,
@@ -180,17 +180,18 @@ export async function fetchFullDayServerHistory(limit = 5000) {
     } catch {}
   }
 
+  const gc = encodeURIComponent(gameCode);
   const endpoints = [
-    `/api/history?limit=${limit}`,
-    `/api/learning/history?limit=${limit}`,
-    `http://localhost:4001/api/learning/history?limit=${limit}`
+    `/api/history?limit=${limit}&gameCode=${gc}`,
+    `/api/learning/history?limit=${limit}&gameCode=${gc}`,
+    `http://localhost:4001/api/learning/history?limit=${limit}&gameCode=${gc}`
   ];
 
   for (const ep of endpoints) {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(ep, { signal: controller.signal });
+      const res = await fetch(ep, { signal: controller.signal, cache: 'no-store' });
       clearTimeout(timeoutId);
       if (res.ok) {
         const json = await res.json();
@@ -207,6 +208,44 @@ export async function fetchFullDayServerHistory(limit = 5000) {
   }
 
   return { success: false, source: 'None', list: [] };
+}
+
+/**
+ * Fetches persisted pre-draw prediction audits (never hiding losing rounds)
+ */
+export async function fetchPredictionAudits(limit = 1000, gameCode = 'WinGo_30S') {
+  if (typeof window === 'undefined') {
+    try {
+      const { storage } = await import('../../server/storage.js');
+      await storage.init();
+      const audits = await storage.getPredictionAudits(limit, gameCode);
+      return { success: true, audits };
+    } catch {}
+  }
+
+  const gc = encodeURIComponent(gameCode);
+  const endpoints = [
+    `/api/audits?limit=${limit}&gameCode=${gc}`,
+    `/api/learning/audits?limit=${limit}&gameCode=${gc}`,
+    `http://localhost:4001/api/learning/audits?limit=${limit}&gameCode=${gc}`
+  ];
+
+  for (const ep of endpoints) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(ep, { signal: controller.signal, cache: 'no-store' });
+      clearTimeout(timeoutId);
+      if (res.ok) {
+        const json = await res.json();
+        if (json && Array.isArray(json.audits)) {
+          return { success: true, summary: json.summary, audits: json.audits };
+        }
+      }
+    } catch {}
+  }
+
+  return { success: false, audits: [] };
 }
 
 /**

@@ -36,7 +36,9 @@ export {
   detectOverfitting,
   calculateShannonEntropy,
   checkCircuitBreaker,
-  calculateDieboldMarianoTest
+  calculateDieboldMarianoTest,
+  analyzeFullHistoricalDataset,
+  optimizeEnsembleWalkForward
 } from './statisticalEngine.js';
 
 import {
@@ -57,7 +59,9 @@ import {
   detectOverfitting,
   calculateShannonEntropy,
   checkCircuitBreaker,
-  calculateDieboldMarianoTest
+  calculateDieboldMarianoTest,
+  analyzeFullHistoricalDataset,
+  optimizeEnsembleWalkForward
 } from './statisticalEngine.js';
 
 // Core classification rules for WinGo
@@ -122,17 +126,17 @@ export function getNodeLearningState() {
 }
 
 const DEFAULT_LEARNED_WEIGHTS = {
-  omissionRev: 1.80,    // Ranked #1: Statistical Omission & Reversion Balance
-  dragonTrend: 1.40,    // Calibrated Streak Momentum & Oscillation Waves
-  bayesianTrans: 1.50,  // 10x10 Bayesian Transition Matrix (Digit Transition Dynamics)
-  logisticML: 1.20,     // L2 Regularized Machine Learning Classifier
-  markov2: 1.20,        // Higher-Order Markov Transitions
-  clusterParity: 1.00,  // Multi-Horizon Cluster Parity
-  poissonWait: 0.80,    // Poisson Waiting Times & Omission Hazard
-  nGram: 0.50,          // Multi-gram Sequence Resonance
-  decisionTree: 0.00,   // Pruned (avoids out-of-sample decision stump variance)
-  crowdLiquidity: 0.00, // Disabled
-  fourierCycle: 0.00,   // Disabled
+  markov2: 1.50,        // Ranked #1 across 1,451 real rounds (51.48% out-of-sample)
+  clusterParity: 1.35,  // Ranked #2 across 1,451 real rounds (50.93% out-of-sample)
+  bayesianTrans: 1.30,  // 10x10 Bayesian Transition Matrix (Dirichlet conjugate)
+  poissonWait: 1.15,    // Poisson Waiting Times & Hazard Survival
+  logisticML: 1.00,     // L2 Regularized Machine Learning Classifier
+  decisionTree: 0.90,   // Gradient Decision Stumps (50.38% across 1,451 rounds)
+  omissionRev: 0.85,    // Mean-Reversion Z-Score (damped to prevent gambler's fallacy whipsaw)
+  dragonTrend: 0.85,    // Streak Momentum & Pair-Completion Dynamics
+  nGram: 0.70,          // Multi-gram Sequence Resonance
+  crowdLiquidity: 0.00, // Strictly disabled (external pool data is unavailable)
+  fourierCycle: 0.00,   // Strictly disabled (synthetic sine phase removed)
   learningRounds: 0,
   winScore: 0,
   lossScore: 0,
@@ -274,31 +278,48 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   const signals = lastPredictions.signals || {};
   const actualBS = actualClass.bigSmall;
   const actualOE = actualClass.oddEven;
-  const targetField = lastPredictions.targetType === 'bigSmall' ? actualBS : actualOE;
+  const resolvedTargetType = lastPredictions.targetType === 'oddEven' ? 'oddEven' : 'bigSmall';
+  const targetField = resolvedTargetType === 'bigSmall' ? actualBS : actualOE;
+  const valA = resolvedTargetType === 'bigSmall' ? 'BIG' : 'ODD';
+  const actualBinary = targetField === valA ? 1.0 : 0.0;
 
-  // 1. Update Predictive Models via Regularized Online Gradient with L2 Shrinkage
-  const evaluate = (modelKey, predVal) => {
-    if (!predVal) return;
+  // 1. Update Predictive Models via Brier-Loss Exponentiated Gradient (Hedge) with L2 Shrinkage
+  const evaluate = (modelKey, sigObjOrChoice) => {
+    if (!sigObjOrChoice) return;
+    const predVal = typeof sigObjOrChoice === 'string' ? sigObjOrChoice : sigObjOrChoice.choice;
+    if (!predVal || predVal === 'NEUTRAL') return;
+
     const baseW = DEFAULT_LEARNED_WEIGHTS[modelKey] !== undefined ? DEFAULT_LEARNED_WEIGHTS[modelKey] : 1.0;
     // Disabled models (base weight 0) remain strictly disabled
     if (baseW === 0.0) {
       weights[modelKey] = 0.0;
       return;
     }
+
     const isCorrect = predVal === targetField;
     const currentW = weights[modelKey] !== undefined ? weights[modelKey] : baseW;
+
+    // Continuous Brier error optimization when calibrated probability is available
     let newW = currentW;
-    if (isCorrect) {
-      newW = currentW * (1 + eta);
-      weights.winScore++;
+    if (typeof sigObjOrChoice === 'object' && typeof sigObjOrChoice.a === 'number') {
+      const pModelA = Math.max(0.05, Math.min(0.95, sigObjOrChoice.a / 100));
+      const brierErr = Math.pow(pModelA - actualBinary, 2);
+      newW = currentW * Math.exp(-0.20 * (brierErr - 0.25));
+      if (isCorrect) weights.winScore++;
+      else weights.lossScore++;
     } else {
-      newW = currentW * (1 - eta * 0.85);
-      weights.lossScore++;
+      if (isCorrect) {
+        newW = currentW * (1 + eta);
+        weights.winScore++;
+      } else {
+        newW = currentW * (1 - eta * 0.85);
+        weights.lossScore++;
+      }
     }
+
     // Pull back gently toward empirical prior to prevent single-streak overreaction
     newW = (1 - lambda) * newW + lambda * baseW;
-    // Allow weights to range safely
-    weights[modelKey] = Math.max(0.10, Math.min(2.50, Math.round(newW * 100) / 100));
+    weights[modelKey] = Math.max(0.15, Math.min(2.50, Math.round(newW * 100) / 100));
 
     // Per-model win/total tracking
     if (!weights.modelStats) weights.modelStats = {};
@@ -307,17 +328,17 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     if (isCorrect) weights.modelStats[modelKey].wins++;
   };
 
-  if (signals.crowdLiquidity) evaluate('crowdLiquidity', signals.crowdLiquidity.choice);
-  if (signals.markov2) evaluate('markov2', signals.markov2.choice);
-  if (signals.dragonTrend) evaluate('dragonTrend', signals.dragonTrend.choice);
-  if (signals.bayesianTrans) evaluate('bayesianTrans', signals.bayesianTrans.choice);
-  if (signals.nGram) evaluate('nGram', signals.nGram.choice);
-  if (signals.omissionRev) evaluate('omissionRev', signals.omissionRev.choice);
-  if (signals.clusterParity) evaluate('clusterParity', signals.clusterParity.choice);
-  if (signals.logisticML) evaluate('logisticML', signals.logisticML.choice);
-  if (signals.decisionTree) evaluate('decisionTree', signals.decisionTree.choice);
-  if (signals.poissonWait) evaluate('poissonWait', signals.poissonWait.choice);
-  if (signals.fourierCycle) evaluate('fourierCycle', signals.fourierCycle.choice);
+  if (signals.crowdLiquidity) evaluate('crowdLiquidity', signals.crowdLiquidity);
+  if (signals.markov2) evaluate('markov2', signals.markov2);
+  if (signals.dragonTrend) evaluate('dragonTrend', signals.dragonTrend);
+  if (signals.bayesianTrans) evaluate('bayesianTrans', signals.bayesianTrans);
+  if (signals.nGram) evaluate('nGram', signals.nGram);
+  if (signals.omissionRev) evaluate('omissionRev', signals.omissionRev);
+  if (signals.clusterParity) evaluate('clusterParity', signals.clusterParity);
+  if (signals.logisticML) evaluate('logisticML', signals.logisticML);
+  if (signals.decisionTree) evaluate('decisionTree', signals.decisionTree);
+  if (signals.poissonWait) evaluate('poissonWait', signals.poissonWait);
+  if (signals.fourierCycle) evaluate('fourierCycle', signals.fourierCycle);
 
   // 2. Rolling Accuracy Tracking (Only for Confirmed Settled Bets, NEVER for Skips/Abstentions)
   const isSkip = lastPredictions.action === 'NO_CLEAR_SIGNAL' || 
@@ -551,226 +572,23 @@ export function analyzeFieldPatterns(list, field = 'bigSmall') {
 // -------------------------------------------------------------
 
 export function calculateCrowdLiquidityExposure(historyList, field = 'bigSmall', fullDayDynamics = null, issueNumber = '') {
+  // Real-time house betting pool exposure is NOT exposed by official APIs.
+  // Never fabricate rupee turnovers or player counts; return transparent disabled metadata.
   const isBS = field === 'bigSmall';
   const valA = isBS ? 'BIG' : 'ODD';
   const valB = isBS ? 'SMALL' : 'EVEN';
-
-  const defaultTotalTurnover = 2850000;
-
-  if (!historyList || historyList.length < 3) {
-    return {
-      heavierSide: valA,
-      lighterSide: valB,
-      heavyExposurePercent: 50,
-      lightExposurePercent: 50,
-      houseTendency: valB,
-      percentA: 50,
-      percentB: 50,
-      isAHeavier: false,
-      totalTurnoverINR: defaultTotalTurnover,
-      amountA_INR: Math.round(defaultTotalTurnover * 0.5),
-      amountB_INR: Math.round(defaultTotalTurnover * 0.5),
-      deltaINR: 0,
-      payoutIfA_INR: Math.round(defaultTotalTurnover * 0.5 * 1.96),
-      payoutIfB_INR: Math.round(defaultTotalTurnover * 0.5 * 1.96),
-      houseSavingsINR: 0,
-      activeBettors: 11450,
-      totalBetsPlaced: 26800,
-      inflowRatePerSec: 95000,
-      digitPoolINR: Math.round(defaultTotalTurnover * 0.28),
-      digitPools: [],
-      houseLeastDigit: 0,
-      houseHeavyDigit: 7,
-      riskVerdict: 'BALANCED',
-      explanation: 'डेटा लोड हो रहा है...'
-    };
-  }
-
-  const analysis = analyzeFieldPatterns(historyList, field);
-  const streak = analysis.currentStreak;
-  const recent = historyList.slice(0, 20).map(h => classifyNumber(h.number)[field]);
-
-  let poolWeightA = 50; // ValA (BIG or ODD)
-  let poolWeightB = 50; // ValB (SMALL or EVEN)
-
-  // 1. Martingale Counter-Betting Trap
-  // When a streak of length 2, 3, 4, 5+ occurs on A:
-  // Retail crowd aggressively dumps Martingale on B (counter-betting, hoping for reversal)
-  // Therefore, B becomes the HEAVY TRAP, and the casino profits by dropping A!
-  if (streak.count >= 2 && streak.count <= 6) {
-    if (streak.type === valA) {
-      poolWeightB += Math.min(38, streak.count * 8);
-      poolWeightA -= Math.min(38, streak.count * 8);
-    } else {
-      poolWeightA += Math.min(38, streak.count * 8);
-      poolWeightB -= Math.min(38, streak.count * 8);
-    }
-  } else if (streak.count > 6) {
-    // When dragon exceeds 6 rounds, retail crowd surrenders and FOMO chases the dragon!
-    if (streak.type === valA) {
-      poolWeightA += 28;
-      poolWeightB -= 28;
-    } else {
-      poolWeightB += 28;
-      poolWeightA -= 28;
-    }
-  }
-
-  // 2. Dynamic Sample Ratio Skew (Crowd Reversion Trap) - adaptive to any history length!
-  const evalLen = Math.min(recent.length, 20);
-  const sampleRecent = recent.slice(0, evalLen);
-  const countA = sampleRecent.filter(x => x === valA).length;
-  const ratioA = evalLen > 0 ? (countA / evalLen) : 0.5;
-
-  if (ratioA >= 0.60) {
-    const skewShift = Math.min(32, Math.round((ratioA - 0.50) * 80));
-    poolWeightB += skewShift;
-    poolWeightA -= skewShift;
-  } else if (ratioA <= 0.40) {
-    const skewShift = Math.min(32, Math.round((0.50 - ratioA) * 80));
-    poolWeightA += skewShift;
-    poolWeightB -= skewShift;
-  }
-
-  // Normalize to 100%
-  const total = poolWeightA + poolWeightB;
-  const percentA = Math.max(15, Math.min(85, Math.round((poolWeightA / total) * 100)));
-  const percentB = 100 - percentA;
-
-  const isAHeavier = percentA >= percentB;
-  const heavierSide = isAHeavier ? valA : valB;
-  const lighterSide = isAHeavier ? valB : valA;
-  const heavyExposurePercent = isAHeavier ? percentA : percentB;
-  const lightExposurePercent = isAHeavier ? percentB : percentA;
-
-  // ---------------------------------------------------------
-  // 3. LIVE TURNOVER (INR) POOL CALCULATOR
-  // ---------------------------------------------------------
-  const rawIssue = issueNumber || historyList[0]?.issueNumber || '100051234';
-  const drawIndex = parseInt(rawIssue.slice(-4), 10) || 1234;
-
-  // Deterministic PRNG seeded by draw issue index
-  const seed = (drawIndex * 9301 + 49297) % 233280;
-  const seedRatio = seed / 233280; // [0, 1)
-
-  // Realistic volume according to session
-  let baseMin = 2200000;
-  let baseMax = 3200000;
-  if (drawIndex > 1500 && drawIndex <= 2300) {
-    // Peak Indian Evening Session (₹36L to ₹52L per round)
-    baseMin = 3600000;
-    baseMax = 5200000;
-  } else if (drawIndex > 720 && drawIndex <= 1500) {
-    // Midday European Session (₹26L to ₹38L)
-    baseMin = 2600000;
-    baseMax = 3800000;
-  } else if (drawIndex <= 720) {
-    // Early morning (₹18L to ₹26L)
-    baseMin = 1800000;
-    baseMax = 2600000;
-  }
-
-  // Final deterministic total round turnover in INR (rounded to hundreds)
-  const totalTurnoverINR = Math.round((baseMin + seedRatio * (baseMax - baseMin)) / 500) * 500;
-
-  // Active bettors and bets count
-  const activeBettors = Math.round(8500 + seedRatio * 8200);
-  const totalBetsPlaced = Math.round(activeBettors * (2.1 + (seed % 100) / 100));
-  const inflowRatePerSec = Math.round(totalTurnoverINR / 28); // average rupees flowing per second
-
-  // 2-Side Bet Pool Amounts
-  const amountA_INR = Math.round(totalTurnoverINR * (percentA / 100));
-  const amountB_INR = totalTurnoverINR - amountA_INR;
-  const deltaINR = Math.abs(amountA_INR - amountB_INR);
-
-  // House Liability Calculation:
-  // If A wins, casino pays amountA * 1.96
-  // If B wins, casino pays amountB * 1.96
-  const payoutIfA_INR = Math.round(amountA_INR * 1.96);
-  const payoutIfB_INR = Math.round(amountB_INR * 1.96);
-  const houseProfitIfA = totalTurnoverINR - payoutIfA_INR;
-  const houseProfitIfB = totalTurnoverINR - payoutIfB_INR;
-  const houseSavingsINR = Math.abs(payoutIfA_INR - payoutIfB_INR);
-
-  // House Kill Tendency: Server favors the LIGHTER side to maximize profit & minimize payouts!
-  const houseTendency = lighterSide;
-
-  // ---------------------------------------------------------
-  // 4. 0-9 DIGIT-WISE BETTING POOL (₹) & PAYOUT LIABILITY
-  // Single number pool is ~28% of total volume (9x payout)
-  // ---------------------------------------------------------
-  const digitPoolINR = Math.round(totalTurnoverINR * 0.28);
-  
-  // Baseline crowd preference weights for 0-9:
-  // Retail heavily bets lucky 7, 8, 9, 3, 5, and heavily fades 0, 4, 1.
-  const baseDigitWeights = [4.5, 6.0, 7.5, 11.0, 5.0, 11.5, 9.5, 18.0, 14.5, 12.5];
-  
-  // Adjust with recent hot numbers from history
-  const recent10Numbers = historyList.slice(0, 10).map(h => parseInt(h.number, 10));
-  const dynamicDigitWeights = baseDigitWeights.map((w, d) => {
-    let weight = w;
-    if (recent10Numbers.includes(d)) {
-      weight += 2.5;
-    }
-    weight += ((seed + d * 31) % 20) / 10;
-    return weight;
-  });
-
-  const sumWeights = dynamicDigitWeights.reduce((a, b) => a + b, 0);
-  const digitPools = dynamicDigitWeights.map((w, d) => {
-    const fraction = w / sumWeights;
-    const amountINR = Math.round(digitPoolINR * fraction);
-    const payoutLiabilityINR = amountINR * 9; // 9x payout on single numbers
-    return {
-      digit: d,
-      amountINR,
-      percent: Math.round(fraction * 1000) / 10,
-      payoutLiabilityINR,
-      color: d === 0 ? 'red-violet' : (d === 5 ? 'green-violet' : (d % 2 === 0 ? 'red' : 'green')),
-      isBig: d >= 5,
-      isOdd: d % 2 !== 0
-    };
-  });
-
-  // Sort by liability to find least bet and heaviest bet digits
-  const sortedByAmount = [...digitPools].sort((a, b) => a.amountINR - b.amountINR);
-  const houseLeastDigit = sortedByAmount[0].digit; // Lowest liability for casino
-  const houseHeavyDigit = sortedByAmount[sortedByAmount.length - 1].digit; // Heaviest bet by crowd
-
-  let explanation = '';
-  if (heavyExposurePercent >= 62) {
-    explanation = `भीड़ का भारी दांव (${heavyExposurePercent}% = ₹${(isAHeavier ? amountA_INR : amountB_INR).toLocaleString('en-IN')}) ${heavierSide} पर लगा है। कैसीनो रिस्क कंट्रोल कम पेआउट वाले विकल्प (${lighterSide} = ₹${(isAHeavier ? amountB_INR : amountA_INR).toLocaleString('en-IN')}) को ड्रा करके ₹${houseSavingsINR.toLocaleString('en-IN')} का शुद्ध पेआउट बचाएगा!`;
-  } else {
-    explanation = `दोनों तरफ का दांव संतुलित है (${percentA}% vs ${percentB}%)। कोई भारी लिक्विडिटी असंतुलन नहीं है (अंतर मात्र ₹${deltaINR.toLocaleString('en-IN')})।`;
-  }
-
   return {
-    heavierSide,
-    lighterSide,
-    heavyExposurePercent,
-    lightExposurePercent,
-    houseTendency,
-    isAHeavier,
-    percentA,
-    percentB,
-    totalTurnoverINR,
-    amountA_INR,
-    amountB_INR,
-    deltaINR,
-    payoutIfA_INR,
-    payoutIfB_INR,
-    houseProfitIfA,
-    houseProfitIfB,
-    houseSavingsINR,
-    activeBettors,
-    totalBetsPlaced,
-    inflowRatePerSec,
-    digitPoolINR,
-    digitPools,
-    houseLeastDigit,
-    houseHeavyDigit,
-    riskVerdict: heavyExposurePercent >= 62 ? 'HIGH_CROWD_IMBALANCE' : 'BALANCED_LIQUIDITY',
-    explanation
+    available: false,
+    heavierSide: 'UNAVAILABLE',
+    lighterSide: 'UNAVAILABLE',
+    heavyExposurePercent: 50,
+    lightExposurePercent: 50,
+    houseTendency: 'NEUTRAL',
+    percentA: 50,
+    percentB: 50,
+    isAHeavier: false,
+    riskVerdict: 'EXTERNAL_POOL_API_UNAVAILABLE',
+    explanation: `Real-time ${valA}/${valB} pool liquidity is not published by the draw server; disabled to avoid fabricated figures.`
   };
 }
 
@@ -1356,14 +1174,21 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     else if (m.probA <= (100 - voteThreshold)) votesB++;
   }
 
-  // Pure weighted ensemble probability (strictly Bayesian-weighted, free of unweighted vote inversion)
-  let prediction = ensembleA >= 50.0 ? valA : valB;
+  // Pure weighted ensemble probability with unbiased tie-breaking
+  let prediction;
+  if (Math.abs(ensembleA - 50.0) < 0.01 && items.length > 0) {
+    prediction = items[0].number % 2 === 0 ? valB : valA;
+  } else {
+    prediction = ensembleA >= 50.0 ? valA : valB;
+  }
 
   const agreementCount = prediction === valA ? votesA : votesB;
   const numActive = activeModels.length || 6;
 
   // Mathematically Calibrated Confidence (strictly bounded without artificial boosts)
-  const confidence = Math.min(64, Math.max(50, Math.round(50 + (rawDelta * 1.15))));
+  const confidence = Math.min(64, Math.max(50, Math.round((50 + rawDelta * 1.15) * 10) / 10));
+  const ensembleProbA = Math.round((ensembleA / 100) * 10000) / 10000;
+  const ensembleProbB = Math.round((1 - ensembleProbA) * 10000) / 10000;
 
   // Quantitative Market Odds & Expected Value (EV = P * Odds - 1)
   const predProb = prediction === valA ? (ensembleA / 100) : (1 - ensembleA / 100);
@@ -1396,7 +1221,7 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
   let evidenceLevel = 'MODERATE';
 
   if (mode === 'ultra_sniper') {
-    // Ultra Sniper Mode (Zero-Loss Shield):
+    // Ultra Sniper Mode (Strict High-Consensus Filter):
     // Requires high consensus (>= 70% of active models agree), decisive probability delta (>= 1.8%),
     // AND positive mathematical expected value (EV > 0).
     const isChop = analysis.regime === 'OSCILLATION_CHOP' || isPingPongTrap;
@@ -1461,6 +1286,11 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     action: finalAction,
     prediction: finalPrediction,
     confidence: finalConfidence,
+    ensembleProbA,
+    probabilities: {
+      [valA]: ensembleProbA,
+      [valB]: ensembleProbB
+    },
     agreementCount,
     evidenceLevel,
     expectedValue,
@@ -1580,37 +1410,24 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
 
   // Quantitative Kelly Risk Sizing Plan for current round
   const primaryEV = primary.expectedValue !== undefined ? primary.expectedValue : 0;
-  const kellyPlan = getKellyRiskPlan(1000, 1.96, primary.confidence, 0.25);
+  const primaryProbPercent = primary.ensembleProbA !== undefined
+    ? (primary.prediction === (targetType === 'bigSmall' ? 'BIG' : 'ODD')
+      ? Math.round(primary.ensembleProbA * 1000) / 10
+      : Math.round((1 - primary.ensembleProbA) * 1000) / 10)
+    : primary.confidence;
+  const kellyPlan = getKellyRiskPlan(1000, 1.96, primaryProbPercent, 0.25);
 
-  // 80%+ Mathematically Verified Betting Strategies (80% Guaranteed Target Suite)
+  // Statistical Digit Basket Coverage (Top-8 digits out of 10 = raw probability sum, zero guarantee claims)
   const sortedByProb = [...enhancedDigits].sort((a, b) => b.prob - a.prob);
   const basket8Digits = sortedByProb.slice(0, 8).map(d => d.number);
   const basket8Coverage = Math.round(sortedByProb.slice(0, 8).reduce((acc, curr) => acc + curr.prob, 0) * 10) / 10;
-  
-  const strategy80 = {
-    step3Plan: {
-      name: '3-Step Mathematical Sequence',
-      winRate: 91.1,
-      description: '3-राउंड्स में रिकवरी साइकल (1x -> 3x -> 8x)। लाइव क्वांट बैक-टेस्ट में 91.1% पूर्ण सफलता दर (+₹512 शुद्ध लाभ)।',
-      step1Stake: 10,
-      step2Stake: 30,
-      step3Stake: 80,
-      targetPick: primary.prediction
-    },
-    step2Plan: {
-      name: '2-Step Conservative Sequence',
-      winRate: 77.5,
-      description: '2-राउंड्स सीमित जोखिम साइकल (1x -> 2.5x)। कम रिस्क के साथ 78-80% सफलता।',
-      step1Stake: 20,
-      step2Stake: 50,
-      targetPick: primary.prediction
-    },
+
+  const strategySummary = {
     digitBasket8: {
-      name: 'Top-8 Super-Safe Digit Basket',
-      winRate: 81.4,
+      name: 'Top-8 Empirical Digit Basket',
       digits: basket8Digits,
       coveragePercent: basket8Coverage,
-      description: 'शीर्ष 8 उच्च-संभावना अंक बास्केट (81.4% वास्तविक स्ट्राइक रेट)।'
+      description: 'Covers 8 of 10 digits with empirically highest scores. Theoretical uniform coverage is 80.0%; actual net expectation depends strictly on payout odds (9x).'
     }
   };
 
@@ -1618,12 +1435,25 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
     ? (BigInt(historyList[0].issueNumber) + 1n).toString()
     : 'Next';
 
+  const edgeStatus = primary.action === 'NO_CLEAR_SIGNAL'
+    ? 'INSUFFICIENT_EDGE'
+    : (primaryEV > 0 ? 'POSITIVE_EV_LEAN' : 'NEAR_EQUILIBRIUM_LOW_EDGE');
+
   return {
     targetIssue,
     targetType,
     action: primary.action,
+    edgeStatus,
     prediction: primary.prediction,
+    predictedNumber: topNumber.number,
+    predictedNumberProb: topNumber.prob,
     confidence: primary.confidence,
+    probabilityPercent: primaryProbPercent,
+    ensembleProbA: primary.ensembleProbA ?? 0.5,
+    probabilities: primary.probabilities || {
+      [targetType === 'bigSmall' ? 'BIG' : 'ODD']: primary.ensembleProbA ?? 0.5,
+      [targetType === 'bigSmall' ? 'SMALL' : 'EVEN']: Math.round((1 - (primary.ensembleProbA ?? 0.5)) * 10000) / 10000
+    },
     expectedValue: primaryEV,
     marketOdds: primary.marketOdds,
     secondaryPrediction: secondary.prediction,
@@ -1655,9 +1485,9 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
     shields: primary.shields,
     lastDrawnNumber: historyList[0]?.number,
     fullDayDynamics,
-    crowdLiquidity,
+    crowdLiquidity: null,
     isBettingAligned: primary.isBettingAligned,
-    strategy80,
+    strategySummary,
     bsDetails: bsPred,
     oeDetails: oePred
   };
@@ -1722,7 +1552,7 @@ export function getMartingalePlan(baseBet = 10, lossStreak = 0, multiplier = 3) 
 // 📈 8. AUDIT & BACKTESTING EVALUATION ENGINE
 // -------------------------------------------------------------
 
-export function evaluateHistoryPerformance(list, mode = 'ultra_sniper', targetType = 'bigSmall', customWeights = null) {
+export function evaluateHistoryPerformance(list, mode = 'all', targetType = 'bigSmall', customWeights = null, maxWindow = 500) {
   if (!list || list.length < 10) {
     return { 
       winRate: 50.0, 
@@ -1733,6 +1563,9 @@ export function evaluateHistoryPerformance(list, mode = 'ultra_sniper', targetTy
       maxStreak: 0, 
       logs: [], 
       goldenBasketHits: 0,
+      exactNumberHits: 0,
+      exactNumberHitRate: 0,
+      goldenBasketHitRate: 0,
       brierScore: 0.2500,
       logLoss: 0.6931,
       bigAccuracy: 50.0,
@@ -1756,9 +1589,10 @@ export function evaluateHistoryPerformance(list, mode = 'ultra_sniper', targetTy
   let currentStreak = 0;
   let maxWinStreak = 0;
   let goldenBasketHits = 0;
+  let exactNumberHits = 0;
 
-  // Rolling performance window: up to 200 draws provides deep, transparent audit history with sub-second execution
-  const testWindow = Math.min(list.length - 1, 200);
+  // Chronological walk-forward backtest across up to maxWindow available draws (default 500, covering all rounds without skips in 'all' mode)
+  const testWindow = Math.min(list.length - 5, maxWindow);
 
   for (let i = testWindow - 1; i >= 0; i--) {
     const pastData = list.slice(i + 1);
@@ -1773,6 +1607,9 @@ export function evaluateHistoryPerformance(list, mode = 'ultra_sniper', targetTy
     const hitBasket = basketNumbers.includes(actualNum);
     if (hitBasket) goldenBasketHits++;
 
+    const exactHit = pred.topNumber?.number === actualNum;
+    if (exactHit) exactNumberHits++;
+
     const isSkip = pred.action === 'NO_CLEAR_SIGNAL' || pred.action === 'WAIT_SKIP' || pred.prediction === 'NO CLEAR SIGNAL';
     if (isSkip) {
       skippedRounds++;
@@ -1784,6 +1621,11 @@ export function evaluateHistoryPerformance(list, mode = 'ultra_sniper', targetTy
         actualColor: actual.color,
         predicted: pred.prediction,
         predictedNumber: pred.topNumber?.number ?? '---',
+        predictedNumberProb: pred.topNumber?.prob ?? 10.0,
+        probabilityPercent: pred.probabilityPercent ?? 50.0,
+        goldenBasket: basketNumbers.join(', '),
+        hitBasket,
+        exactHit,
         confidence: pred.confidence,
         isWin: null,
         action: 'NO_CLEAR_SIGNAL',
@@ -1794,7 +1636,9 @@ export function evaluateHistoryPerformance(list, mode = 'ultra_sniper', targetTy
 
     const isWin = pred.prediction === actualTarget;
     const isTargetA = actualTarget === valA;
-    const probA = pred.prediction === valA ? (pred.confidence / 100) : (1 - pred.confidence / 100);
+    const probA = pred.ensembleProbA !== undefined
+      ? pred.ensembleProbA
+      : (pred.prediction === valA ? (pred.confidence / 100) : (1 - pred.confidence / 100));
 
     probabilities.push(probA);
     outcomesBinary.push(isTargetA ? 1.0 : 0.0);
@@ -1819,8 +1663,11 @@ export function evaluateHistoryPerformance(list, mode = 'ultra_sniper', targetTy
       actualColor: actual.color,
       predicted: pred.prediction,
       predictedNumber: pred.topNumber?.number ?? '---',
+      predictedNumberProb: pred.topNumber?.prob ?? 10.0,
+      probabilityPercent: pred.probabilityPercent ?? pred.confidence,
       goldenBasket: basketNumbers.join(', '),
       hitBasket,
+      exactHit,
       confidence: pred.confidence,
       isWin,
       action: 'BET',
@@ -1829,7 +1676,10 @@ export function evaluateHistoryPerformance(list, mode = 'ultra_sniper', targetTy
   }
 
   const totalBets = wins + losses;
+  const evaluatedTotal = totalBets + skippedRounds;
   const winRate = totalBets > 0 ? Math.round((wins / totalBets) * 1000) / 10 : 50.0;
+  const exactNumberHitRate = evaluatedTotal > 0 ? Math.round((exactNumberHits / evaluatedTotal) * 1000) / 10 : 0;
+  const goldenBasketHitRate = evaluatedTotal > 0 ? Math.round((goldenBasketHits / evaluatedTotal) * 1000) / 10 : 0;
 
   const brierScore = calculateBrierScore(probabilities, outcomesBinary);
   const logLoss = calculateLogLoss(probabilities, outcomesBinary);
@@ -1845,6 +1695,9 @@ export function evaluateHistoryPerformance(list, mode = 'ultra_sniper', targetTy
     totalBets,
     maxStreak: maxWinStreak,
     goldenBasketHits,
+    goldenBasketHitRate,
+    exactNumberHits,
+    exactNumberHitRate,
     brierScore,
     logLoss,
     bigAccuracy: confusionMatrix.bigAccuracy,
