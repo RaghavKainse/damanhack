@@ -1,51 +1,20 @@
 {
   "weights": {
-    "markov2": 1.33,
-    "clusterParity": 1.32,
-    "bayesianTrans": 1.26,
-    "poissonWait": 1.11,
-    "logisticML": 0.88,
-    "decisionTree": 0.87,
-    "omissionRev": 0.84,
-    "dragonTrend": 0.73,
+    "markov2": 1.38,
+    "clusterParity": 1.29,
+    "bayesianTrans": 1.23,
+    "omissionRev": 0.81,
+    "dragonTrend": 0.69,
     "nGram": 0.66,
+    "decisionTree": 0.82,
+    "poissonWait": 1.01,
+    "logisticML": 0.8,
     "crowdLiquidity": 0,
     "fourierCycle": 0,
-    "learningRounds": 1494,
-    "winScore": 6504,
-    "lossScore": 6546,
+    "learningRounds": 1525,
+    "winScore": 6638,
+    "lossScore": 6680,
     "accuracyHistory": [
-      1,
-      1,
-      0,
-      1,
-      0,
-      1,
-      0,
-      0,
-      1,
-      1,
-      0,
-      1,
-      0,
-      1,
-      1,
-      0,
-      0,
-      1,
-      0,
-      1,
-      0,
-      1,
-      0,
-      0,
-      0,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
       0,
       1,
       0,
@@ -64,11 +33,42 @@
       0,
       0,
       1,
-      0
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1
     ],
-    "recentAccuracy": 52,
-    "lastTrainedIssue": "20261125100050502",
-    "dailyRoundsTrained": 1494,
+    "recentAccuracy": 42,
+    "lastTrainedIssue": "20261125100050533",
+    "dailyRoundsTrained": 1525,
     "trainedDate": "2026-11-25",
     "modelStats": {
       "crowdLiquidity": {
@@ -76,72 +76,72 @@
         "total": 0
       },
       "markov2": {
-        "wins": 780,
-        "total": 1491
+        "wins": 797,
+        "total": 1522
       },
       "dragonTrend": {
-        "wins": 618,
-        "total": 1262
+        "wins": 632,
+        "total": 1289
       },
       "bayesianTrans": {
-        "wins": 739,
-        "total": 1443
+        "wins": 757,
+        "total": 1473
       },
       "nGram": {
-        "wins": 723,
-        "total": 1472
+        "wins": 738,
+        "total": 1503
       },
       "omissionRev": {
-        "wins": 732,
-        "total": 1494
+        "wins": 749,
+        "total": 1525
       },
       "clusterParity": {
-        "wins": 701,
-        "total": 1421
+        "wins": 710,
+        "total": 1446
       },
       "logisticML": {
-        "wins": 731,
-        "total": 1479
+        "wins": 745,
+        "total": 1510
       },
       "decisionTree": {
-        "wins": 744,
-        "total": 1494
+        "wins": 761,
+        "total": 1525
       },
       "poissonWait": {
-        "wins": 736,
-        "total": 1494
+        "wins": 749,
+        "total": 1525
       },
       "fourierCycle": {
         "wins": 0,
         "total": 0
       }
     },
-    "lastUpdated": 1795579859839
+    "lastUpdated": 1795580792474
   },
   "matrix": [
     [
-      16,
+      17,
       25,
       11,
-      22,
-      20,
+      24,
+      21,
       10,
       20,
       10,
       19,
-      21
+      22
     ],
     [
       17,
       14,
       19,
-      14,
+      15,
       15,
       14,
       16,
       13,
       14,
-      12
+      13
     ],
     [
       14,
@@ -150,22 +150,22 @@
       20,
       19,
       15,
-      19,
+      20,
       17,
       14,
       14
     ],
     [
-      19,
-      15,
+      20,
+      16,
       14,
       11,
       14,
-      17,
+      20,
       18,
       17,
       14,
-      15
+      16
     ],
     [
       13,
@@ -175,20 +175,20 @@
       12,
       15,
       12,
-      20,
+      21,
       20,
       19
     ],
     [
-      13,
-      16,
+      14,
+      17,
       17,
       20,
       12,
       9,
       18,
-      15,
-      15,
+      16,
+      16,
       12
     ],
     [
@@ -201,26 +201,26 @@
       14,
       17,
       13,
+      19
+    ],
+    [
+      25,
+      14,
+      14,
+      14,
+      15,
+      14,
+      19,
+      7,
+      16,
       18
     ],
     [
-      24,
-      14,
-      14,
-      14,
-      15,
-      14,
-      19,
-      7,
-      16,
-      16
-    ],
-    [
       21,
       11,
       17,
-      11,
-      14,
+      12,
+      15,
       22,
       13,
       21,
@@ -228,18 +228,18 @@
       16
     ],
     [
-      19,
-      13,
-      14,
-      7,
-      22,
-      15,
-      17,
-      16,
       20,
+      13,
+      15,
+      8,
+      22,
+      16,
+      17,
+      17,
+      21,
       21
     ]
   ],
-  "lastUpdated": 1795579859857,
+  "lastUpdated": 1795580792484,
   "dateStr": "2026-11-25"
 }

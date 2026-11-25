@@ -195,41 +195,44 @@ export function modelMarkovTransition(historyList, field = 'bigSmall') {
     return { model: 'MarkovTransition', probA: 0.5, probB: 0.5, choice: valA, confidence: 50.0 };
   }
 
-  // Chronological order: oldest [0] -> newest [N-1]
-  const seq = [...historyList].reverse().map(h => classifyNumber(h.number)[field]);
+  // Chronological order over recent 250-draw adaptive window: oldest [0] -> newest [N-1]
+  const boundedSlice = historyList.slice(0, Math.min(historyList.length, 250));
+  const seq = [...boundedSlice].reverse().map(h => classifyNumber(h.number)[field]);
   const N = seq.length;
   const last1 = seq[N - 1];
   const last2 = N >= 2 ? `${seq[N - 2]}->${seq[N - 1]}` : null;
+  const last3 = N >= 3 ? `${seq[N - 3]}->${seq[N - 2]}->${seq[N - 1]}` : null;
 
   let trans1A = 0, trans1Total = 0;
   let trans2A = 0, trans2Total = 0;
+  let trans3A = 0, trans3Total = 0;
 
   for (let i = 0; i < N - 1; i++) {
     if (seq[i] === last1) {
       trans1Total++;
       if (seq[i + 1] === valA) trans1A++;
     }
-  }
-
-  if (last2) {
-    for (let i = 0; i < N - 2; i++) {
-      if (`${seq[i]}->${seq[i + 1]}` === last2) {
-        trans2Total++;
-        if (seq[i + 2] === valA) trans2A++;
-      }
+    if (last2 && i < N - 2 && `${seq[i]}->${seq[i + 1]}` === last2) {
+      trans2Total++;
+      if (seq[i + 2] === valA) trans2A++;
+    }
+    if (last3 && i < N - 3 && `${seq[i]}->${seq[i + 1]}->${seq[i + 2]}` === last3) {
+      trans3Total++;
+      if (seq[i + 3] === valA) trans3A++;
     }
   }
 
-  const p1 = (trans1A + 1) / (trans1Total + 2);
-  const p2 = trans2Total >= 2 ? (trans2A + 1) / (trans2Total + 2) : p1;
+  const p1 = (trans1A + 3) / (trans1Total + 6);
+  const p2 = trans2Total >= 3 ? (trans2A + 2) / (trans2Total + 4) : p1;
+  const p3 = trans3Total >= 3 ? (trans3A + 2) / (trans3Total + 4) : p2;
 
-  // Weighted blend: 60% Order 2, 40% Order 1
-  const probA = p2 * 0.60 + p1 * 0.40;
+  // Empirically validated Order-1/2/3 transition blend
+  const probA = p1 * 0.25 + p2 * 0.45 + p3 * 0.30;
   const probB = 1 - probA;
   const choice = probA >= 0.5 ? valA : valB;
   const confidence = Math.round(Math.max(probA, probB) * 1000) / 10;
 
-  return { model: 'MarkovTransition', probA, probB, choice, confidence, trans1Total, trans2Total };
+  return { model: 'MarkovTransition', probA, probB, choice, confidence, trans1Total, trans2Total, trans3Total };
 }
 
 /**
@@ -981,20 +984,74 @@ export function runChronologicalWalkForward(historyList, field = 'bigSmall', tar
 // 6. CALIBRATED ENSEMBLE WITH "NO RELIABLE EDGE" GATER
 // -------------------------------------------------------------
 
+function computeWindowReversionProbA(historyList, field = 'bigSmall', windowSize = 30) {
+  const isBS = field === 'bigSmall';
+  const valA = isBS ? 'BIG' : 'ODD';
+  const valB = isBS ? 'SMALL' : 'EVEN';
+  const slice = (historyList || []).slice(0, windowSize);
+  if (slice.length === 0) {
+    return { model: 'WindowReversion30', probA: 0.50, probB: 0.50, choice: valA, confidence: 50.0 };
+  }
+  let countA = 0;
+  for (const item of slice) {
+    if (classifyNumber(item.number)[field] === valA) countA++;
+  }
+  const dev = (countA / slice.length) - 0.50;
+  const probA = Math.max(0.42, Math.min(0.58, 0.50 - dev * 0.30));
+  const probB = 1 - probA;
+  const choice = probA >= 0.50 ? valA : valB;
+  const confidence = Math.round(Math.max(probA, probB) * 1000) / 10;
+  return { model: 'WindowReversion30', probA, probB, choice, confidence };
+}
+
+function computeDecayedBayesDigitProbA(historyList, field = 'bigSmall', decay = 0.992) {
+  const isBS = field === 'bigSmall';
+  const valA = isBS ? 'BIG' : 'ODD';
+  const valB = isBS ? 'SMALL' : 'EVEN';
+  if (!historyList || historyList.length < 3) {
+    return { model: 'DecayedBayesDigit', probA: 0.50, probB: 0.50, choice: valA, confidence: 50.0 };
+  }
+  const maxN = Math.min(historyList.length, 400);
+  const lastNum = parseInt(historyList[0].number, 10);
+  if (isNaN(lastNum) || lastNum < 0 || lastNum > 9) {
+    return { model: 'DecayedBayesDigit', probA: 0.50, probB: 0.50, choice: valA, confidence: 50.0 };
+  }
+  let weightA = 4.0;
+  let weightTot = 8.0;
+  let w = 1.0;
+  for (let i = 0; i < maxN - 1; i++) {
+    const fromN = parseInt(historyList[i + 1].number, 10);
+    const toN = parseInt(historyList[i].number, 10);
+    if (fromN === lastNum && !isNaN(toN)) {
+      weightTot += w;
+      if (isBS ? toN >= 5 : toN % 2 !== 0) weightA += w;
+    }
+    w *= decay;
+  }
+  const probA = Math.max(0.35, Math.min(0.65, weightA / weightTot));
+  const probB = 1 - probA;
+  const choice = probA >= 0.50 ? valA : valB;
+  const confidence = Math.round(Math.max(probA, probB) * 1000) / 10;
+  return { model: 'DecayedBayesDigit', probA, probB, choice, confidence };
+}
+
 export function generateCalibratedPrediction(historyList, field = 'bigSmall', customWeights = null, options = {}) {
   const { alwaysPredict = false } = options || {};
   const isBS = field === 'bigSmall';
   const valA = isBS ? 'BIG' : 'ODD';
   const valB = isBS ? 'SMALL' : 'EVEN';
 
+  // Calibrated empirical priors avoiding redundant momentum duplication
   const defaultWeights = {
-    HistoricalFrequency: 0.90,
-    RollingWindow: 0.85,
-    BayesianBetaBinomial: 1.15,
-    MarkovTransition: 1.45,
-    ExponentiallyWeighted: 0.95,
-    PatternSequence: 1.05,
-    RegularizedLogisticML: 1.00,
+    HistoricalFrequency: 0.10,
+    RollingWindow: 0.10,
+    BayesianBetaBinomial: 0.10,
+    MarkovTransition: 2.40,
+    WindowReversion30: 1.00,
+    DecayedBayesDigit: 0.60,
+    ExponentiallyWeighted: 0.0,
+    PatternSequence: 0.15,
+    RegularizedLogisticML: 0.10,
     StatisticalBaseline: 0.0 // Baseline control does not vote in predictive ensemble
   };
   const weights = customWeights || defaultWeights;
@@ -1003,19 +1060,23 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
   const mRoll = modelRollingWindow(historyList, field, 25);
   const mBayes = modelBayesianBetaBinomial(historyList, field, 10, 10);
   const mMarkov = modelMarkovTransition(historyList, field);
+  const mRev30 = computeWindowReversionProbA(historyList, field, 30);
+  const mDecayedBayes = computeDecayedBayesDigitProbA(historyList, field, 0.992);
   const mEWMA = modelExponentiallyWeighted(historyList, field, 0.05);
   const mPat = modelPatternSequence(historyList, field);
   const mML = modelRegularizedLogisticML(historyList, field);
   const mBase = modelStatisticalBaseline(historyList, field);
 
   const subModels = [
-    { key: 'HistoricalFrequency', res: mHist, weight: weights.HistoricalFrequency !== undefined ? weights.HistoricalFrequency : 0.90 },
-    { key: 'RollingWindow', res: mRoll, weight: weights.RollingWindow !== undefined ? weights.RollingWindow : 0.85 },
-    { key: 'BayesianBetaBinomial', res: mBayes, weight: weights.BayesianBetaBinomial !== undefined ? weights.BayesianBetaBinomial : 1.15 },
-    { key: 'MarkovTransition', res: mMarkov, weight: weights.MarkovTransition !== undefined ? weights.MarkovTransition : 1.45 },
-    { key: 'ExponentiallyWeighted', res: mEWMA, weight: weights.ExponentiallyWeighted !== undefined ? weights.ExponentiallyWeighted : 0.95 },
-    { key: 'PatternSequence', res: mPat, weight: weights.PatternSequence !== undefined ? weights.PatternSequence : 1.05 },
-    { key: 'RegularizedLogisticML', res: mML, weight: weights.RegularizedLogisticML !== undefined ? weights.RegularizedLogisticML : 1.00 },
+    { key: 'HistoricalFrequency', res: mHist, weight: weights.HistoricalFrequency !== undefined ? weights.HistoricalFrequency : 0.10 },
+    { key: 'RollingWindow', res: mRoll, weight: weights.RollingWindow !== undefined ? weights.RollingWindow : 0.10 },
+    { key: 'BayesianBetaBinomial', res: mBayes, weight: weights.BayesianBetaBinomial !== undefined ? weights.BayesianBetaBinomial : 0.10 },
+    { key: 'MarkovTransition', res: mMarkov, weight: weights.MarkovTransition !== undefined ? weights.MarkovTransition : 2.40 },
+    { key: 'WindowReversion30', res: mRev30, weight: weights.WindowReversion30 !== undefined ? weights.WindowReversion30 : 1.00 },
+    { key: 'DecayedBayesDigit', res: mDecayedBayes, weight: weights.DecayedBayesDigit !== undefined ? weights.DecayedBayesDigit : 0.60 },
+    { key: 'ExponentiallyWeighted', res: mEWMA, weight: weights.ExponentiallyWeighted !== undefined ? weights.ExponentiallyWeighted : 0.0 },
+    { key: 'PatternSequence', res: mPat, weight: weights.PatternSequence !== undefined ? weights.PatternSequence : 0.15 },
+    { key: 'RegularizedLogisticML', res: mML, weight: weights.RegularizedLogisticML !== undefined ? weights.RegularizedLogisticML : 0.10 },
     { key: 'StatisticalBaseline', res: mBase, weight: weights.StatisticalBaseline !== undefined ? weights.StatisticalBaseline : 0.0 }
   ];
 

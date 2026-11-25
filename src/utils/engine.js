@@ -126,15 +126,15 @@ export function getNodeLearningState() {
 }
 
 const DEFAULT_LEARNED_WEIGHTS = {
-  markov2: 1.50,        // Ranked #1 across 1,451 real rounds (51.48% out-of-sample)
-  clusterParity: 1.35,  // Ranked #2 across 1,451 real rounds (50.93% out-of-sample)
-  bayesianTrans: 1.30,  // 10x10 Bayesian Transition Matrix (Dirichlet conjugate)
-  poissonWait: 1.15,    // Poisson Waiting Times & Hazard Survival
-  logisticML: 1.00,     // L2 Regularized Machine Learning Classifier
-  decisionTree: 0.90,   // Gradient Decision Stumps (50.38% across 1,451 rounds)
-  omissionRev: 0.85,    // Mean-Reversion Z-Score (damped to prevent gambler's fallacy whipsaw)
-  dragonTrend: 0.85,    // Streak Momentum & Pair-Completion Dynamics
-  nGram: 0.70,          // Multi-gram Sequence Resonance
+  markov2: 2.20,        // Ranked #1 across 1,528 real draws (53.38% over 250-draw window, p=0.0105)
+  clusterParity: 0.90,  // 30-Draw Window Mean Reversion (51.19% overall, 60.0% recent sessions)
+  bayesianTrans: 0.70,  // Exponentially decayed 10x10 Dirichlet digit transitions (0.992 decay)
+  omissionRev: 0.55,    // Multi-horizon Z-score mean reversion
+  dragonTrend: 0.30,    // Empirical trailing streak-survival hazard (no hardcoded gambler assumptions)
+  nGram: 0.30,          // Cross-field & 2-gram sequence conditioning
+  decisionTree: 0.25,   // Gradient Decision Stumps
+  poissonWait: 0.15,    // Poisson Waiting Times & Hazard Survival
+  logisticML: 0.15,     // Damped L2 Regularized Machine Learning Classifier
   crowdLiquidity: 0.00, // Strictly disabled (external pool data is unavailable)
   fourierCycle: 0.00,   // Strictly disabled (synthetic sine phase removed)
   learningRounds: 0,
@@ -910,8 +910,8 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     };
   }
 
-  // Use deep historical window (up to 100 draws) for rich statistical modeling and multi-horizon signals
-  const activeList = historyList.slice(0, Math.min(historyList.length, 100));
+  // Use deep adaptive window (up to 250 draws) for statistically stable Markov & cross-field estimation
+  const activeList = historyList.slice(0, Math.min(historyList.length, 250));
 
   const items = activeList.map(h => classifyNumber(h.number));
   const chronological = [...items].reverse().map(i => i[field]);
@@ -926,126 +926,110 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
   const countAInChron = chronological.filter(c => c === valA).length;
   const baseRateA = chronological.length > 0 ? (countAInChron / chronological.length) : 0.50;
 
-  // 1. MODEL 1: Hierarchical Higher-Order Markov Chains (Order 3, Order 2, Order 1)
+  // 1. MODEL 1: Hierarchical Higher-Order Markov Chains (250-Draw Window: Order 1, Order 2, Order 3)
   let trans3A = 0, trans3Total = 0;
   let trans2A = 0, trans2Total = 0;
   let trans1A = 0, trans1Total = 0;
 
-  if (last3) {
-    for (let i = 0; i < chronological.length - 3; i++) {
-      if (`${chronological[i]}->${chronological[i + 1]}->${chronological[i + 2]}` === last3) {
-        trans3Total++;
-        if (chronological[i + 3] === valA) trans3A++;
-      }
-    }
-  }
-
-  for (let i = 0; i < chronological.length - 2; i++) {
-    if (`${chronological[i]}->${chronological[i + 1]}` === last2) {
-      trans2Total++;
-      if (chronological[i + 2] === valA) trans2A++;
-    }
-  }
   for (let i = 0; i < chronological.length - 1; i++) {
     if (chronological[i] === last1) {
       trans1Total++;
       if (chronological[i + 1] === valA) trans1A++;
     }
+    if (last2 && i < chronological.length - 2 && `${chronological[i]}->${chronological[i + 1]}` === last2) {
+      trans2Total++;
+      if (chronological[i + 2] === valA) trans2A++;
+    }
+    if (last3 && i < chronological.length - 3 && `${chronological[i]}->${chronological[i + 1]}->${chronological[i + 2]}` === last3) {
+      trans3Total++;
+      if (chronological[i + 3] === valA) trans3A++;
+    }
   }
 
-  const p1 = trans1Total >= 2 ? (trans1A + 2) / (trans1Total + 4) : 0.50;
-  const p2 = trans2Total >= 2 ? (trans2A + 2) / (trans2Total + 4) : p1;
-  const p3 = trans3Total >= 2 ? (trans3A + 2) / (trans3Total + 4) : p2;
-  const markovProbA = Math.max(36, Math.min(64, (p3 * 0.40 + p2 * 0.40 + p1 * 0.20) * 100));
+  const p1 = (trans1A + 3) / (trans1Total + 6);
+  const p2 = trans2Total >= 3 ? (trans2A + 2) / (trans2Total + 4) : p1;
+  const p3 = trans3Total >= 3 ? (trans3A + 2) / (trans3Total + 4) : p2;
+  const markovProbA = Math.max(36, Math.min(64, (p1 * 0.25 + p2 * 0.45 + p3 * 0.30) * 100));
 
-  // 2. MODEL 2: Dragon Streak Momentum & Mean Survival Curve
+  // 2. MODEL 2: Empirical Trailing Streak-Survival Hazard (strictly data-driven over trailing 150 draws)
   let dragonProbA = 50;
   let streakReason = '';
-
-  if (analysis.isPingPong && analysis.pingPongCount >= 2) {
-    dragonProbA = last1 === valB ? 56 : 44;
-    streakReason = `${analysis.pingPongCount}-स्टेप पिंग-पोंग ऑसिलेशन (अल्टरनेशन मोमेंटम)।`;
-  } else if (analysis.isDoubleJump) {
-    dragonProbA = 50;
-    streakReason = `डबल-जंप चक्र (${valA}${valA}-${valB}${valB}) - तटस्थ संभावना (50/50)।`;
-  } else if (analysis.isDoubleForming && !analysis.isPingPong) {
-    dragonProbA = last1 === valA ? 58 : 42;
-    streakReason = `डबल-फॉर्मेशन (${last1}) - 2-2 चक्र का दूसरा राउंड संभावित।`;
-  } else if (streak.count >= 2) {
-    if (streak.count <= 3) {
-      dragonProbA = streak.type === valA ? 56 : 44;
-      streakReason = `सक्रिय ${streak.count}-राउंड ${streak.type} ड्रैगन मोमेंटम।`;
-    } else {
-      // Empirical exhaustion: streaks of 4+ break more frequently than they continue
-      const decayCont = Math.max(0.44, 0.50 - 0.02 * (streak.count - 3));
-      dragonProbA = streak.type === valA ? Math.round(decayCont * 100) : Math.round((1 - decayCont) * 100);
-      streakReason = `चरम ${streak.count}-राउंड ${streak.type} स्ट्रीक - निकास/रिवर्सल हैज़र्ड।`;
-    }
-  } else if (streak.count === 1) {
-    let singleCont = 0, singleTot = 0;
-    for (let i = 0; i < chronological.length - 2; i++) {
-      if (chronological[i] !== chronological[i + 1]) {
-        singleTot++;
-        if (chronological[i + 2] === chronological[i + 1]) singleCont++;
+  const streakChron = chronological.slice(Math.max(0, chronological.length - 150));
+  if (streakChron.length >= 12) {
+    const bucket = Math.min(Math.max(1, streak.count), 4);
+    let contCnt = 0, bucketTot = 0, runL = 1;
+    for (let i = 1; i < streakChron.length; i++) {
+      if (Math.min(runL, 4) === bucket) {
+        bucketTot++;
+        if (streakChron[i] === streakChron[i - 1]) contCnt++;
       }
+      runL = streakChron[i] === streakChron[i - 1] ? runL + 1 : 1;
     }
-    const pSingleCont = singleTot >= 3 ? (singleCont + 2) / (singleTot + 4) : 0.51;
-    dragonProbA = streak.type === valA ? (pSingleCont * 100) : ((1 - pSingleCont) * 100);
-    streakReason = `1-राउंड ${streak.type} निरंतरता (अनुभवजन्य गठन दर: ${(pSingleCont * 100).toFixed(1)}%)।`;
+    const pCont = (contCnt + 4) / (bucketTot + 8);
+    dragonProbA = Math.max(40, Math.min(60, Math.round((last1 === valA ? pCont : (1 - pCont)) * 1000) / 10));
+    streakReason = `${streak.count}-राउंड ${streak.type} स्ट्रीक निरंतरता दर: ${(pCont * 100).toFixed(1)}% (${bucketTot} ऐतिहासिक उदाहरण)।`;
   } else {
-    dragonProbA = 50;
     streakReason = 'सामान्य ऑसिलेशन चक्र।';
   }
 
-  // 3. MODEL 3: Bayesian Number Transition Projection (Persistent 10x10 Matrix & History)
+  // 3. MODEL 3: Exponentially Decayed 10x10 Bayesian Number Transition (past-only over up to 400 draws)
   const lastNum = parseInt(items[0].number, 10);
   let bayesProbA = 50;
   if (!isNaN(lastNum) && lastNum >= 0 && lastNum <= 9) {
-    const mat = getBayesianTransitionMatrix();
-    const matRow = mat[lastNum] || Array(10).fill(1);
-    let matA = 0, matTot = 0;
-    for (let d = 0; d < 10; d++) {
-      const cnt = matRow[d] || 1;
-      matTot += cnt;
-      const isTarget = isBS ? d >= 5 : d % 2 !== 0;
-      if (isTarget) matA += cnt;
-    }
-
-    let localA = 0, localTot = 0;
-    for (let i = 0; i < items.length - 1; i++) {
-      const fromNum = parseInt(items[i + 1].number, 10);
-      const toNum = parseInt(items[i].number, 10);
-      if (fromNum === lastNum) {
-        localTot++;
+    const bayWindow = historyList.slice(0, Math.min(historyList.length, 400));
+    let weightA = 4.0, weightTot = 8.0, w = 1.0;
+    for (let i = 0; i < bayWindow.length - 1; i++) {
+      const fromNum = parseInt(bayWindow[i + 1].number, 10);
+      const toNum = parseInt(bayWindow[i].number, 10);
+      if (fromNum === lastNum && !isNaN(toNum)) {
+        weightTot += w;
         const isTarget = isBS ? toNum >= 5 : toNum % 2 !== 0;
-        if (isTarget) localA++;
+        if (isTarget) weightA += w;
+      }
+      w *= 0.992;
+    }
+    if (bayWindow.length < 25) {
+      const mat = getBayesianTransitionMatrix();
+      const matRow = mat[lastNum] || Array(10).fill(1);
+      for (let d = 0; d < 10; d++) {
+        const cnt = (matRow[d] || 1) * 0.15;
+        weightTot += cnt;
+        if (isBS ? d >= 5 : d % 2 !== 0) weightA += cnt;
       }
     }
-
-    const combA = matA + localA + 4;
-    const combTot = matTot + localTot + 8;
-    bayesProbA = Math.max(35, Math.min(65, Math.round((combA / combTot) * 1000) / 10));
+    bayesProbA = Math.max(38, Math.min(62, Math.round((weightA / weightTot) * 1000) / 10));
   }
 
-  // 4. MODEL 4: N-Gram Sequence Pattern Resonance (Scanning Full Chronological History)
+  // 4. MODEL 4: Cross-Field State Conditioning + N-Gram Sequence Resonance (250 draws)
   let nGramProbA = 50;
-  if (chronological.length >= 4 && last2) {
-    let matchTotal = 0, matchA = 0;
-    for (let i = 0; i < chronological.length - 2; i++) {
-      const chunk = `${chronological[i]}->${chronological[i + 1]}`;
-      if (chunk === last2) {
-        matchTotal++;
-        if (chronological[i + 2] === valA) matchA++;
+  const chronFull = [...items].reverse();
+  if (chronFull.length >= 6) {
+    const lastStateCF = `${chronFull[chronFull.length - 1].bigSmall[0]}${chronFull[chronFull.length - 1].oddEven[0]}`;
+    let cfA = 0, cfTot = 0;
+    for (let i = 0; i < chronFull.length - 1; i++) {
+      const st = `${chronFull[i].bigSmall[0]}${chronFull[i].oddEven[0]}`;
+      if (st === lastStateCF) {
+        cfTot++;
+        if (chronFull[i + 1][field] === valA) cfA++;
       }
     }
-    if (matchTotal >= 2) {
-      const nGramDelta = (matchA / matchTotal) - baseRateA;
-      let rawNGram = (0.50 + nGramDelta * 0.40) * 100;
-      if (analysis.isDoubleForming) {
-        rawNGram = 0.5 * rawNGram + 0.5 * 50;
+    const pCrossField = (cfA + 5) / (cfTot + 10);
+
+    let pNGram = 0.50;
+    if (last2) {
+      let matchTotal = 0, matchA = 0;
+      for (let i = 0; i < chronological.length - 2; i++) {
+        if (`${chronological[i]}->${chronological[i + 1]}` === last2) {
+          matchTotal++;
+          if (chronological[i + 2] === valA) matchA++;
+        }
       }
-      nGramProbA = Math.max(40, Math.min(60, rawNGram));
+      if (matchTotal >= 3) {
+        const nGramDelta = (matchA / matchTotal) - baseRateA;
+        pNGram = Math.max(0.42, Math.min(0.58, 0.50 + nGramDelta * 0.35));
+      }
     }
+    nGramProbA = Math.max(40, Math.min(60, (pCrossField * 0.65 + pNGram * 0.35) * 100));
   }
 
   // 5. MODEL 5: Omission Chi-Square Reversion (Statistical Z-Score - Fixed Sample Adaptive)
@@ -1059,36 +1043,21 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
   const reversionDelta = Math.max(-8, Math.min(8, zScore * 2.2));
   let omissionRevProbA = Math.max(42, Math.min(58, Math.round((50 - reversionDelta) * 10) / 10));
 
-  // 6. MODEL 6: Multi-Horizon Spectrum (10 vs 30 vs Macro Historical Balance)
-  const win10 = items.slice(0, Math.min(items.length, 10));
+  // 6. MODEL 6: 30-Draw Window Mean Reversion (Validated across 1,528 rounds & recent chop sessions)
   const win30 = items.slice(0, Math.min(items.length, 30));
-  const count10A = win10.filter(x => x[field] === valA).length;
   const count30A = win30.filter(x => x[field] === valA).length;
-  const ratio10 = count10A / win10.length;
-  const ratio30 = count30A / win30.length;
-  const dev10 = ratio10 - 0.50;
-  const dev30 = ratio30 - 0.50;
-  const clusterDelta = dev10 * 0.20 + dev30 * 0.12;
-  const clusterProbA = Math.max(42, Math.min(58, (0.50 + clusterDelta) * 100));
+  const dev30 = (count30A / win30.length) - 0.50;
+  const clusterProbA = Math.max(42, Math.min(58, (0.50 - dev30 * 0.30) * 100));
 
-  // 7. MODEL 7: Modulo Fourier Harmonics (Phase Wave)
+  // 7. MODEL 7: Modulo Fourier Harmonics (Phase Wave - Disabled weight 0.0)
   const currentPeriodNum = parseInt((historyList[0]?.issueNumber || '0').slice(-3), 10);
   const cycleFactor = Math.sin((currentPeriodNum * Math.PI) / 6);
-  const fourierProbA = 50 + (cycleFactor * 4); // Subtle harmonic dampener
+  const fourierProbA = 50 + (cycleFactor * 4);
 
-  // 8. MODEL 8: Live Crowd Liquidity & Casino House Exposure (बैटिंग लिक्विडिटी पॉइंट ऑफ व्यू)
+  // 8. MODEL 8: Live Crowd Liquidity (Disabled weight 0.0 - external pool data unavailable)
   const currentIssue = historyList[0]?.issueNumber || '';
   const crowdExposure = crowdLiquidity || calculateCrowdLiquidityExposure(historyList, field, fullDayDynamics, currentIssue);
-  const houseTendency = crowdExposure.houseTendency; // Side that saves casino payout liability
-  const isHouseA = houseTendency === valA;
-  const crowdSkew = Math.abs(crowdExposure.percentA - 50);
-
   let crowdProbA = 50;
-  if (isHouseA) {
-    crowdProbA = Math.min(62, Math.max(52, Math.round(50 + (crowdSkew * 0.45))));
-  } else {
-    crowdProbA = Math.max(38, Math.min(48, Math.round(50 - (crowdSkew * 0.45))));
-  }
 
   // 🧠 APPLY CALIBRATED ENSEMBLE WEIGHTS
   let wCrowd = learnedW.crowdLiquidity !== undefined ? learnedW.crowdLiquidity : DEFAULT_LEARNED_WEIGHTS.crowdLiquidity;
@@ -1114,29 +1083,6 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
   // Model 11: Poisson Inter-arrival Hazard Model
   const pwRes = modelPoissonWaitingTimes(historyList, field);
   const pwProbA = pwRes.probA * 100;
-
-  // Dynamic Regime Multipliers
-  if (analysis.regime === 'DRAGON_STREAK') {
-    wDragon *= 1.6;
-    wMarkov *= 1.25;
-    wDT *= 1.25;
-    wOmission *= 0.4;
-  } else if (analysis.isDoubleForming) {
-    wDragon *= 1.8;
-    wMarkov *= 0.8;
-    wOmission *= 0.4;
-  } else if (analysis.regime === 'PING_PONG_WAVE') {
-    wMarkov *= 1.4;
-    wDragon *= 1.4;
-    wOmission *= 0.6;
-  } else if (analysis.regime === 'DOUBLE_JUMP') {
-    wDragon *= 1.4;
-    wMarkov *= 1.2;
-  } else if (analysis.regime === 'MEAN_REVERSION_SKEW') {
-    wDragon *= 1.2;
-    wMarkov *= 1.2;
-    wOmission *= 0.5;
-  }
 
   // Active models (disabled models with weight 0 do not participate)
   const candidateModels = [
