@@ -158,9 +158,11 @@ function devApiPlugin() {
             const daily = await storage.updateDailyProgress(auditRecord);
 
             // 4. Update online learning weights & transition matrix with full state context
+            let persistedWeights = null;
             try {
               const predContext = {
                 prediction: predicted,
+                predictedNumber: data.predictedNumber,
                 action,
                 targetType,
                 signals: data.signals || {},
@@ -170,6 +172,7 @@ function devApiPlugin() {
               const freshWeights = updateLearningFromOutcome(predContext, rawDraw);
               saveLearnedWeights(freshWeights);
               await storage.saveLearningState(freshWeights, getBayesianTransitionMatrix());
+              persistedWeights = freshWeights;
             } catch {}
 
             res.setHeader('Content-Type', 'application/json');
@@ -179,6 +182,7 @@ function devApiPlugin() {
               isWin,
               storageMode: storage.isMongoConnected ? `MongoDB (${storage.dbName})` : 'ACID_WAL_Store',
               auditRecord,
+              learnedWeights: persistedWeights,
               daily
             }));
             return;
@@ -190,11 +194,15 @@ function devApiPlugin() {
           }
         }
 
-        if (url.pathname === '/api/learning/status') {
+        if (url.pathname === '/api/learning/status' || url.pathname === '/api/learning-state' || url.pathname === '/api/learning/state') {
           try {
             const { storage } = await import('./server/storage.js');
-            const { getLearnedWeights } = await import('./src/utils/engine.js');
+            const { getLearnedWeights, getBayesianTransitionMatrix, setNodeLearningState } = await import('./src/utils/engine.js');
             await storage.init();
+            const savedState = await storage.loadLearningState();
+            if (savedState && savedState.weights) {
+              setNodeLearningState(savedState.weights, savedState.matrix);
+            }
             const latestRound = await storage.getLatestRound();
             const daily = await storage.getDailyProgress();
             res.setHeader('Content-Type', 'application/json');
@@ -205,7 +213,8 @@ function devApiPlugin() {
               totalVerifiedRounds: storage.walCache.rounds.length,
               latestRound,
               dailyProgress: daily,
-              learnedWeights: getLearnedWeights()
+              learnedWeights: getLearnedWeights(),
+              matrix: getBayesianTransitionMatrix()
             }));
             return;
           } catch (e) {

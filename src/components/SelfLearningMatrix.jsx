@@ -1,53 +1,55 @@
 import React from 'react';
 import { Brain, Sparkles, RotateCcw, Activity, Shield, Zap, Database, TrendingUp, HelpCircle } from 'lucide-react';
 
-function SelfLearningMatrix({ 
-  learnedWeights, 
-  onResetLearning, 
-  regime, 
-  language 
+function SelfLearningMatrix({
+  learnedWeights,
+  onResetLearning,
+  regime,
+  language
 }) {
   const isHi = language === 'hi';
   const {
-    crowdLiquidity = 0.25,
-    markov2 = 1.50,
-    dragonTrend = 1.05,
-    bayesianTrans = 1.45,
-    nGram = 1.20,
-    omissionRev = 1.25,
-    clusterParity = 1.30,
-    logisticML = 1.20,
-    decisionTree = 1.30,
-    poissonWait = 1.20,
-    fourierCycle = 0.85,
+    crowdLiquidity = 0.00,
+    markov2 = 2.20,
+    dragonTrend = 0.30,
+    bayesianTrans = 0.70,
+    nGram = 0.30,
+    omissionRev = 0.55,
+    clusterParity = 0.90,
+    logisticML = 0.15,
+    decisionTree = 0.25,
+    poissonWait = 0.15,
+    fourierCycle = 0.00,
     learningRounds = 0,
-    winScore = 0,
-    lossScore = 0,
     recentAccuracy = 50.0,
-    dailyRoundsTrained = 0
+    dailyRoundsTrained = 0,
+    recentLearningReceipts = []
   } = learnedWeights || {};
 
   const models = [
-    { key: 'decisionTree', name: isHi ? 'डिसीजन ट्री एन्सेम्बल' : 'Decision Tree Ensemble', weight: decisionTree, color: '#00f2fe' },
-    { key: 'poissonWait', name: isHi ? 'प्वासों वेटिंग-टाइम हैज़र्ड' : 'Poisson Waiting Hazard', weight: poissonWait, color: '#00f59b' },
-    { key: 'logisticML', name: isHi ? 'L2 रेगुलराइज़्ड ML' : 'Regularized Logistic ML', weight: logisticML, color: '#e040fb' },
-    { key: 'markov2', name: isHi ? '2nd-ऑर्डर मार्कोव चेन' : '2nd-Order Markov', weight: markov2, color: '#38bdf8' },
-    { key: 'bayesianTrans', name: isHi ? '10x10 बायेसियन मैट्रिक्स' : 'Bayesian 10x10 Matrix', weight: bayesianTrans, color: '#ffb703' },
-    { key: 'dragonTrend', name: isHi ? 'नियंत्रित ड्रैगन ट्रेंड' : 'Damped Dragon Trend', weight: dragonTrend, color: '#a3e635' },
-    { key: 'nGram', name: isHi ? 'एन-ग्राम पैटर्न मैचर' : 'N-Gram Pattern', weight: nGram, color: '#4facfe' },
-    { key: 'omissionRev', name: isHi ? 'ओमिशन रिवर्शन (Z-Score)' : 'Omission Reversion', weight: omissionRev, color: '#ff3366' },
-    { key: 'clusterParity', name: isHi ? 'मल्टी-हॉरिजॉन क्लस्टर' : 'Multi-Horizon Cluster', weight: clusterParity, color: '#06d6a0' },
+    { key: 'markov2', name: isHi ? '250-ड्रा मार्कोव (Order 1-3)' : 'Markov 250-Draw (Order 1-3)', weight: markov2, color: '#38bdf8' },
+    { key: 'clusterParity', name: isHi ? '30-ड्रा मीन रिवर्शन' : '30-Draw Mean Reversion', weight: clusterParity, color: '#06d6a0' },
+    { key: 'bayesianTrans', name: isHi ? 'डिकेड 10x10 बायेसियन' : 'Decayed 10x10 Bayes', weight: bayesianTrans, color: '#ffb703' },
+    { key: 'omissionRev', name: isHi ? 'ओमिशन Z-रिवर्शन' : 'Omission Z-Reversion', weight: omissionRev, color: '#ff3366' },
+    { key: 'dragonTrend', name: isHi ? 'अनुभवजन्य स्ट्रीक हैज़र्ड' : 'Empirical Streak Hazard', weight: dragonTrend, color: '#a3e635' },
+    { key: 'nGram', name: isHi ? 'क्रॉस-फील्ड व N-ग्राम' : 'Cross-Field & N-Gram', weight: nGram, color: '#4facfe' },
+    { key: 'decisionTree', name: isHi ? 'डिसीजन ट्री एन्सेम्बल' : 'Decision Tree Stumps', weight: decisionTree, color: '#00f2fe' },
+    { key: 'poissonWait', name: isHi ? 'प्वासों वेटिंग हैज़र्ड' : 'Poisson Waiting Hazard', weight: poissonWait, color: '#00f59b' },
+    { key: 'logisticML', name: isHi ? 'L2 लॉजिस्टिक ML' : 'Regularized Logistic ML', weight: logisticML, color: '#e040fb' },
     { key: 'fourierCycle', name: isHi ? 'हार्मोनिक वेव (निष्क्रिय)' : 'Fourier Harmonic (Disabled)', weight: fourierCycle, color: '#64748b' },
     { key: 'crowdLiquidity', name: isHi ? 'पूल मॉनिटर (निष्क्रिय)' : 'Pool Monitor (Disabled)', weight: crowdLiquidity, color: '#64748b' }
   ];
 
-  // Regime Hindi labels
+  // Regime labels matching analyzeAlgorithmState & analyzeFieldPatterns
   const regimeLabels = {
-    DRAGON_STREAK: isHi ? '🐉 ड्रैगन स्ट्रीक चरण (लगातार लड़ी सक्रिय - मोमेंटम 1.3x)' : '🐉 Dragon Streak Regime (1.3x Momentum)',
-    PING_PONG_WAVE: isHi ? '🏓 पिंग-पोंग तरंग चरण (अदला-बदली सक्रिय - मार्कोव 1.5x)' : '🏓 Ping-Pong Wave Regime (1.5x Markov)',
-    MEAN_REVERSION_SKEW: isHi ? '⚖️ मीन रिवर्शन असंतुलन (रिवर्सल निकट - ओमिशन 1.5x)' : '⚖️ Mean Reversion Skew (1.5x Omission)',
-    OSCILLATION_CHOP: isHi ? '🌀 ऑसिलेशन शोर (अनिश्चित बाज़ार - कड़ा सांख्यिकीय फिल्टर)' : '🌀 Choppy Oscillation (Strict Evidence Filter Active)',
-    EQUILIBRIUM: isHi ? '⚖️ संतुलित साम्यावस्था (Equilibrium)' : '⚖️ Equilibrium'
+    CHOP_REVERSION: isHi ? '⚖️ रिवर्शन चॉप (स्ट्रीक टूटने की प्रवृत्ति सक्रिय)' : '⚖️ Chop Mean-Reversion Active',
+    STREAK_PERSISTENCE: isHi ? '🐉 स्ट्रीक निरंतरता चरण (ड्रैगन सक्रिय)' : '🐉 Streak Persistence Regime',
+    DRAGON_STREAK: isHi ? '🐉 ड्रैगन स्ट्रीक चरण' : '🐉 Dragon Streak Regime',
+    PING_PONG_WAVE: isHi ? '🏓 पिंग-पोंग तरंग (अदला-बदली ज़िग-ज़ैग)' : '🏓 Ping-Pong Wave Regime',
+    MARKOV_PATTERN_LEAN: isHi ? '🧬 मार्कोव अनुक्रम झुकाव सक्रिय' : '🧬 Markov Sequence Skew Active',
+    MEAN_REVERSION_SKEW: isHi ? '⚖️ मीन रिवर्शन असंतुलन' : '⚖️ Mean Reversion Skew',
+    OSCILLATION_CHOP: isHi ? '🌀 ऑसिलेशन शोर' : '🌀 Choppy Oscillation',
+    EQUILIBRIUM: isHi ? '⚖️ संतुलित RNG साम्यावस्था' : '⚖️ Balanced RNG Equilibrium'
   };
 
   return (
@@ -255,6 +257,97 @@ function SelfLearningMatrix({
           );
         })}
       </div>
+
+      {/* Post-Round Learning Receipt: What the Engine Learned After Each Settled Answer */}
+      {recentLearningReceipts && recentLearningReceipts.length > 0 && (
+        <div style={{
+          marginTop: '16px',
+          background: 'rgba(0, 0, 0, 0.45)',
+          border: '1px solid rgba(0, 242, 254, 0.3)',
+          borderRadius: '12px',
+          padding: '14px'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+            <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--neon-cyan)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <TrendingUp size={15} />
+              <span>{isHi ? '🔄 पोस्ट-राउंड लर्निंग रसीद (हर परिणाम के बाद सीखा गया अपडेट)' : '🔄 Post-Round Continuous Learning Feed (Weight Adaptation After Every Result)'}</span>
+            </div>
+            <span className="font-mono" style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+              {isHi ? `नवीनतम ${Math.min(5, recentLearningReceipts.length)} राउंड्स` : `Latest ${Math.min(5, recentLearningReceipts.length)} Updates`}
+            </span>
+          </div>
+
+          {(() => {
+            const latest = recentLearningReceipts[0];
+            return (
+              <div style={{
+                background: latest.isWin === true ? 'rgba(0, 245, 155, 0.08)' : (latest.isWin === false ? 'rgba(255, 51, 102, 0.08)' : 'rgba(255, 255, 255, 0.04)'),
+                border: `1px solid ${latest.isWin === true ? 'rgba(0, 245, 155, 0.35)' : (latest.isWin === false ? 'rgba(255, 51, 102, 0.3)' : 'var(--border-subtle)')}`,
+                borderRadius: '10px',
+                padding: '10px 12px',
+                marginBottom: '10px'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', fontSize: '0.76rem', marginBottom: '6px' }}>
+                  <span>
+                    <strong className="font-mono" style={{ color: '#e2e8f0' }}>#{String(latest.issueNumber).slice(-6)}</strong>
+                    {' · '}
+                    {isHi ? 'अनुमान:' : 'Pred:'}{' '}
+                    <strong style={{ color: 'var(--neon-cyan)' }}>{latest.predicted}</strong>
+                    {' vs '}
+                    {isHi ? 'वास्तविक:' : 'Actual:'}{' '}
+                    <strong style={{ color: '#f8fafc' }}>{latest.actual} (#{latest.actualNumber})</strong>
+                  </span>
+                  <span className="font-mono" style={{
+                    fontWeight: 900,
+                    color: latest.isWin === true ? 'var(--neon-green)' : (latest.isWin === false ? 'var(--neon-red)' : 'var(--neon-gold)')
+                  }}>
+                    {latest.isWin === true ? '✅ WIN -> Weights Reinforced' : (latest.isWin === false ? '❌ LOSS -> Weights Penalized & Adapted' : '⏸️ SKIPPED')}
+                  </span>
+                </div>
+
+                <div style={{ fontSize: '0.72rem', color: '#cbd5e1', marginBottom: '8px' }}>
+                  <strong>{isHi ? 'निदान (Diagnosis):' : 'Root Cause:'}</strong> {latest.diagnosis}
+                  {latest.matrixUpdate ? ` · Bayesian Matrix[${latest.matrixUpdate}] +1` : ''}
+                </div>
+
+                {Array.isArray(latest.weightChanges) && latest.weightChanges.length > 0 && (
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {latest.weightChanges.map(wc => (
+                      <span
+                        key={wc.model}
+                        className="font-mono"
+                        style={{
+                          fontSize: '0.69rem',
+                          padding: '2px 7px',
+                          borderRadius: '6px',
+                          background: wc.wasCorrect ? 'rgba(0, 245, 155, 0.14)' : 'rgba(255, 51, 102, 0.12)',
+                          border: `1px solid ${wc.wasCorrect ? 'rgba(0, 245, 155, 0.35)' : 'rgba(255, 51, 102, 0.3)'}`,
+                          color: wc.wasCorrect ? 'var(--neon-green)' : '#fda4af'
+                        }}
+                      >
+                        {wc.model}: {wc.before}→{wc.after} ({wc.delta >= 0 ? `+${wc.delta}` : wc.delta})
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {recentLearningReceipts.length > 1 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.71rem', color: '#94a3b8' }}>
+              {recentLearningReceipts.slice(1, 5).map((rec, idx) => (
+                <div key={`${rec.issueNumber}-${idx}`} style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', padding: '4px 6px', background: 'rgba(255,255,255,0.02)', borderRadius: '6px' }}>
+                  <span className="font-mono">#{String(rec.issueNumber).slice(-5)} · {rec.predicted}→{rec.actual}({rec.actualNumber})</span>
+                  <span style={{ color: rec.isWin ? 'var(--neon-green)' : 'var(--neon-red)', fontWeight: 700 }}>
+                    {rec.isWin ? 'WIN' : 'LOSS'} · {rec.regimeDetected} · Acc:{rec.recentAccuracy}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
     </div>
   );

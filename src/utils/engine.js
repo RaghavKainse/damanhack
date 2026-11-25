@@ -37,6 +37,7 @@ export {
   calculateShannonEntropy,
   checkCircuitBreaker,
   calculateDieboldMarianoTest,
+  analyzeAlgorithmState,
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward
 } from './statisticalEngine.js';
@@ -60,6 +61,7 @@ import {
   calculateShannonEntropy,
   checkCircuitBreaker,
   calculateDieboldMarianoTest,
+  analyzeAlgorithmState,
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward
 } from './statisticalEngine.js';
@@ -143,6 +145,8 @@ const DEFAULT_LEARNED_WEIGHTS = {
   accuracyHistory: [],
   recentAccuracy: 50.0,
   lastTrainedIssue: '',
+  lastTrainedByGame: {},
+  recentLearningReceipts: [],
   dailyRoundsTrained: 0,
   trainedDate: new Date().toISOString().slice(0, 10),
   modelStats: {
@@ -266,14 +270,18 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   if (!lastPredictions || !actualDraw) return getLearnedWeights();
   const weights = getLearnedWeights();
 
-  // Prevent duplicate training on the exact same round
-  if (actualDraw.issueNumber && weights.lastTrainedIssue === actualDraw.issueNumber) {
+  const issueStr = String(actualDraw.issueNumber || '');
+  const gamePrefix = issueStr.length >= 13 ? issueStr.slice(8, 13) : 'default';
+  const prevIssueForGame = weights.lastTrainedByGame?.[gamePrefix] ??
+    ((gamePrefix === '10005' || gamePrefix === 'default') ? weights.lastTrainedIssue : '');
+
+  // Prevent duplicate training on the exact same round within the same game
+  if (issueStr && prevIssueForGame === issueStr) {
     return weights;
   }
 
   const actualClass = classifyNumber(actualDraw.number);
-  const eta = 0.05; // Stabilized learning rate (prevents recency whipsaw)
-  const lambda = 0.015; // Soft L2 shrinkage preserving persistent empirical learning
+  const lambda = 0.04; // Balanced L2 shrinkage preventing wild single-streak whipsaw while allowing regime adaptation
 
   const signals = lastPredictions.signals || {};
   const actualBS = actualClass.bigSmall;
@@ -282,15 +290,15 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   const targetField = resolvedTargetType === 'bigSmall' ? actualBS : actualOE;
   const valA = resolvedTargetType === 'bigSmall' ? 'BIG' : 'ODD';
   const actualBinary = targetField === valA ? 1.0 : 0.0;
+  const weightChanges = [];
 
-  // 1. Update Predictive Models via Brier-Loss Exponentiated Gradient (Hedge) with L2 Shrinkage
+  // 1. Update Predictive Models via Brier-Loss Hedge + Gentle Directional Adaptation
   const evaluate = (modelKey, sigObjOrChoice) => {
     if (!sigObjOrChoice) return;
     const predVal = typeof sigObjOrChoice === 'string' ? sigObjOrChoice : sigObjOrChoice.choice;
     if (!predVal || predVal === 'NEUTRAL') return;
 
     const baseW = DEFAULT_LEARNED_WEIGHTS[modelKey] !== undefined ? DEFAULT_LEARNED_WEIGHTS[modelKey] : 1.0;
-    // Disabled models (base weight 0) remain strictly disabled
     if (baseW === 0.0) {
       weights[modelKey] = 0.0;
       return;
@@ -299,29 +307,31 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     const isCorrect = predVal === targetField;
     const currentW = weights[modelKey] !== undefined ? weights[modelKey] : baseW;
 
-    // Continuous Brier error optimization when calibrated probability is available
     let newW = currentW;
     if (typeof sigObjOrChoice === 'object' && typeof sigObjOrChoice.a === 'number') {
       const pModelA = Math.max(0.05, Math.min(0.95, sigObjOrChoice.a / 100));
       const brierErr = Math.pow(pModelA - actualBinary, 2);
-      newW = currentW * Math.exp(-0.20 * (brierErr - 0.25));
+      newW = currentW * Math.exp(-0.35 * (brierErr - 0.25));
+      newW *= isCorrect ? 1.04 : 0.96;
       if (isCorrect) weights.winScore++;
       else weights.lossScore++;
     } else {
-      if (isCorrect) {
-        newW = currentW * (1 + eta);
-        weights.winScore++;
-      } else {
-        newW = currentW * (1 - eta * 0.85);
-        weights.lossScore++;
-      }
+      newW = currentW * (isCorrect ? 1.05 : 0.95);
+      if (isCorrect) weights.winScore++;
+      else weights.lossScore++;
     }
 
-    // Pull back gently toward empirical prior to prevent single-streak overreaction
     newW = (1 - lambda) * newW + lambda * baseW;
-    weights[modelKey] = Math.max(0.15, Math.min(2.50, Math.round(newW * 100) / 100));
+    const boundedW = Math.max(0.10, Math.min(3.00, Math.round(newW * 100) / 100));
+    weights[modelKey] = boundedW;
+    weightChanges.push({
+      model: modelKey,
+      before: Math.round(currentW * 100) / 100,
+      after: boundedW,
+      delta: Math.round((boundedW - currentW) * 100) / 100,
+      wasCorrect: isCorrect
+    });
 
-    // Per-model win/total tracking
     if (!weights.modelStats) weights.modelStats = {};
     if (!weights.modelStats[modelKey]) weights.modelStats[modelKey] = { wins: 0, total: 0 };
     weights.modelStats[modelKey].total++;
@@ -341,12 +351,12 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   if (signals.fourierCycle) evaluate('fourierCycle', signals.fourierCycle);
 
   // 2. Rolling Accuracy Tracking (Only for Confirmed Settled Bets, NEVER for Skips/Abstentions)
-  const isSkip = lastPredictions.action === 'NO_CLEAR_SIGNAL' || 
-                 lastPredictions.action === 'WAIT_SKIP' || 
+  const isSkip = lastPredictions.action === 'NO_CLEAR_SIGNAL' ||
+                 lastPredictions.action === 'WAIT_SKIP' ||
                  lastPredictions.prediction === 'NO CLEAR SIGNAL';
+  const isOverallWin = !isSkip && lastPredictions.prediction ? (lastPredictions.prediction === targetField) : null;
 
-  if (!isSkip && lastPredictions.prediction) {
-    const isOverallWin = lastPredictions.prediction === targetField;
+  if (isOverallWin !== null) {
     if (!Array.isArray(weights.accuracyHistory)) weights.accuracyHistory = [];
     weights.accuracyHistory.push(isOverallWin ? 1 : 0);
     if (weights.accuracyHistory.length > 50) {
@@ -365,11 +375,15 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     weights.dailyRoundsTrained = (weights.dailyRoundsTrained || 0) + 1;
   }
 
-  if (actualDraw.issueNumber) {
-    weights.lastTrainedIssue = actualDraw.issueNumber;
+  if (issueStr) {
+    weights.lastTrainedIssue = issueStr;
+    if (!weights.lastTrainedByGame || typeof weights.lastTrainedByGame !== 'object') {
+      weights.lastTrainedByGame = {};
+    }
+    weights.lastTrainedByGame[gamePrefix] = issueStr;
   }
 
-  // 4. Update Bayesian 10x10 Transition Matrix with Dirichlet conjugate update
+  // 4. Update Bayesian 10x10 Transition Matrix with Dirichlet conjugate update (once per draw)
   let prevNum = lastPredictions.lastDrawnNumber !== undefined && lastPredictions.lastDrawnNumber !== null
     ? parseInt(lastPredictions.lastDrawnNumber, 10)
     : NaN;
@@ -379,16 +393,46 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   }
 
   const currNum = actualClass.number;
+  let matrixUpdate = null;
   if (!isNaN(prevNum) && !isNaN(currNum) && prevNum >= 0 && prevNum <= 9 && currNum >= 0 && currNum <= 9) {
     const matrix = getBayesianTransitionMatrix();
     if (matrix && matrix[prevNum]) {
       matrix[prevNum][currNum] = (matrix[prevNum][currNum] || 0) + 1;
       saveBayesianTransitionMatrix(matrix);
+      matrixUpdate = `${prevNum}->${currNum}`;
     }
   }
 
   weights.learningRounds++;
   weights.lastUpdated = Date.now();
+
+  // 5. Record Post-Round Algorithm Learning Receipt (transparent feedback of what changed after each draw)
+  const sortedChanges = [...weightChanges].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+  const receipt = {
+    issueNumber: issueStr || 'Unknown',
+    targetType: resolvedTargetType,
+    predicted: lastPredictions.prediction || 'NO CLEAR SIGNAL',
+    predictedNumber: lastPredictions.predictedNumber ?? lastPredictions.topNumber?.number ?? null,
+    actual: targetField,
+    actualNumber: currNum,
+    isWin: isOverallWin,
+    diagnosis: diagnosePredictionError(lastPredictions, actualDraw),
+    regimeDetected: lastPredictions.algorithmInsight?.regimeTag || lastPredictions.regime || 'EQUILIBRIUM',
+    matrixUpdate,
+    weightChanges: sortedChanges.slice(0, 6),
+    recentAccuracy: weights.recentAccuracy,
+    learningRounds: weights.learningRounds,
+    timestamp: Date.now()
+  };
+
+  if (!Array.isArray(weights.recentLearningReceipts)) {
+    weights.recentLearningReceipts = [];
+  }
+  weights.recentLearningReceipts = [
+    receipt,
+    ...weights.recentLearningReceipts.filter(r => r && r.issueNumber !== receipt.issueNumber)
+  ].slice(0, 12);
+
   saveLearnedWeights(weights);
   return weights;
 }
@@ -396,8 +440,7 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
 /**
  * 24/7 Continuous Learning Experience Replay:
  * Automatically catches up on all draws that settled while offline or between refreshes.
- * Processes each untrained draw chronologically walk-forward so Bayesian states
- * and adaptive weights stay completely updated 24/7 across all daily draws.
+ * Only processes genuinely untrained rounds (never double-inflates transition matrix).
  */
 export function replayUntrainedHistory(historyList, mode = 'all', targetType = 'bigSmall') {
   if (!historyList || historyList.length < 5) return getLearnedWeights();
@@ -410,32 +453,40 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
       const bBig = BigInt(b.issueNumber);
       return aBig > bBig ? 1 : (aBig < bBig ? -1 : 0);
     } catch {
-      return a.issueNumber.localeCompare(b.issueNumber);
+      return String(a.issueNumber || '').localeCompare(String(b.issueNumber || ''));
     }
   });
 
-  // Learn full 10x10 Bayesian transition matrix strictly from contiguous consecutive rounds
+  // Bootstrap 10x10 Bayesian matrix ONLY when uninitialized (sum === 100 across 10x10 uniform 1s)
   const matrix = getBayesianTransitionMatrix();
-  for (let i = 0; i < chronological.length - 1; i++) {
-    try {
-      const aBig = BigInt(chronological[i].issueNumber);
-      const bBig = BigInt(chronological[i + 1].issueNumber);
-      if (bBig - aBig !== 1n) continue; // Skip non-consecutive rounds across gaps to prevent matrix corruption
-    } catch {}
-    const from = parseInt(chronological[i].number, 10);
-    const to = parseInt(chronological[i + 1].number, 10);
-    if (!isNaN(from) && !isNaN(to) && from >= 0 && from <= 9 && to >= 0 && to <= 9) {
-      matrix[from][to] = (matrix[from][to] || 0) + 1;
-    }
+  let matTotal = 0;
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 10; c++) matTotal += (matrix[r]?.[c] || 0);
   }
-  saveBayesianTransitionMatrix(matrix);
+  if (matTotal <= 105) {
+    for (let i = 0; i < chronological.length - 1; i++) {
+      try {
+        const aBig = BigInt(chronological[i].issueNumber);
+        const bBig = BigInt(chronological[i + 1].issueNumber);
+        if (bBig - aBig !== 1n) continue;
+      } catch {}
+      const from = parseInt(chronological[i].number, 10);
+      const to = parseInt(chronological[i + 1].number, 10);
+      if (!isNaN(from) && !isNaN(to) && from >= 0 && from <= 9 && to >= 0 && to <= 9) {
+        matrix[from][to] = (matrix[from][to] || 0) + 1;
+      }
+    }
+    saveBayesianTransitionMatrix(matrix);
+  }
 
-  const lastTrained = weights.lastTrainedIssue;
+  const latestIssueStr = String(chronological[chronological.length - 1]?.issueNumber || '');
+  const gamePrefix = latestIssueStr.length >= 13 ? latestIssueStr.slice(8, 13) : 'default';
+  const lastTrained = weights.lastTrainedByGame?.[gamePrefix] ??
+    ((gamePrefix === '10005' || gamePrefix === 'default') ? weights.lastTrainedIssue : '');
+
   let untrainedDraws = [];
-
   if (!lastTrained) {
-    // Fast bootstrap: train across recent historical past in chronological order (up to 25 rounds for zero lag)
-    const bootstrapCount = Math.min(chronological.length - 4, 25);
+    const bootstrapCount = Math.min(chronological.length - 4, 40);
     if (bootstrapCount > 0) {
       untrainedDraws = chronological.slice(-bootstrapCount);
     }
@@ -444,7 +495,7 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
       try {
         return BigInt(item.issueNumber) > BigInt(lastTrained);
       } catch {
-        return item.issueNumber > lastTrained;
+        return String(item.issueNumber) > String(lastTrained);
       }
     });
   }
@@ -453,15 +504,13 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
     return weights;
   }
 
-  // Train chronologically on each untrained draw walk-forward
-  for (const draw of untrainedDraws) {
+  // Cap single-pass catch-up to latest 50 untrained rounds so client responsiveness stays instant
+  const catchupBatch = untrainedDraws.length > 50 ? untrainedDraws.slice(-50) : untrainedDraws;
+  for (const draw of catchupBatch) {
     const drawIdx = chronological.findIndex(x => x.issueNumber === draw.issueNumber);
-    if (drawIdx < 4) continue; // Need minimum past context
-    
-    // Past slice: all draws before drawIdx, ordered newest first (standard for generatePrediction)
+    if (drawIdx < 4) continue;
     const pastSlice = chronological.slice(0, drawIdx).reverse();
     const pred = generatePrediction(pastSlice, mode, targetType, weights);
-    
     weights = updateLearningFromOutcome(pred, draw);
   }
 
@@ -1385,6 +1434,9 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
     ? 'INSUFFICIENT_EDGE'
     : (primaryEV > 0 ? 'POSITIVE_EV_LEAN' : 'NEAR_EQUILIBRIUM_LOW_EDGE');
 
+  const algorithmInsight = analyzeAlgorithmState(historyList, targetType, primary.learnedWeights);
+  algorithmInsight.entropy = calculateShannonEntropy(primary.ensembleProbA ?? 0.5);
+
   return {
     targetIssue,
     targetType,
@@ -1426,7 +1478,8 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
     agreementCount: primary.agreementCount,
     reason: primary.reason,
     badge: primary.badge,
-    regime: primary.regime,
+    regime: algorithmInsight.regimeTag || primary.regime,
+    algorithmInsight,
     learnedWeights: primary.learnedWeights,
     shields: primary.shields,
     lastDrawnNumber: historyList[0]?.number,

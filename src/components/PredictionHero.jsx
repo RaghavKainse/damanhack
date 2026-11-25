@@ -609,23 +609,30 @@ function PredictionHero({
               </div>
             </div>
 
-            {probabilities && (
-              <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: '0.73rem',
-                color: '#cbd5e1',
-                fontFamily: 'var(--font-mono)',
-                marginBottom: '6px'
-              }}>
-                <span>
-                  {targetType === 'bigSmall' ? `BIG: ${probabilities.BIG ?? '--'}%` : `ODD: ${probabilities.ODD ?? '--'}%`}
-                </span>
-                <span>
-                  {targetType === 'bigSmall' ? `SMALL: ${probabilities.SMALL ?? '--'}%` : `EVEN: ${probabilities.EVEN ?? '--'}%`}
-                </span>
-              </div>
-            )}
+            {probabilities && (() => {
+              const fmtP = (val) => {
+                if (val === undefined || val === null) return '--';
+                const num = Number(val);
+                return num <= 1.0 ? (num * 100).toFixed(1) : num.toFixed(1);
+              };
+              return (
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '0.73rem',
+                  color: '#cbd5e1',
+                  fontFamily: 'var(--font-mono)',
+                  marginBottom: '6px'
+                }}>
+                  <span>
+                    {targetType === 'bigSmall' ? `BIG: ${fmtP(probabilities.BIG)}%` : `ODD: ${fmtP(probabilities.ODD)}%`}
+                  </span>
+                  <span>
+                    {targetType === 'bigSmall' ? `SMALL: ${fmtP(probabilities.SMALL)}%` : `EVEN: ${fmtP(probabilities.EVEN)}%`}
+                  </span>
+                </div>
+              );
+            })()}
 
             {/* Progress Bar */}
             <div style={{
@@ -656,13 +663,47 @@ function PredictionHero({
                 {agreementCount}/{signals ? Object.values(signals).filter(s => s && s.weight > 0).length : 8} {isHi ? 'क्वांट मॉडल्स एकमत' : 'Active Models Aligned'}
               </span>
               <span style={{ color: '#94a3b8' }}>
-                {isHi ? 'दैनिक 2,880 डेटा सिंक' : '2,880 Daily Sync'}
+                {isHi ? 'हर राउंड लाइव एल्गोरिदम लर्निंग' : 'Per-Round Adaptive Sync'}
               </span>
             </div>
 
             <p style={{ fontSize: '0.78rem', color: '#cbd5e1', marginTop: '8px', lineHeight: 1.45 }}>
               <strong>{isHi ? 'पैटर्न व बैटिंग विश्लेषण:' : 'Analysis:'}</strong> {reason}
             </p>
+
+            {/* Live Per-Round Algorithm Insight Box */}
+            {predictionData?.algorithmInsight && (
+              <div style={{
+                marginTop: '10px',
+                padding: '9px 11px',
+                background: 'rgba(0, 242, 254, 0.07)',
+                border: '1px solid rgba(0, 242, 254, 0.28)',
+                borderRadius: '10px',
+                fontSize: '0.73rem',
+                color: '#e2e8f0',
+                lineHeight: 1.45
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '4px' }}>
+                  <span style={{ color: 'var(--neon-cyan)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <Cpu size={13} />
+                    {isHi ? '🧠 इस राउंड का एल्गोरिदम विश्लेषण:' : '🧠 Live Algorithm Read:'}
+                  </span>
+                  <span className="font-mono" style={{
+                    background: 'rgba(0,0,0,0.4)',
+                    padding: '1px 7px',
+                    borderRadius: '5px',
+                    color: 'var(--neon-gold)',
+                    fontSize: '0.68rem',
+                    fontWeight: 800
+                  }}>
+                    {isHi ? predictionData.algorithmInsight.regimeLabelHi : predictionData.algorithmInsight.regimeLabelEn}
+                  </span>
+                </div>
+                <div>
+                  {isHi ? predictionData.algorithmInsight.summaryHi : predictionData.algorithmInsight.summaryEn}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Quantitative Market Odds, Vig & Expected Value Analysis */}

@@ -144,11 +144,15 @@ export default async function handler(req, res) {
         targetIssue: nextPred.targetIssue,
         action: nextPred.action,
         forecast: nextPred.prediction,
+        predictedNumber: nextPred.predictedNumber,
+        predictedNumberProb: nextPred.predictedNumberProb,
         confidence: nextPred.calibratedConfidence,
         probabilities: nextPred.probabilities,
         modelAgreement: nextPred.modelAgreement,
-        entropy: nextPred.entropy
-      }
+        entropy: nextPred.entropy,
+        algorithmInsight: nextPred.algorithmInsight
+      },
+      learnedWeights: weights
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });

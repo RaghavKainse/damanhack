@@ -19,6 +19,7 @@ import {
   fetchGameState,
   fetchFullDayServerHistory,
   fetchPredictionAudits,
+  fetchServerLearningState,
   recordPredictionSettlement,
   GAME_MODES
 } from './utils/api';
@@ -28,6 +29,8 @@ import {
   evaluateHistoryPerformance,
   classifyNumber,
   getLearnedWeights,
+  saveLearnedWeights,
+  saveBayesianTransitionMatrix,
   updateLearningFromOutcome,
   replayUntrainedHistory,
   resetLearnedWeights,
@@ -369,7 +372,18 @@ export default function App() {
       };
       setLiveAudits(prev => [optimisticAudit, ...prev.filter(a => a.targetIssue !== payload.targetIssue)].slice(0, 1000));
 
-      recordPredictionSettlement(payload).then(() => {
+      recordPredictionSettlement(payload).then((settleRes) => {
+        if (settleRes?.learnedWeights && typeof settleRes.learnedWeights === 'object') {
+          setLearnedWeights(prev => {
+            const prevRounds = prev?.learningRounds || 0;
+            const srvRounds = settleRes.learnedWeights.learningRounds || 0;
+            if (srvRounds > prevRounds) {
+              saveLearnedWeights(settleRes.learnedWeights);
+              return { ...settleRes.learnedWeights };
+            }
+            return prev;
+          });
+        }
         fetchPredictionAudits(1000, activeGame).then(res => {
           if (res?.success && Array.isArray(res.audits) && activeGame === selectedGameRef.current) {
             setLiveAudits(res.audits);
@@ -386,6 +400,30 @@ export default function App() {
     const resetW = resetLearnedWeights();
     setLearnedWeights({ ...resetW });
   };
+
+  // On initial mount: hydrate persistent online-learned brain & Bayesian 10x10 matrix from MongoDB/server
+  useEffect(() => {
+    let isMounted = true;
+    fetchServerLearningState().then(res => {
+      if (!isMounted || !res?.success || !res.weights) return;
+      const localW = getLearnedWeights();
+      const srvRounds = res.weights.learningRounds || 0;
+      const locRounds = localW?.learningRounds || 0;
+      if (srvRounds >= locRounds || !(localW?.recentLearningReceipts?.length)) {
+        const mergedWeights = {
+          ...localW,
+          ...res.weights,
+          recentLearningReceipts: (res.weights.recentLearningReceipts?.length ? res.weights.recentLearningReceipts : localW?.recentLearningReceipts) || []
+        };
+        saveLearnedWeights(mergedWeights);
+        if (Array.isArray(res.matrix)) {
+          saveBayesianTransitionMatrix(res.matrix);
+        }
+        setLearnedWeights({ ...mergedWeights });
+      }
+    }).catch(() => {});
+    return () => { isMounted = false; };
+  }, []);
 
   // Re-calculate predictions & walk-forward performance whenever historyList, mode, targetType, OR weights change
   useEffect(() => {

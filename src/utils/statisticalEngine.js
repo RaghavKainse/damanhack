@@ -1035,26 +1035,179 @@ function computeDecayedBayesDigitProbA(historyList, field = 'bigSmall', decay = 
   return { model: 'DecayedBayesDigit', probA, probB, choice, confidence };
 }
 
+/**
+ * Per-Round Algorithm Analyzer: inspects strictly past draws (zero lookahead) to classify
+ * the live draw-stream regime (streak persistence vs chop reversion, Markov 2/3-gram state,
+ * 30-draw imbalance, decayed digit transitions, and Shannon entropy) before every prediction.
+ */
+export function analyzeAlgorithmState(historyList, field = 'bigSmall', customWeights = null) {
+  const isBS = field === 'bigSmall';
+  const valA = isBS ? 'BIG' : 'ODD';
+  const valB = isBS ? 'SMALL' : 'EVEN';
+
+  if (!historyList || historyList.length < 4) {
+    return {
+      regimeTag: 'WARMUP_INSUFFICIENT_HISTORY',
+      regimeLabelEn: 'Warmup (Collecting Initial Rounds)',
+      regimeLabelHi: 'वार्मअप (प्रारंभिक डेटा एकत्रित हो रहा है)',
+      field,
+      streakCount: 0,
+      streakType: valA,
+      empiricalStreakContRate: 50.0,
+      streakBucketSamples: 0,
+      window30: { total: 0, countA: 0, countB: 0, percentA: 50.0, reversionTarget: valA },
+      markovSignal: { pattern2: '--', p2Percent: 50.0, samples2: 0, pattern3: '--', p3Percent: 50.0, samples3: 0 },
+      lastDigit: null,
+      decayedDigitProbA: 50.0,
+      isVioletPrev: false,
+      entropy: 1.0,
+      summaryEn: 'Collecting initial verified rounds to diagnose draw dynamics.',
+      summaryHi: 'प्रारंभिक सत्यापित राउंड्स से एल्गोरिदम पैटर्न पढ़ा जा रहा है।'
+    };
+  }
+
+  const slice250 = historyList.slice(0, Math.min(historyList.length, 250));
+  const chron = [...slice250].reverse().map(d => classifyNumber(d.number)[field]);
+  const n = chron.length;
+  const lastVal = chron[n - 1];
+  const lastDigit = parseInt(historyList[0].number, 10);
+
+  // 1. Current Streak & Trailing 150-draw Empirical Continuation Rate at Streak Bucket
+  let streakCount = 1;
+  for (let i = n - 2; i >= 0; i--) {
+    if (chron[i] === lastVal) streakCount++;
+    else break;
+  }
+  const streakSlice = chron.slice(Math.max(0, n - 150));
+  const bucket = Math.min(streakCount, 4);
+  let cont = 0, bucketTot = 0, run = 1;
+  for (let i = 1; i < streakSlice.length; i++) {
+    if (Math.min(run, 4) === bucket) {
+      bucketTot++;
+      if (streakSlice[i] === streakSlice[i - 1]) cont++;
+    }
+    run = streakSlice[i] === streakSlice[i - 1] ? run + 1 : 1;
+  }
+  const empContRate = Math.round(((cont + 4) / (bucketTot + 8)) * 1000) / 10;
+
+  // 2. Trailing Alternation Run
+  let pingPongLen = 1;
+  for (let i = n - 1; i >= 1; i--) {
+    if (chron[i] !== chron[i - 1]) pingPongLen++;
+    else break;
+  }
+
+  // 3. 30-Draw Window Balance
+  const slice30 = historyList.slice(0, Math.min(historyList.length, 30));
+  let count30A = 0;
+  for (const d of slice30) {
+    if (classifyNumber(d.number)[field] === valA) count30A++;
+  }
+  const percent30A = Math.round((count30A / slice30.length) * 1000) / 10;
+  const reversionTarget = count30A > slice30.length / 2 ? valB : valA;
+
+  // 4. Markov 2-gram & 3-gram over 250 draws
+  const p2Key = n >= 2 ? `${chron[n - 2][0]}->${chron[n - 1][0]}` : '--';
+  const p3Key = n >= 3 ? `${chron[n - 3][0]}->${chron[n - 2][0]}->${chron[n - 1][0]}` : '--';
+  let c2A = 0, c2T = 0, c3A = 0, c3T = 0;
+  for (let i = 0; i < n - 1; i++) {
+    if (n >= 2 && i < n - 2 && `${chron[i][0]}->${chron[i + 1][0]}` === p2Key) {
+      c2T++;
+      if (chron[i + 2] === valA) c2A++;
+    }
+    if (n >= 3 && i < n - 3 && `${chron[i][0]}->${chron[i + 1][0]}->${chron[i + 2][0]}` === p3Key) {
+      c3T++;
+      if (chron[i + 3] === valA) c3A++;
+    }
+  }
+  const p2Pct = c2T >= 3 ? Math.round(((c2A + 2) / (c2T + 4)) * 1000) / 10 : 50.0;
+  const p3Pct = c3T >= 3 ? Math.round(((c3A + 2) / (c3T + 4)) * 1000) / 10 : p2Pct;
+
+  // 5. Decayed Bayes Digit & Entropy
+  const dbRes = computeDecayedBayesDigitProbA(historyList, field, 0.992);
+  const mkRes = modelMarkovTransition(historyList, field);
+  const entropy = calculateShannonEntropy(mkRes.probA);
+  const isVioletPrev = lastDigit === 0 || lastDigit === 5;
+
+  // 6. Classify Regime (strictly descriptive from empirical past observations)
+  let regimeTag = 'EQUILIBRIUM';
+  let regimeLabelEn = 'Near-Equilibrium RNG Flow';
+  let regimeLabelHi = 'संतुलित RNG प्रवाह (Equilibrium)';
+
+  if (pingPongLen >= 4) {
+    regimeTag = 'PING_PONG_WAVE';
+    regimeLabelEn = `Alternation Wave (${pingPongLen}-Step Zig-Zag)`;
+    regimeLabelHi = `अदला-बदली तरंग (${pingPongLen}-स्टेप ज़िग-ज़ैग)`;
+  } else if (empContRate <= 46.5 || (Math.abs(percent30A - 50) >= 13.0 && streakCount <= 2)) {
+    regimeTag = 'CHOP_REVERSION';
+    regimeLabelEn = `Mean-Reverting Chop (Streaks Break ${(100 - empContRate).toFixed(1)}%)`;
+    regimeLabelHi = `रिवर्शन चॉप (स्ट्रीक टूटने की दर ${(100 - empContRate).toFixed(1)}%)`;
+  } else if (streakCount >= 4 || empContRate >= 54.0) {
+    regimeTag = 'STREAK_PERSISTENCE';
+    regimeLabelEn = `Streak Continuation Regime (${streakCount}x ${lastVal}, ${empContRate}% Cont)`;
+    regimeLabelHi = `स्ट्रीक निरंतरता चरण (${streakCount}x ${lastVal}, ${empContRate}% जारी)`;
+  } else if (Math.abs(p2Pct - 50) >= 3.0 || Math.abs(p3Pct - 50) >= 3.5) {
+    regimeTag = 'MARKOV_PATTERN_LEAN';
+    regimeLabelEn = `Markov Sequence Skew (${p2Key})`;
+    regimeLabelHi = `मार्कोव अनुक्रम झुकाव (${p2Key})`;
+  }
+
+  const mkTarget2 = p2Pct >= 50 ? valA : valB;
+  const mkProb2Side = p2Pct >= 50 ? p2Pct : Math.round((100 - p2Pct) * 10) / 10;
+  const learnedRoundsTag = customWeights?.learningRounds ? ` | ${customWeights.learningRounds}r learned` : '';
+  const violetEn = isVioletPrev ? ` | Prev Violet #${lastDigit} (next 0/5 historically 14.7%)` : '';
+  const violetHi = isVioletPrev ? ` | पिछला वॉयलेट #${lastDigit} (0/5 रिपीट 14.7%)` : '';
+
+  const summaryEn = `Detected ${regimeLabelEn}. Pattern ${p2Key} favors ${mkTarget2} (${mkProb2Side}%, n=${c2T}); Last 30 has ${percent30A}% ${valA} (Rev->${reversionTarget}); Streak-${streakCount} cont rate=${empContRate}% (H=${entropy}${learnedRoundsTag})${violetEn}.`;
+  const summaryHi = `स्थिति: ${regimeLabelHi}। पैटर्न ${p2Key} -> ${mkTarget2} (${mkProb2Side}%, ${c2T} बार); पिछले 30 में ${valA} ${percent30A}% (रिवर्शन->${reversionTarget}); ${streakCount}-स्ट्रीक जारी दर ${empContRate}%${violetHi}।`;
+
+  return {
+    regimeTag,
+    regimeLabelEn,
+    regimeLabelHi,
+    field,
+    streakCount,
+    streakType: lastVal,
+    empiricalStreakContRate: empContRate,
+    streakBucketSamples: bucketTot,
+    pingPongLen,
+    window30: {
+      total: slice30.length,
+      countA: count30A,
+      countB: slice30.length - count30A,
+      percentA: percent30A,
+      reversionTarget
+    },
+    markovSignal: {
+      pattern2: p2Key,
+      p2Percent: p2Pct,
+      samples2: c2T,
+      pattern3: p3Key,
+      p3Percent: p3Pct,
+      samples3: c3T
+    },
+    lastDigit: isNaN(lastDigit) ? null : lastDigit,
+    decayedDigitProbA: Math.round(dbRes.probA * 1000) / 10,
+    isVioletPrev,
+    entropy,
+    summaryEn,
+    summaryHi
+  };
+}
+
 export function generateCalibratedPrediction(historyList, field = 'bigSmall', customWeights = null, options = {}) {
   const { alwaysPredict = false } = options || {};
   const isBS = field === 'bigSmall';
   const valA = isBS ? 'BIG' : 'ODD';
   const valB = isBS ? 'SMALL' : 'EVEN';
 
-  // Calibrated empirical priors avoiding redundant momentum duplication
-  const defaultWeights = {
-    HistoricalFrequency: 0.10,
-    RollingWindow: 0.10,
-    BayesianBetaBinomial: 0.10,
-    MarkovTransition: 2.40,
-    WindowReversion30: 1.00,
-    DecayedBayesDigit: 0.60,
-    ExponentiallyWeighted: 0.0,
-    PatternSequence: 0.15,
-    RegularizedLogisticML: 0.10,
-    StatisticalBaseline: 0.0 // Baseline control does not vote in predictive ensemble
+  // Calibrated empirical priors supporting BOTH canonical weight namespaces (engine.js & statisticalEngine)
+  const w = customWeights || {};
+  const resolveW = (primaryKey, legacyKey, fallback) => {
+    if (typeof w[primaryKey] === 'number') return w[primaryKey];
+    if (typeof w[legacyKey] === 'number') return w[legacyKey];
+    return fallback;
   };
-  const weights = customWeights || defaultWeights;
 
   const mHist = modelHistoricalFrequency(historyList, field);
   const mRoll = modelRollingWindow(historyList, field, 25);
@@ -1068,16 +1221,16 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
   const mBase = modelStatisticalBaseline(historyList, field);
 
   const subModels = [
-    { key: 'HistoricalFrequency', res: mHist, weight: weights.HistoricalFrequency !== undefined ? weights.HistoricalFrequency : 0.10 },
-    { key: 'RollingWindow', res: mRoll, weight: weights.RollingWindow !== undefined ? weights.RollingWindow : 0.10 },
-    { key: 'BayesianBetaBinomial', res: mBayes, weight: weights.BayesianBetaBinomial !== undefined ? weights.BayesianBetaBinomial : 0.10 },
-    { key: 'MarkovTransition', res: mMarkov, weight: weights.MarkovTransition !== undefined ? weights.MarkovTransition : 2.40 },
-    { key: 'WindowReversion30', res: mRev30, weight: weights.WindowReversion30 !== undefined ? weights.WindowReversion30 : 1.00 },
-    { key: 'DecayedBayesDigit', res: mDecayedBayes, weight: weights.DecayedBayesDigit !== undefined ? weights.DecayedBayesDigit : 0.60 },
-    { key: 'ExponentiallyWeighted', res: mEWMA, weight: weights.ExponentiallyWeighted !== undefined ? weights.ExponentiallyWeighted : 0.0 },
-    { key: 'PatternSequence', res: mPat, weight: weights.PatternSequence !== undefined ? weights.PatternSequence : 0.15 },
-    { key: 'RegularizedLogisticML', res: mML, weight: weights.RegularizedLogisticML !== undefined ? weights.RegularizedLogisticML : 0.10 },
-    { key: 'StatisticalBaseline', res: mBase, weight: weights.StatisticalBaseline !== undefined ? weights.StatisticalBaseline : 0.0 }
+    { key: 'HistoricalFrequency', sigKey: null, res: mHist, weight: resolveW('HistoricalFrequency', 'omissionBaseline', 0.10) },
+    { key: 'RollingWindow', sigKey: null, res: mRoll, weight: resolveW('RollingWindow', 'rollingWindow', 0.10) },
+    { key: 'BayesianBetaBinomial', sigKey: null, res: mBayes, weight: resolveW('BayesianBetaBinomial', 'bayesianBeta', 0.10) },
+    { key: 'MarkovTransition', sigKey: 'markov2', res: mMarkov, weight: resolveW('markov2', 'MarkovTransition', 2.20) },
+    { key: 'WindowReversion30', sigKey: 'clusterParity', res: mRev30, weight: resolveW('clusterParity', 'WindowReversion30', 0.90) },
+    { key: 'DecayedBayesDigit', sigKey: 'bayesianTrans', res: mDecayedBayes, weight: resolveW('bayesianTrans', 'DecayedBayesDigit', 0.70) },
+    { key: 'ExponentiallyWeighted', sigKey: null, res: mEWMA, weight: resolveW('ExponentiallyWeighted', 'ewma', 0.0) },
+    { key: 'PatternSequence', sigKey: 'nGram', res: mPat, weight: resolveW('nGram', 'PatternSequence', 0.25) },
+    { key: 'RegularizedLogisticML', sigKey: 'logisticML', res: mML, weight: resolveW('logisticML', 'RegularizedLogisticML', 0.15) },
+    { key: 'StatisticalBaseline', sigKey: null, res: mBase, weight: resolveW('StatisticalBaseline', 'baseline', 0.0) }
   ];
 
   const activeSubModels = subModels.filter(sm => sm.weight > 0);
@@ -1142,7 +1295,17 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
   const matchingDigits = digitForecast.numberProbabilities.filter(d => (isBS ? (prediction === 'BIG' ? d.isBig : !d.isBig) : (prediction === 'ODD' ? d.isOdd : !d.isOdd)));
   const alignedTopNumber = matchingDigits[0] || digitForecast.topNumber;
 
+  const algorithmInsight = analyzeAlgorithmState(historyList, field, customWeights);
+  algorithmInsight.entropy = entropy;
+
   const predictionId = `pred_${(historyList[0]?.issueNumber || '0')}_${Date.now().toString(36).slice(-4)}`;
+
+  const toSig = (resObj, weightVal) => ({
+    a: Math.round((resObj.probA ?? 0.5) * 1000) / 10,
+    b: Math.round((1 - (resObj.probA ?? 0.5)) * 1000) / 10,
+    choice: Math.abs((resObj.probA ?? 0.5) - 0.5) < 0.001 ? 'NEUTRAL' : resObj.choice,
+    weight: Math.round(weightVal * 100) / 100
+  });
 
   return {
     predictionId,
@@ -1170,11 +1333,21 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     observationsUsed: historyList.length,
     digitForecast,
     lastDrawnNumber: historyList[0]?.number,
+    algorithmInsight,
+    signals: {
+      markov2: toSig(mMarkov, resolveW('markov2', 'MarkovTransition', 2.20)),
+      clusterParity: toSig(mRev30, resolveW('clusterParity', 'WindowReversion30', 0.90)),
+      bayesianTrans: toSig(mDecayedBayes, resolveW('bayesianTrans', 'DecayedBayesDigit', 0.70)),
+      nGram: toSig(mPat, resolveW('nGram', 'PatternSequence', 0.25)),
+      logisticML: toSig(mML, resolveW('logisticML', 'RegularizedLogisticML', 0.15))
+    },
     subModels: {
       historicalFrequency: { probA: Math.round(mHist.probA * 1000) / 10, choice: mHist.choice },
       rollingWindow: { probA: Math.round(mRoll.probA * 1000) / 10, choice: mRoll.choice },
       bayesian: { probA: Math.round(mBayes.probA * 1000) / 10, choice: mBayes.choice },
       markov: { probA: Math.round(mMarkov.probA * 1000) / 10, choice: mMarkov.choice },
+      windowReversion30: { probA: Math.round(mRev30.probA * 1000) / 10, choice: mRev30.choice },
+      decayedBayesDigit: { probA: Math.round(mDecayedBayes.probA * 1000) / 10, choice: mDecayedBayes.choice },
       ewma: { probA: Math.round(mEWMA.probA * 1000) / 10, choice: mEWMA.choice },
       patternSequence: { probA: Math.round(mPat.probA * 1000) / 10, choice: mPat.choice },
       regularizedML: { probA: Math.round(mML.probA * 1000) / 10, choice: mML.choice },

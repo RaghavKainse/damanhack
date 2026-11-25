@@ -51,6 +51,7 @@ import {
   calculateShannonEntropy,
   checkCircuitBreaker,
   calculateDieboldMarianoTest,
+  analyzeAlgorithmState,
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward
 } from '../src/utils/engine.js';
@@ -891,6 +892,73 @@ async function runTestSuite() {
       assert(typeof row.probabilityPercent === 'number');
       assert(row.predictedNumber >= 0 && row.predictedNumber <= 9);
     }
+  });
+
+  // -------------------------------------------------------------
+  // Test Group 26: Per-Round Algorithm Insight & Continuous Post-Round Learning Loop
+  // -------------------------------------------------------------
+  console.log('\n📌 GROUP 26: Per-Round Algorithm Understanding & Post-Round Continuous Learning');
+
+  await itAsync('Generates per-round algorithmInsight, learns from generateCalibratedPrediction, emits receipts, prevents matrix inflation, and deduplicates audits', async () => {
+    resetLearnedWeights();
+    const sampleHistory = [];
+    for (let i = 0; i < 60; i++) {
+      const issue = (20261125100050060n - BigInt(i)).toString();
+      sampleHistory.push({
+        issueNumber: issue,
+        number: String((i * 7 + (i % 2)) % 10)
+      });
+    }
+
+    // 1. Direct algorithm analyzer check
+    const insight = analyzeAlgorithmState(sampleHistory, 'bigSmall');
+    assert(typeof insight.regimeTag === 'string' && insight.regimeTag.length > 3);
+    assert(typeof insight.empiricalStreakContRate === 'number');
+    assert(typeof insight.summaryEn === 'string' && insight.summaryEn.length > 15);
+    assert(typeof insight.summaryHi === 'string' && insight.summaryHi.length > 15);
+
+    // 2. Both predictors emit algorithmInsight & canonical signals
+    const uiPred = generatePrediction(sampleHistory, 'all', 'bigSmall');
+    assert(uiPred.algorithmInsight && uiPred.algorithmInsight.regimeTag);
+    assert(uiPred.signals && uiPred.signals.markov2);
+
+    const serverPred = generateCalibratedPrediction(sampleHistory, 'bigSmall', null, { alwaysPredict: true });
+    assert(serverPred.algorithmInsight && serverPred.algorithmInsight.regimeTag);
+    assert(serverPred.signals && serverPred.signals.markov2 && serverPred.signals.clusterParity);
+
+    // 3. Post-round learning updates weights & records structured receipt (even from serverPred!)
+    const nextDraw = { issueNumber: '20261125100050061', number: '8' };
+    const updated1 = updateLearningFromOutcome(serverPred, nextDraw);
+    assert.strictEqual(updated1.learningRounds, 1);
+    assert(Array.isArray(updated1.recentLearningReceipts) && updated1.recentLearningReceipts.length === 1);
+    assert.strictEqual(updated1.recentLearningReceipts[0].issueNumber, '20261125100050061');
+    assert(Array.isArray(updated1.recentLearningReceipts[0].weightChanges) && updated1.recentLearningReceipts[0].weightChanges.length > 0);
+    assert(updated1.recentLearningReceipts[0].matrixUpdate !== null);
+
+    // 4. Duplicate issue in same game is ignored, but different game code (10001) still learns cleanly
+    const dupRes = updateLearningFromOutcome(serverPred, nextDraw);
+    assert.strictEqual(dupRes.learningRounds, 1, 'Same issue must not double-train');
+
+    const draw1M = { issueNumber: '20261125100010010', number: '2' };
+    const pred1M = generatePrediction(
+      Array.from({ length: 10 }, (_, k) => ({ issueNumber: (20261125100010009n - BigInt(k)).toString(), number: String(k % 10) })),
+      'all',
+      'bigSmall'
+    );
+    const updated1M = updateLearningFromOutcome(pred1M, draw1M);
+    assert.strictEqual(updated1M.learningRounds, 2, 'Different game prefix must continue learning independently');
+
+    // 5. Audit deduplication on DualStorageAdapter WAL
+    const walStorage = new DualStorageAdapter();
+    walStorage.walFilePath = path.join(__dirname, '../data/test_dedup_wal.json');
+    if (fs.existsSync(walStorage.walFilePath)) fs.unlinkSync(walStorage.walFilePath);
+    await walStorage.init();
+    await walStorage.savePredictionAudit({ targetIssue: '20261125100050700', predicted: 'BIG', actual: 'BIG', isWin: true, timestamp: 1000 });
+    await walStorage.savePredictionAudit({ targetIssue: '20261125100050700', predicted: 'BIG', actual: 'BIG', isWin: true, timestamp: 2000 });
+    const audits = await walStorage.getPredictionAudits(10, 'WinGo_30S');
+    assert.strictEqual(audits.filter(a => a.targetIssue === '20261125100050700').length, 1, 'Audits must deduplicate by targetIssue');
+    await walStorage.close();
+    if (fs.existsSync(walStorage.walFilePath)) fs.unlinkSync(walStorage.walFilePath);
   });
 
   console.log('\n======================================================');

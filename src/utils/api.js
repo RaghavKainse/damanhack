@@ -249,6 +249,39 @@ export async function fetchPredictionAudits(limit = 1000, gameCode = 'WinGo_30S'
 }
 
 /**
+ * Fetches persisted continuous online-learning weights & receipts from server/MongoDB
+ */
+export async function fetchServerLearningState() {
+  const endpoints = [
+    '/api/learning/status',
+    '/api/learning-state',
+    'http://localhost:4001/api/learning/state'
+  ];
+
+  for (const ep of endpoints) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch(ep, { signal: controller.signal, cache: 'no-store' });
+      clearTimeout(timeoutId);
+      if (res.ok) {
+        const json = await res.json();
+        const weights = json?.learnedWeights || json?.weights;
+        if (weights && typeof weights === 'object') {
+          return {
+            success: true,
+            weights,
+            matrix: json?.matrix || null,
+            dailyProgress: json?.dailyProgress || null
+          };
+        }
+      }
+    } catch {}
+  }
+  return { success: false, weights: null, matrix: null };
+}
+
+/**
  * Persists prediction settlement and draw outcome directly to MongoDB & WAL storage
  */
 export async function recordPredictionSettlement(settlementData) {

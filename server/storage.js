@@ -502,47 +502,55 @@ export class DualStorageAdapter {
     if (!Array.isArray(this.walCache.predictionAudits)) {
       this.walCache.predictionAudits = [];
     }
-    const existingIdx = this.walCache.predictionAudits.findIndex(a => String(a.targetIssue) === record.targetIssue);
-    if (existingIdx >= 0) {
-      this.walCache.predictionAudits[existingIdx] = { ...this.walCache.predictionAudits[existingIdx], ...record };
-    } else {
-      this.walCache.predictionAudits.unshift(record);
-    }
+    this.walCache.predictionAudits = this.walCache.predictionAudits.filter(a => String(a.targetIssue) !== record.targetIssue);
+    this.walCache.predictionAudits.unshift(record);
     this._flushWalCache();
     return true;
   }
 
   /**
-   * Retrieves recent prediction audits (optionally filtered by gameCode, sorted newest first)
+   * Retrieves recent prediction audits (deduplicated per issue, optionally filtered by gameCode, sorted newest first)
    */
   async getPredictionAudits(limit = 200, gameCode = null) {
     const prefix = this._getGamePrefix(gameCode);
     const filter = prefix ? { targetIssue: { $regex: `^\\d{8}${prefix}` } } : {};
 
+    let rawRows = null;
     if (this.isMongoConnected && this.db) {
       try {
-        return await this.db.collection('prediction_audits')
+        rawRows = await this.db.collection('prediction_audits')
           .find(filter)
           .sort({ targetIssue: -1, timestamp: -1 })
-          .limit(limit)
+          .limit(limit * 2)
           .toArray();
       } catch {}
     }
 
-    const list = prefix
-      ? (this.walCache.predictionAudits || []).filter(a => String(a.targetIssue).slice(8, 13) === prefix)
-      : (this.walCache.predictionAudits || []);
-    return [...list]
-      .sort((a, b) => {
+    if (!rawRows) {
+      const list = prefix
+        ? (this.walCache.predictionAudits || []).filter(a => String(a.targetIssue).slice(8, 13) === prefix)
+        : (this.walCache.predictionAudits || []);
+      rawRows = [...list].sort((a, b) => {
         try {
           const ab = BigInt(a.targetIssue);
           const bb = BigInt(b.targetIssue);
-          return bb > ab ? 1 : (bb < ab ? -1 : 0);
+          return bb > ab ? 1 : (bb < ab ? -1 : ((b.timestamp || 0) - (a.timestamp || 0)));
         } catch {
           return (b.timestamp || 0) - (a.timestamp || 0);
         }
-      })
-      .slice(0, limit);
+      });
+    }
+
+    const deduped = [];
+    const seen = new Set();
+    for (const row of rawRows) {
+      const key = String(row?.targetIssue || '');
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(row);
+      if (deduped.length >= limit) break;
+    }
+    return deduped;
   }
 
   /**
