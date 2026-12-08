@@ -64,17 +64,31 @@ export default async function handler(req, res) {
 
     let newlyCommitted = 0;
     if (rawList && rawList.length > 0) {
-      // Ingest chronologically: oldest first
+      // Load prior history ONCE and grow chronologically in memory (eliminates 10x redundant Mongo queries)
+      let runningHistory = await storage.getHistory(1500, 0, gameCode);
+      const knownIssues = new Set(runningHistory.map(r => String(r.issueNumber)));
       const chrono = [...rawList].reverse();
       for (const raw of chrono) {
         const v = validateDraw(raw);
         if (!v.valid) continue;
-        // Zero data leakage: generate prediction strictly using full past history BEFORE committing new round
-        const priorHistory = await storage.getHistory(1500, 0, gameCode);
+        const issueStr = String(v.issueNumber);
+        if (knownIssues.has(issueStr)) continue;
+
+        // Predict strictly using draws earlier than v.issueNumber (zero future lookahead)
+        const priorSlice = runningHistory.filter(h => {
+          try { return BigInt(h.issueNumber) < BigInt(issueStr); }
+          catch { return String(h.issueNumber) < issueStr; }
+        });
         const currentWeights = getLearnedWeights();
-        const pred = generateCalibratedPrediction(priorHistory, 'bigSmall', currentWeights, { alwaysPredict: true });
+        const pred = generateCalibratedPrediction(priorSlice, 'bigSmall', currentWeights, { alwaysPredict: true });
 
         const isNew = await storage.saveRound(raw);
+        knownIssues.add(issueStr);
+        runningHistory = [
+          { issueNumber: issueStr, number: String(v.number), colour: v.colour, timestamp: v.timestamp },
+          ...runningHistory
+        ].sort((a, b) => (BigInt(b.issueNumber) > BigInt(a.issueNumber) ? 1 : -1));
+
         if (isNew) {
           newlyCommitted++;
           // Settle & online learn
@@ -90,7 +104,8 @@ export default async function handler(req, res) {
           const diagnosis = diagnosePredictionError(pred, raw);
 
           const auditRec = {
-            targetIssue: String(raw.issueNumber),
+            targetIssue: issueStr,
+            gameCode,
             predicted: pred.prediction,
             predictedNumber: pred.predictedNumber,
             predictedNumberProb: pred.predictedNumberProb,
@@ -101,6 +116,7 @@ export default async function handler(req, res) {
             isWin,
             action: pred.action,
             edgeStatus: pred.edgeStatus,
+            regime: pred.algorithmInsight?.regimeTag || null,
             brierError: Math.round(brier * 10000) / 10000,
             calibratedConfidence: pred.calibratedConfidence,
             diagnosis,

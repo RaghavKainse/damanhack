@@ -22,7 +22,7 @@ function devApiPlugin() {
   async function pollAndIngest() {
     try {
       const { storage } = await import('./server/storage.js');
-      const { generateCalibratedPrediction, diagnosePredictionError } = await import('./src/utils/statisticalEngine.js');
+      const { generateCalibratedPrediction, diagnosePredictionError, validateDraw } = await import('./src/utils/statisticalEngine.js');
       const { classifyNumber, getLearnedWeights, updateLearningFromOutcome, saveLearnedWeights, getBayesianTransitionMatrix } = await import('./src/utils/engine.js');
       
       await storage.init();
@@ -35,13 +35,29 @@ function devApiPlugin() {
       if (res.ok) {
         const json = await res.json();
         const list = json.data?.list || [];
+        let runningHistory = await storage.getHistory(1500, 0, 'WinGo_30S');
+        const knownIssues = new Set(runningHistory.map(r => String(r.issueNumber)));
         const chrono = [...list].reverse();
         for (const raw of chrono) {
-          const priorHistory = await storage.getHistory(1500, 0, 'WinGo_30S');
+          const v = validateDraw(raw);
+          if (!v.valid) continue;
+          const issueStr = String(v.issueNumber);
+          if (knownIssues.has(issueStr)) continue;
+
+          const priorSlice = runningHistory.filter(h => {
+            try { return BigInt(h.issueNumber) < BigInt(issueStr); }
+            catch { return String(h.issueNumber) < issueStr; }
+          });
           const currentWeights = getLearnedWeights();
-          const pred = generateCalibratedPrediction(priorHistory, 'bigSmall', currentWeights, { alwaysPredict: true });
+          const pred = generateCalibratedPrediction(priorSlice, 'bigSmall', currentWeights, { alwaysPredict: true });
 
           const isNew = await storage.saveRound(raw);
+          knownIssues.add(issueStr);
+          runningHistory = [
+            { issueNumber: issueStr, number: String(v.number), colour: v.colour, timestamp: v.timestamp },
+            ...runningHistory
+          ].sort((a, b) => (BigInt(b.issueNumber) > BigInt(a.issueNumber) ? 1 : -1));
+
           if (isNew) {
             const classified = classifyNumber(raw.number);
             const isWin = pred.prediction === classified.bigSmall;
@@ -51,7 +67,8 @@ function devApiPlugin() {
             const diagnosis = diagnosePredictionError(pred, raw);
 
             const auditRec = {
-              targetIssue: String(raw.issueNumber),
+              targetIssue: issueStr,
+              gameCode: 'WinGo_30S',
               predicted: pred.prediction,
               predictedNumber: pred.predictedNumber,
               predictedNumberProb: pred.predictedNumberProb,
@@ -62,6 +79,7 @@ function devApiPlugin() {
               isWin,
               action: pred.action,
               edgeStatus: pred.edgeStatus,
+              regime: pred.algorithmInsight?.regimeTag || null,
               brierError: Math.round(brier * 10000) / 10000,
               calibratedConfidence: pred.calibratedConfidence,
               diagnosis,
@@ -134,6 +152,7 @@ function devApiPlugin() {
 
             const auditRecord = {
               targetIssue,
+              gameCode: data.gameCode || 'WinGo_30S',
               targetType,
               predicted,
               predictedNumber: data.predictedNumber ?? null,
@@ -144,6 +163,8 @@ function devApiPlugin() {
               probabilityPercent: data.probabilityPercent ?? (predicted === valA ? Math.round(probA * 1000) / 10 : Math.round((1 - probA) * 1000) / 10),
               isWin,
               action,
+              edgeStatus: data.edgeStatus || null,
+              regime: data.regime || null,
               brierError,
               logLossError,
               calibratedConfidence: data.confidence || 50,

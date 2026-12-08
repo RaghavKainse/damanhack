@@ -13,17 +13,30 @@ export default async function handler(req, res) {
     await storage.init();
 
     const gameCode = req.query?.gameCode || 'WinGo_30S';
-    // Auto-ingest latest draws on access
-    try {
-      const liveRes = await fetch(`https://draw.ar-lottery06.com/WinGo/${gameCode}/GetHistoryIssuePage.json?ts=${Date.now()}`);
-      if (liveRes.ok) {
-        const liveJson = await liveRes.json();
-        const list = liveJson.data?.list || [];
-        for (const item of list) {
-          await storage.saveRound(item);
+    // Auto-ingest latest draws on access with redundant mirror + timeout guard
+    const rawUrl = `https://draw.ar-lottery06.com/WinGo/${gameCode}/GetHistoryIssuePage.json?ts=${Date.now()}`;
+    const mirrors = [
+      rawUrl,
+      `https://api.allorigins.win/raw?url=${encodeURIComponent(rawUrl)}`
+    ];
+    for (const ep of mirrors) {
+      try {
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 3500);
+        const liveRes = await fetch(ep, { signal: controller.signal });
+        clearTimeout(tid);
+        if (liveRes.ok) {
+          const liveJson = await liveRes.json();
+          const list = liveJson.data?.list || [];
+          if (list.length > 0) {
+            for (const item of [...list].reverse()) {
+              await storage.saveRound(item);
+            }
+            break;
+          }
         }
-      }
-    } catch {}
+      } catch {}
+    }
 
     const limit = Math.min(50000, Math.max(10, parseInt(req.query?.limit || '10000', 10)));
     const offset = Math.max(0, parseInt(req.query?.offset || '0', 10));

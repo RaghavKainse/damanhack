@@ -10,15 +10,17 @@ function SelfLearningMatrix({
   const isHi = language === 'hi';
   const {
     crowdLiquidity = 0.00,
-    markov2 = 2.20,
-    dragonTrend = 0.30,
-    bayesianTrans = 0.70,
-    nGram = 0.30,
-    omissionRev = 0.55,
-    clusterParity = 0.90,
-    logisticML = 0.15,
-    decisionTree = 0.25,
-    poissonWait = 0.15,
+    bayesianTrans = 1.35,
+    rollingTrend = 1.15,
+    ewma = 0.90,
+    poissonWait = 1.00,
+    markov2 = 0.90,
+    clusterParity = 0.65,
+    omissionRev = 0.45,
+    dragonTrend = 0.40,
+    nGram = 0.25,
+    decisionTree = 0.20,
+    logisticML = 0.10,
     fourierCycle = 0.00,
     learningRounds = 0,
     recentAccuracy = 50.0,
@@ -27,14 +29,16 @@ function SelfLearningMatrix({
   } = learnedWeights || {};
 
   const models = [
-    { key: 'markov2', name: isHi ? '250-ड्रा मार्कोव (Order 1-3)' : 'Markov 250-Draw (Order 1-3)', weight: markov2, color: '#38bdf8' },
-    { key: 'clusterParity', name: isHi ? '30-ड्रा मीन रिवर्शन' : '30-Draw Mean Reversion', weight: clusterParity, color: '#06d6a0' },
-    { key: 'bayesianTrans', name: isHi ? 'डिकेड 10x10 बायेसियन' : 'Decayed 10x10 Bayes', weight: bayesianTrans, color: '#ffb703' },
+    { key: 'bayesianTrans', name: isHi ? 'निरंतर डिकेड 10x10 बायेस' : 'Contiguous Decayed 10x10 Bayes', weight: bayesianTrans, color: '#ffb703' },
+    { key: 'rollingTrend', name: isHi ? 'रोलिंग-25 मोमेंटम ट्रेंड' : 'Contiguous Rolling-25 Trend', weight: rollingTrend, color: '#00f59b' },
+    { key: 'poissonWait', name: isHi ? 'प्वासों वेटिंग हैज़र्ड' : 'Poisson Waiting Hazard', weight: poissonWait, color: '#06d6a0' },
+    { key: 'ewma', name: isHi ? 'EWMA-0.06 वेलोसिटी' : 'EWMA-0.06 Session Velocity', weight: ewma, color: '#38bdf8' },
+    { key: 'markov2', name: isHi ? 'श्रिंकेज निरंतर मार्कोव' : 'Contiguous Shrinkage Markov', weight: markov2, color: '#00f2fe' },
+    { key: 'clusterParity', name: isHi ? '30-ड्रा मीन रिवर्शन' : '30-Draw Mean Reversion', weight: clusterParity, color: '#a3e635' },
     { key: 'omissionRev', name: isHi ? 'ओमिशन Z-रिवर्शन' : 'Omission Z-Reversion', weight: omissionRev, color: '#ff3366' },
-    { key: 'dragonTrend', name: isHi ? 'अनुभवजन्य स्ट्रीक हैज़र्ड' : 'Empirical Streak Hazard', weight: dragonTrend, color: '#a3e635' },
-    { key: 'nGram', name: isHi ? 'क्रॉस-फील्ड व N-ग्राम' : 'Cross-Field & N-Gram', weight: nGram, color: '#4facfe' },
-    { key: 'decisionTree', name: isHi ? 'डिसीजन ट्री एन्सेम्बल' : 'Decision Tree Stumps', weight: decisionTree, color: '#00f2fe' },
-    { key: 'poissonWait', name: isHi ? 'प्वासों वेटिंग हैज़र्ड' : 'Poisson Waiting Hazard', weight: poissonWait, color: '#00f59b' },
+    { key: 'dragonTrend', name: isHi ? 'अनुभवजन्य स्ट्रीक हैज़र्ड' : 'Empirical Streak Hazard', weight: dragonTrend, color: '#fb923c' },
+    { key: 'nGram', name: isHi ? 'निरंतर N-ग्राम अनुक्रम' : 'Contiguous 2-Gram Pattern', weight: nGram, color: '#4facfe' },
+    { key: 'decisionTree', name: isHi ? 'डिसीजन ट्री एन्सेम्बल' : 'Decision Tree Stumps', weight: decisionTree, color: '#c084fc' },
     { key: 'logisticML', name: isHi ? 'L2 लॉजिस्टिक ML' : 'Regularized Logistic ML', weight: logisticML, color: '#e040fb' },
     { key: 'fourierCycle', name: isHi ? 'हार्मोनिक वेव (निष्क्रिय)' : 'Fourier Harmonic (Disabled)', weight: fourierCycle, color: '#64748b' },
     { key: 'crowdLiquidity', name: isHi ? 'पूल मॉनिटर (निष्क्रिय)' : 'Pool Monitor (Disabled)', weight: crowdLiquidity, color: '#64748b' }
@@ -42,6 +46,7 @@ function SelfLearningMatrix({
 
   // Regime labels matching analyzeAlgorithmState & analyzeFieldPatterns
   const regimeLabels = {
+    MOMENTUM_TREND: isHi ? '🚀 दिशात्मक मोमेंटम ट्रेंड सक्रिय' : '🚀 Directional Momentum Trend Active',
     CHOP_REVERSION: isHi ? '⚖️ रिवर्शन चॉप (स्ट्रीक टूटने की प्रवृत्ति सक्रिय)' : '⚖️ Chop Mean-Reversion Active',
     STREAK_PERSISTENCE: isHi ? '🐉 स्ट्रीक निरंतरता चरण (ड्रैगन सक्रिय)' : '🐉 Streak Persistence Regime',
     DRAGON_STREAK: isHi ? '🐉 ड्रैगन स्ट्रीक चरण' : '🐉 Dragon Streak Regime',

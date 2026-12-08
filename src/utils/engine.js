@@ -38,17 +38,15 @@ export {
   checkCircuitBreaker,
   calculateDieboldMarianoTest,
   analyzeAlgorithmState,
+  splitContiguousSegments,
+  runDeepPrePredictionAnalysis,
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward
 } from './statisticalEngine.js';
 
 import {
-  modelPatternSequence,
-  modelRegularizedLogisticML,
-  modelDecisionTreeEnsemble,
-  modelPoissonWaitingTimes,
-  analyzeMarketOdds,
   calculateKellyFraction,
+  analyzeMarketOdds,
   calculateDiscreteDigitProbabilities,
   diagnosePredictionError,
   calculateBrierScore,
@@ -56,12 +54,13 @@ import {
   calculateConfusionMatrix,
   calculateCalibration,
   calculateBinomialSignificance,
-  validateDraw,
   detectOverfitting,
   calculateShannonEntropy,
   checkCircuitBreaker,
   calculateDieboldMarianoTest,
   analyzeAlgorithmState,
+  splitContiguousSegments,
+  runDeepPrePredictionAnalysis,
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward
 } from './statisticalEngine.js';
@@ -107,36 +106,19 @@ const STORAGE_KEY_TRANSITION = 'wingo_bayesian_transition_matrix_v4';
 let nodeLearnedWeights = null;
 let nodeBayesianMatrix = null;
 
-export function setNodeLearningState(weights, matrix) {
-  if (weights) {
-    nodeLearnedWeights = {
-      ...DEFAULT_LEARNED_WEIGHTS,
-      ...weights,
-      modelStats: { ...DEFAULT_LEARNED_WEIGHTS.modelStats, ...(weights.modelStats || {}) }
-    };
-  }
-  if (matrix && Array.isArray(matrix)) {
-    nodeBayesianMatrix = matrix.map(r => [...r]);
-  }
-}
-
-export function getNodeLearningState() {
-  return {
-    weights: nodeLearnedWeights ? { ...nodeLearnedWeights } : { ...DEFAULT_LEARNED_WEIGHTS },
-    matrix: nodeBayesianMatrix ? nodeBayesianMatrix.map(r => [...r]) : Array.from({ length: 10 }, () => Array(10).fill(1))
-  };
-}
-
 const DEFAULT_LEARNED_WEIGHTS = {
-  markov2: 2.20,        // Ranked #1 across 1,528 real draws (53.38% over 250-draw window, p=0.0105)
-  clusterParity: 0.90,  // 30-Draw Window Mean Reversion (51.19% overall, 60.0% recent sessions)
-  bayesianTrans: 0.70,  // Exponentially decayed 10x10 Dirichlet digit transitions (0.992 decay)
-  omissionRev: 0.55,    // Multi-horizon Z-score mean reversion
-  dragonTrend: 0.30,    // Empirical trailing streak-survival hazard (no hardcoded gambler assumptions)
-  nGram: 0.30,          // Cross-field & 2-gram sequence conditioning
-  decisionTree: 0.25,   // Gradient Decision Stumps
-  poissonWait: 0.15,    // Poisson Waiting Times & Hazard Survival
-  logisticML: 0.15,     // Damped L2 Regularized Machine Learning Classifier
+  engineVersion: 'v6-deep-contig',
+  bayesianTrans: 1.35,  // Contiguous exponentially decayed 10x10 Dirichlet digit transitions (#1 across 1,540 draws)
+  rollingTrend: 1.15,   // Contiguous 25-draw rolling momentum (captures sustained intraday skew)
+  ewma: 0.90,           // Contiguous EWMA-0.06 velocity (captures active session direction)
+  poissonWait: 1.00,    // Contiguous Poisson Waiting Times & Hazard Survival
+  markov2: 0.90,        // Contiguous shrinkage Order-1/2 Markov (balanced prior prevents noise chasing)
+  clusterParity: 0.65,  // Contiguous gentle 30-draw mean reversion
+  omissionRev: 0.45,    // Contiguous 50-draw Z-score reversion
+  dragonTrend: 0.40,    // Contiguous empirical trailing streak-survival hazard
+  nGram: 0.25,          // Contiguous 2-gram sequence conditioning
+  decisionTree: 0.20,   // Contiguous Gradient Decision Stumps
+  logisticML: 0.10,     // Damped L2 Regularized Machine Learning Classifier
   crowdLiquidity: 0.00, // Strictly disabled (external pool data is unavailable)
   fourierCycle: 0.00,   // Strictly disabled (synthetic sine phase removed)
   learningRounds: 0,
@@ -151,6 +133,8 @@ const DEFAULT_LEARNED_WEIGHTS = {
   trainedDate: new Date().toISOString().slice(0, 10),
   modelStats: {
     crowdLiquidity: { wins: 0, total: 0 },
+    rollingTrend: { wins: 0, total: 0 },
+    ewma: { wins: 0, total: 0 },
     markov2: { wins: 0, total: 0 },
     dragonTrend: { wins: 0, total: 0 },
     bayesianTrans: { wins: 0, total: 0 },
@@ -165,18 +149,51 @@ const DEFAULT_LEARNED_WEIGHTS = {
   lastUpdated: Date.now()
 };
 
+function normalizeLoadedWeights(raw) {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_LEARNED_WEIGHTS };
+  // Migrate pre-v6 stale weights that lacked rollingTrend/ewma & carried overfit Nov-25 markov2 priors
+  if (raw.engineVersion !== 'v6-deep-contig') {
+    return {
+      ...DEFAULT_LEARNED_WEIGHTS,
+      learningRounds: raw.learningRounds || 0,
+      dailyRoundsTrained: raw.dailyRoundsTrained || 0,
+      trainedDate: raw.trainedDate || DEFAULT_LEARNED_WEIGHTS.trainedDate,
+      lastTrainedIssue: raw.lastTrainedIssue || '',
+      lastTrainedByGame: (raw.lastTrainedByGame && typeof raw.lastTrainedByGame === 'object') ? { ...raw.lastTrainedByGame } : {},
+      recentLearningReceipts: Array.isArray(raw.recentLearningReceipts) ? raw.recentLearningReceipts.slice(0, 12) : [],
+      lastUpdated: raw.lastUpdated || Date.now()
+    };
+  }
+  return {
+    ...DEFAULT_LEARNED_WEIGHTS,
+    ...raw,
+    modelStats: { ...DEFAULT_LEARNED_WEIGHTS.modelStats, ...(raw.modelStats || {}) }
+  };
+}
+
+export function setNodeLearningState(weights, matrix) {
+  if (weights) {
+    nodeLearnedWeights = normalizeLoadedWeights(weights);
+  }
+  if (matrix && Array.isArray(matrix)) {
+    nodeBayesianMatrix = matrix.map(r => [...r]);
+  }
+}
+
+export function getNodeLearningState() {
+  return {
+    weights: nodeLearnedWeights ? { ...nodeLearnedWeights } : { ...DEFAULT_LEARNED_WEIGHTS },
+    matrix: nodeBayesianMatrix ? nodeBayesianMatrix.map(r => [...r]) : Array.from({ length: 10 }, () => Array(10).fill(1))
+  };
+}
+
 export function getLearnedWeights() {
   if (typeof window === 'undefined') {
     if (typeof localStorage !== 'undefined') {
       try {
         const raw = localStorage.getItem(STORAGE_KEY_WEIGHTS);
         if (raw) {
-          const parsed = JSON.parse(raw);
-          return {
-            ...DEFAULT_LEARNED_WEIGHTS,
-            ...parsed,
-            modelStats: { ...DEFAULT_LEARNED_WEIGHTS.modelStats, ...(parsed.modelStats || {}) }
-          };
+          return normalizeLoadedWeights(JSON.parse(raw));
         }
       } catch {}
     }
@@ -185,12 +202,7 @@ export function getLearnedWeights() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_WEIGHTS);
     if (raw) {
-      const parsed = JSON.parse(raw);
-      return { 
-        ...DEFAULT_LEARNED_WEIGHTS, 
-        ...parsed,
-        modelStats: { ...DEFAULT_LEARNED_WEIGHTS.modelStats, ...(parsed.modelStats || {}) }
-      };
+      return normalizeLoadedWeights(JSON.parse(raw));
     }
   } catch {}
   return { ...DEFAULT_LEARNED_WEIGHTS };
@@ -339,15 +351,17 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   };
 
   if (signals.crowdLiquidity) evaluate('crowdLiquidity', signals.crowdLiquidity);
-  if (signals.markov2) evaluate('markov2', signals.markov2);
-  if (signals.dragonTrend) evaluate('dragonTrend', signals.dragonTrend);
   if (signals.bayesianTrans) evaluate('bayesianTrans', signals.bayesianTrans);
-  if (signals.nGram) evaluate('nGram', signals.nGram);
-  if (signals.omissionRev) evaluate('omissionRev', signals.omissionRev);
-  if (signals.clusterParity) evaluate('clusterParity', signals.clusterParity);
-  if (signals.logisticML) evaluate('logisticML', signals.logisticML);
-  if (signals.decisionTree) evaluate('decisionTree', signals.decisionTree);
+  if (signals.rollingTrend) evaluate('rollingTrend', signals.rollingTrend);
+  if (signals.ewma) evaluate('ewma', signals.ewma);
   if (signals.poissonWait) evaluate('poissonWait', signals.poissonWait);
+  if (signals.markov2) evaluate('markov2', signals.markov2);
+  if (signals.clusterParity) evaluate('clusterParity', signals.clusterParity);
+  if (signals.omissionRev) evaluate('omissionRev', signals.omissionRev);
+  if (signals.dragonTrend) evaluate('dragonTrend', signals.dragonTrend);
+  if (signals.nGram) evaluate('nGram', signals.nGram);
+  if (signals.decisionTree) evaluate('decisionTree', signals.decisionTree);
+  if (signals.logisticML) evaluate('logisticML', signals.logisticML);
   if (signals.fourierCycle) evaluate('fourierCycle', signals.fourierCycle);
 
   // 2. Rolling Accuracy Tracking (Only for Confirmed Settled Bets, NEVER for Skips/Abstentions)
@@ -815,101 +829,42 @@ export function calculateOmissionStats(historyList) {
 // 🎯 5. DISCRETE 0-9 NUMBER PROBABILITY & GOLDEN BASKET ENGINE
 // -------------------------------------------------------------
 
-export function calculateNumberProbabilities(historyList, primaryLeanBS = 'BIG', primaryLeanOE = 'ODD', fullDayDynamics = null, crowdLiquidity = null) {
+export function calculateNumberProbabilities(historyList, primaryLeanBS = 'BIG', primaryLeanOE = 'ODD', _fullDayDynamics = null, _crowdLiquidity = null, sideHints = null) {
+  const isNeutralBS = !primaryLeanBS || primaryLeanBS === 'NO CLEAR SIGNAL';
+  const isNeutralOE = !primaryLeanOE || primaryLeanOE === 'NO CLEAR SIGNAL';
+  const resolvedHints = sideHints || {
+    probBig: isNeutralBS ? 0.50 : (primaryLeanBS === 'BIG' ? 0.525 : 0.475),
+    probOdd: isNeutralOE ? 0.50 : (primaryLeanOE === 'ODD' ? 0.515 : 0.485),
+    strength: isNeutralBS ? 0.0 : 0.40
+  };
+
+  const baseForecast = calculateDiscreteDigitProbabilities(historyList, resolvedHints);
   if (!historyList || historyList.length === 0) {
-    const digitForecast = calculateDiscreteDigitProbabilities(historyList);
-    return digitForecast.numberProbabilities;
+    return baseForecast.numberProbabilities;
   }
 
-  const items = historyList.map(h => parseInt(h.number, 10)).filter(n => !isNaN(n));
-  const lastNum = items[0];
-  const N = items.length;
-
-  const digitCounts = Array(10).fill(0);
-  items.forEach(d => { if (d >= 0 && d <= 9) digitCounts[d]++; });
-
-  // 1. Empirical local Markov transitions from lastNum
-  const localRow = Array(10).fill(0);
-  let localRowSum = 0;
-  if (!isNaN(lastNum) && lastNum >= 0 && lastNum <= 9) {
-    for (let i = 0; i < N - 1; i++) {
-      if (items[i + 1] === lastNum) {
-        localRow[items[i]]++;
-        localRowSum++;
-      }
-    }
-  }
-
-  // 2. Persistent 10x10 Bayesian transition matrix (learned across all historical sessions)
+  const lastNum = parseInt(historyList[0]?.number, 10);
   const matrix = getBayesianTransitionMatrix();
-  const matRow = (!isNaN(lastNum) && matrix && matrix[lastNum]) ? matrix[lastNum] : Array(10).fill(1);
-  const matRowSum = matRow.reduce((a, b) => a + b, 0);
+  const matRow = (!isNaN(lastNum) && lastNum >= 0 && lastNum <= 9 && matrix && matrix[lastNum]) ? matrix[lastNum] : null;
+  const matRowSum = matRow ? matRow.reduce((a, b) => a + b, 0) : 0;
 
-  // 3. Short-term recency (last 20 draws)
-  const recent20 = items.slice(0, 20);
-
-  // 4. Omission Index
-  const omissions = Array(10).fill(0);
-  for (let d = 0; d < 10; d++) {
-    const idx = items.indexOf(d);
-    omissions[d] = idx === -1 ? N : idx;
+  // Blend gently (12%) with persistent 10x10 matrix ONLY when accumulated (> 25 transitions for this digit)
+  if (!matRow || matRowSum <= 25) {
+    return baseForecast.numberProbabilities;
   }
 
-  // 5. Unconditioned base score for each digit
-  const scores = Array(10).fill(0);
-  for (let d = 0; d < 10; d++) {
-    const pTrans = ((matRow[d] || 1) + localRow[d] + 1) / (matRowSum + localRowSum + 20);
-    const pFreq = (digitCounts[d] + 1) / (N + 10);
-    const recCount = recent20.filter(x => x === d).length;
-    const pRec = (recCount + 1) / (recent20.length + 10);
-
-    let base = pTrans * 0.45 + pFreq * 0.30 + pRec * 0.25;
-
-    // 6. Conditioning on predicted Big/Small and Odd/Even
-    const isBig = d >= 5;
-    const isOdd = d % 2 !== 0;
-
-    const bsMatch = (primaryLeanBS === 'BIG' && isBig) || (primaryLeanBS === 'SMALL' && !isBig);
-    const oeMatch = (primaryLeanOE === 'ODD' && isOdd) || (primaryLeanOE === 'EVEN' && !isOdd);
-
-    if (primaryLeanBS && primaryLeanBS !== 'NO CLEAR SIGNAL') {
-      if (bsMatch) base *= 2.2;
-      else base *= 0.35;
-    }
-
-    if (primaryLeanOE && primaryLeanOE !== 'NO CLEAR SIGNAL') {
-      if (oeMatch) base *= 1.30;
-      else base *= 0.80;
-    }
-
-    scores[d] = base;
-  }
-
-  const totalScore = scores.reduce((a, b) => a + b, 0) || 1;
-  const list = [];
-  for (let d = 0; d < 10; d++) {
-    const prob = Math.round((scores[d] / totalScore) * 1000) / 10;
-    const om = omissions[d];
-    let status = 'NORMAL';
-    if (om <= 2) status = 'VERY_HOT';
-    else if (om <= 5) status = 'HOT';
-    else if (om >= 18) status = 'OVERDUE_COLD';
-    else if (om >= 12) status = 'COLD';
-
-    list.push({
-      number: d,
-      prob,
-      isBig: d >= 5,
-      isOdd: d % 2 !== 0,
-      omission: om,
-      color: d === 0 ? 'red-violet' : (d === 5 ? 'green-violet' : (d % 2 === 0 ? 'red' : 'green')),
-      status
-    });
-  }
-
-  // Sort descending by probability
-  list.sort((a, b) => b.prob - a.prob);
-  return list;
+  const blended = baseForecast.numberProbabilities.map(item => {
+    const pPersistent = ((matRow[item.number] || 1) / matRowSum) * 100;
+    const rawScore = (item.prob * 0.88) + (pPersistent * 0.12);
+    return { ...item, rawScore };
+  });
+  const totScore = blended.reduce((s, d) => s + d.rawScore, 0) || 100;
+  const normalized = blended.map(({ rawScore, ...rest }) => ({
+    ...rest,
+    prob: Math.round((rawScore / totScore) * 1000) / 10
+  }));
+  normalized.sort((a, b) => b.prob - a.prob);
+  return normalized;
 }
 
 // -------------------------------------------------------------
@@ -940,7 +895,7 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
   const valA = isBS ? 'BIG' : 'ODD';
   const valB = isBS ? 'SMALL' : 'EVEN';
 
-  const learnedW = customWeights || getLearnedWeights();
+  const learnedW = customWeights ? normalizeLoadedWeights(customWeights) : getLearnedWeights();
 
   if (!historyList || historyList.length < 3) {
     const defaultPrediction = (historyList && historyList.length > 0)
@@ -951,256 +906,43 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
       action: 'CONFIRMED_BET',
       prediction: defaultPrediction,
       confidence: 50,
+      ensembleProbA: 0.5,
       agreementCount: 1,
       signals: {},
       reason: 'डेटा लोड हो रहा है, सक्रिय क्वांट सिग्नल चालू है।',
       badge: 'MODERATE',
-      regime: 'EQUILIBRIUM'
+      regime: 'EQUILIBRIUM',
+      algorithmInsight: analyzeAlgorithmState(historyList, field, learnedW),
+      learnedWeights: learnedW
     };
   }
 
-  // Use deep adaptive window (up to 250 draws) for statistically stable Markov & cross-field estimation
-  const activeList = historyList.slice(0, Math.min(historyList.length, 250));
+  // Unified Deep Contiguous Pre-Prediction Analysis Pipeline (strictly past-only, zero lookahead)
+  const deep = runDeepPrePredictionAnalysis(historyList, field, learnedW);
+  const {
+    prediction, ensembleProbA, ensembleProbB, rawDelta,
+    entropy, agreementCount, numActive, signals, algorithmInsight
+  } = deep;
 
-  const items = activeList.map(h => classifyNumber(h.number));
-  const chronological = [...items].reverse().map(i => i[field]);
-  
-  const last1 = items[0][field];
-  const last2 = items.length > 1 ? `${items[1][field]}->${items[0][field]}` : null;
-  const last3 = items.length > 2 ? `${items[2][field]}->${items[1][field]}->${items[0][field]}` : null;
-
-  const analysis = analyzeFieldPatterns(activeList, field);
+  const activeContig = splitContiguousSegments(historyList, 120)[0] || historyList.slice(0, 50);
+  const analysis = analyzeFieldPatterns(activeContig, field);
   const streak = analysis.currentStreak;
+  const rawDeltaPct = Math.round(rawDelta * 1000) / 10;
 
-  const countAInChron = chronological.filter(c => c === valA).length;
-  const baseRateA = chronological.length > 0 ? (countAInChron / chronological.length) : 0.50;
-
-  // 1. MODEL 1: Hierarchical Higher-Order Markov Chains (250-Draw Window: Order 1, Order 2, Order 3)
-  let trans3A = 0, trans3Total = 0;
-  let trans2A = 0, trans2Total = 0;
-  let trans1A = 0, trans1Total = 0;
-
-  for (let i = 0; i < chronological.length - 1; i++) {
-    if (chronological[i] === last1) {
-      trans1Total++;
-      if (chronological[i + 1] === valA) trans1A++;
-    }
-    if (last2 && i < chronological.length - 2 && `${chronological[i]}->${chronological[i + 1]}` === last2) {
-      trans2Total++;
-      if (chronological[i + 2] === valA) trans2A++;
-    }
-    if (last3 && i < chronological.length - 3 && `${chronological[i]}->${chronological[i + 1]}->${chronological[i + 2]}` === last3) {
-      trans3Total++;
-      if (chronological[i + 3] === valA) trans3A++;
-    }
-  }
-
-  const p1 = (trans1A + 3) / (trans1Total + 6);
-  const p2 = trans2Total >= 3 ? (trans2A + 2) / (trans2Total + 4) : p1;
-  const p3 = trans3Total >= 3 ? (trans3A + 2) / (trans3Total + 4) : p2;
-  const markovProbA = Math.max(36, Math.min(64, (p1 * 0.25 + p2 * 0.45 + p3 * 0.30) * 100));
-
-  // 2. MODEL 2: Empirical Trailing Streak-Survival Hazard (strictly data-driven over trailing 150 draws)
-  let dragonProbA = 50;
-  let streakReason = '';
-  const streakChron = chronological.slice(Math.max(0, chronological.length - 150));
-  if (streakChron.length >= 12) {
-    const bucket = Math.min(Math.max(1, streak.count), 4);
-    let contCnt = 0, bucketTot = 0, runL = 1;
-    for (let i = 1; i < streakChron.length; i++) {
-      if (Math.min(runL, 4) === bucket) {
-        bucketTot++;
-        if (streakChron[i] === streakChron[i - 1]) contCnt++;
-      }
-      runL = streakChron[i] === streakChron[i - 1] ? runL + 1 : 1;
-    }
-    const pCont = (contCnt + 4) / (bucketTot + 8);
-    dragonProbA = Math.max(40, Math.min(60, Math.round((last1 === valA ? pCont : (1 - pCont)) * 1000) / 10));
-    streakReason = `${streak.count}-राउंड ${streak.type} स्ट्रीक निरंतरता दर: ${(pCont * 100).toFixed(1)}% (${bucketTot} ऐतिहासिक उदाहरण)।`;
-  } else {
-    streakReason = 'सामान्य ऑसिलेशन चक्र।';
-  }
-
-  // 3. MODEL 3: Exponentially Decayed 10x10 Bayesian Number Transition (past-only over up to 400 draws)
-  const lastNum = parseInt(items[0].number, 10);
-  let bayesProbA = 50;
-  if (!isNaN(lastNum) && lastNum >= 0 && lastNum <= 9) {
-    const bayWindow = historyList.slice(0, Math.min(historyList.length, 400));
-    let weightA = 4.0, weightTot = 8.0, w = 1.0;
-    for (let i = 0; i < bayWindow.length - 1; i++) {
-      const fromNum = parseInt(bayWindow[i + 1].number, 10);
-      const toNum = parseInt(bayWindow[i].number, 10);
-      if (fromNum === lastNum && !isNaN(toNum)) {
-        weightTot += w;
-        const isTarget = isBS ? toNum >= 5 : toNum % 2 !== 0;
-        if (isTarget) weightA += w;
-      }
-      w *= 0.992;
-    }
-    if (bayWindow.length < 25) {
-      const mat = getBayesianTransitionMatrix();
-      const matRow = mat[lastNum] || Array(10).fill(1);
-      for (let d = 0; d < 10; d++) {
-        const cnt = (matRow[d] || 1) * 0.15;
-        weightTot += cnt;
-        if (isBS ? d >= 5 : d % 2 !== 0) weightA += cnt;
-      }
-    }
-    bayesProbA = Math.max(38, Math.min(62, Math.round((weightA / weightTot) * 1000) / 10));
-  }
-
-  // 4. MODEL 4: Cross-Field State Conditioning + N-Gram Sequence Resonance (250 draws)
-  let nGramProbA = 50;
-  const chronFull = [...items].reverse();
-  if (chronFull.length >= 6) {
-    const lastStateCF = `${chronFull[chronFull.length - 1].bigSmall[0]}${chronFull[chronFull.length - 1].oddEven[0]}`;
-    let cfA = 0, cfTot = 0;
-    for (let i = 0; i < chronFull.length - 1; i++) {
-      const st = `${chronFull[i].bigSmall[0]}${chronFull[i].oddEven[0]}`;
-      if (st === lastStateCF) {
-        cfTot++;
-        if (chronFull[i + 1][field] === valA) cfA++;
-      }
-    }
-    const pCrossField = (cfA + 5) / (cfTot + 10);
-
-    let pNGram = 0.50;
-    if (last2) {
-      let matchTotal = 0, matchA = 0;
-      for (let i = 0; i < chronological.length - 2; i++) {
-        if (`${chronological[i]}->${chronological[i + 1]}` === last2) {
-          matchTotal++;
-          if (chronological[i + 2] === valA) matchA++;
-        }
-      }
-      if (matchTotal >= 3) {
-        const nGramDelta = (matchA / matchTotal) - baseRateA;
-        pNGram = Math.max(0.42, Math.min(0.58, 0.50 + nGramDelta * 0.35));
-      }
-    }
-    nGramProbA = Math.max(40, Math.min(60, (pCrossField * 0.65 + pNGram * 0.35) * 100));
-  }
-
-  // 5. MODEL 5: Omission Chi-Square Reversion (Statistical Z-Score - Fixed Sample Adaptive)
-  const winLen = Math.max(items.length, 1);
-  const evalLen = Math.min(winLen, 50);
-  const windowSample = items.slice(0, evalLen);
-  const countAInWindow = windowSample.filter(i => i[field] === valA).length;
-  const expectedMean = evalLen * 0.5;
-  const stdDev = Math.sqrt(evalLen * 0.25) || 1.0;
-  const zScore = (countAInWindow - expectedMean) / stdDev;
-  const reversionDelta = Math.max(-8, Math.min(8, zScore * 2.2));
-  let omissionRevProbA = Math.max(42, Math.min(58, Math.round((50 - reversionDelta) * 10) / 10));
-
-  // 6. MODEL 6: 30-Draw Window Mean Reversion (Validated across 1,528 rounds & recent chop sessions)
-  const win30 = items.slice(0, Math.min(items.length, 30));
-  const count30A = win30.filter(x => x[field] === valA).length;
-  const dev30 = (count30A / win30.length) - 0.50;
-  const clusterProbA = Math.max(42, Math.min(58, (0.50 - dev30 * 0.30) * 100));
-
-  // 7. MODEL 7: Modulo Fourier Harmonics (Phase Wave - Disabled weight 0.0)
-  const currentPeriodNum = parseInt((historyList[0]?.issueNumber || '0').slice(-3), 10);
-  const cycleFactor = Math.sin((currentPeriodNum * Math.PI) / 6);
-  const fourierProbA = 50 + (cycleFactor * 4);
-
-  // 8. MODEL 8: Live Crowd Liquidity (Disabled weight 0.0 - external pool data unavailable)
-  const currentIssue = historyList[0]?.issueNumber || '';
-  const crowdExposure = crowdLiquidity || calculateCrowdLiquidityExposure(historyList, field, fullDayDynamics, currentIssue);
-  let crowdProbA = 50;
-
-  // 🧠 APPLY CALIBRATED ENSEMBLE WEIGHTS
-  let wCrowd = learnedW.crowdLiquidity !== undefined ? learnedW.crowdLiquidity : DEFAULT_LEARNED_WEIGHTS.crowdLiquidity;
-  let wDT = learnedW.decisionTree !== undefined ? learnedW.decisionTree : DEFAULT_LEARNED_WEIGHTS.decisionTree;
-  let wMarkov = learnedW.markov2 !== undefined ? learnedW.markov2 : DEFAULT_LEARNED_WEIGHTS.markov2;
-  let wNGram = learnedW.nGram !== undefined ? learnedW.nGram : DEFAULT_LEARNED_WEIGHTS.nGram;
-  let wML = learnedW.logisticML !== undefined ? learnedW.logisticML : DEFAULT_LEARNED_WEIGHTS.logisticML;
-  let wDragon = learnedW.dragonTrend !== undefined ? learnedW.dragonTrend : DEFAULT_LEARNED_WEIGHTS.dragonTrend;
-  let wPoisson = learnedW.poissonWait !== undefined ? learnedW.poissonWait : DEFAULT_LEARNED_WEIGHTS.poissonWait;
-  let wCluster = learnedW.clusterParity !== undefined ? learnedW.clusterParity : DEFAULT_LEARNED_WEIGHTS.clusterParity;
-  let wBayes = learnedW.bayesianTrans !== undefined ? learnedW.bayesianTrans : DEFAULT_LEARNED_WEIGHTS.bayesianTrans;
-  let wOmission = learnedW.omissionRev !== undefined ? learnedW.omissionRev : DEFAULT_LEARNED_WEIGHTS.omissionRev;
-  let wFourier = learnedW.fourierCycle !== undefined ? learnedW.fourierCycle : DEFAULT_LEARNED_WEIGHTS.fourierCycle;
-
-  // Model 9: Machine Learning - L2 Regularized Logistic Regression
-  const mlRes = modelRegularizedLogisticML(historyList, field);
-  const mlProbA = mlRes.probA * 100;
-
-  // Model 10: Decision Tree Ensemble (Gradient Stumps)
-  const dtRes = modelDecisionTreeEnsemble(historyList, field);
-  const dtProbA = dtRes.probA * 100;
-
-  // Model 11: Poisson Inter-arrival Hazard Model
-  const pwRes = modelPoissonWaitingTimes(historyList, field);
-  const pwProbA = pwRes.probA * 100;
-
-  // Active models (disabled models with weight 0 do not participate)
-  const candidateModels = [
-    { key: 'markov2', probA: markovProbA, weight: wMarkov },
-    { key: 'dragonTrend', probA: dragonProbA, weight: wDragon },
-    { key: 'bayesianTrans', probA: bayesProbA, weight: wBayes },
-    { key: 'nGram', probA: nGramProbA, weight: wNGram },
-    { key: 'omissionRev', probA: omissionRevProbA, weight: wOmission },
-    { key: 'clusterParity', probA: clusterProbA, weight: wCluster },
-    { key: 'logisticML', probA: mlProbA, weight: wML },
-    { key: 'decisionTree', probA: dtProbA, weight: wDT },
-    { key: 'poissonWait', probA: pwProbA, weight: wPoisson },
-    { key: 'crowdLiquidity', probA: crowdProbA, weight: wCrowd },
-    { key: 'fourierCycle', probA: fourierProbA, weight: wFourier }
-  ];
-  const activeModels = candidateModels.filter(m => m.weight > 0);
-
-  let totalWeight = 0;
-  let weightedProbA = 0;
-  for (const m of activeModels) {
-    weightedProbA += m.probA * m.weight;
-    totalWeight += m.weight;
-  }
-
-  const ensembleA = totalWeight > 0 ? (weightedProbA / totalWeight) : 50.0;
-  const rawDelta = Math.abs(ensembleA - 50.0);
-
-  // Consensus count across active models
-  let votesA = 0;
-  let votesB = 0;
-  const voteThreshold = 50.8;
-
-  for (const m of activeModels) {
-    if (m.probA >= voteThreshold) votesA++;
-    else if (m.probA <= (100 - voteThreshold)) votesB++;
-  }
-
-  // Pure weighted ensemble probability with unbiased tie-breaking
-  let prediction;
-  if (Math.abs(ensembleA - 50.0) < 0.01 && items.length > 0) {
-    prediction = items[0].number % 2 === 0 ? valB : valA;
-  } else {
-    prediction = ensembleA >= 50.0 ? valA : valB;
-  }
-
-  const agreementCount = prediction === valA ? votesA : votesB;
-  const numActive = activeModels.length || 6;
-
-  // Mathematically Calibrated Confidence (strictly bounded without artificial boosts)
-  const confidence = Math.min(64, Math.max(50, Math.round((50 + rawDelta * 1.15) * 10) / 10));
-  const ensembleProbA = Math.round((ensembleA / 100) * 10000) / 10000;
-  const ensembleProbB = Math.round((1 - ensembleProbA) * 10000) / 10000;
+  // Calibrated Confidence: strictly empirical without inflation
+  const confidence = Math.min(62.0, Math.max(50.0, Math.round((50.0 + rawDelta * 100 * 0.85) * 10) / 10));
 
   // Quantitative Market Odds & Expected Value (EV = P * Odds - 1)
-  const predProb = prediction === valA ? (ensembleA / 100) : (1 - ensembleA / 100);
+  const predProb = prediction === valA ? ensembleProbA : ensembleProbB;
   const oddsAnalysis = analyzeMarketOdds(field, predProb, 1.96, historyList.length);
   const expectedValue = oddsAnalysis.expectedValue;
   const hasEdge = oddsAnalysis.isValuableOpportunity;
 
   // 🛡️ MISTAKE-PREVENTION SHIELDS
-  // Shield 1: Deep Streak Collapse / Exhaustion Trap Shield (ड्रैगन थकावट ट्रैप)
   const isStreakExhausted = streak.count >= 5;
-
-  // Shield 2: Hyper-Choppy Oscillation / Trap Shield (अति-अस्थिर पिंग-पोंग ट्रैप)
   const isPingPongTrap = analysis.isPingPong && (analysis.pingPongCount >= 4);
-
-  // Shield 3: Dynamic Auto-Throttle / Circuit Breaker (active only on statistically verified underperformance)
   const isUnderperforming = (learnedW.recentAccuracy !== undefined && learnedW.recentAccuracy < 48.0 && (learnedW.accuracyHistory || []).length >= 20);
-  const isLowDeltaNoise = rawDelta < 1.4;
+  const isLowDeltaNoise = rawDeltaPct < 1.2;
 
   let shieldAlert = '';
   if (isStreakExhausted) {
@@ -1216,14 +958,11 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
   let evidenceLevel = 'MODERATE';
 
   if (mode === 'ultra_sniper') {
-    // Ultra Sniper Mode (Strict High-Consensus Filter):
-    // Requires high consensus (>= 70% of active models agree), decisive probability delta (>= 1.8%),
-    // AND positive mathematical expected value (EV > 0).
     const isChop = analysis.regime === 'OSCILLATION_CHOP' || isPingPongTrap;
     const minAgreement = isChop ? Math.ceil(numActive * 0.75) : Math.ceil(numActive * 0.70);
-    const minDelta = isChop ? 2.5 : 1.8;
+    const minDeltaPct = isChop ? 2.5 : 2.0;
 
-    if (agreementCount >= minAgreement && rawDelta >= minDelta && !isStreakExhausted && !isUnderperforming && hasEdge) {
+    if (agreementCount >= minAgreement && rawDeltaPct >= minDeltaPct && entropy <= 0.985 && !isStreakExhausted && !isUnderperforming && hasEdge) {
       badge = 'ULTRA_SNIPER';
       evidenceLevel = 'HIGH';
       action = 'CONFIRMED_BET';
@@ -1233,14 +972,12 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
       action = 'NO_CLEAR_SIGNAL';
     }
   } else if (mode === 'sniper') {
-    // Balanced Sniper Mode:
-    // Requires moderate consensus (>= 60% of active models agree), rawDelta >= 1.2%, and positive EV.
     const isChop = analysis.regime === 'OSCILLATION_CHOP' || isPingPongTrap;
-    if (agreementCount >= Math.ceil(numActive * 0.60) && rawDelta >= 1.2 && !isStreakExhausted && hasEdge) {
+    if (agreementCount >= Math.ceil(numActive * 0.60) && rawDeltaPct >= 1.2 && !isStreakExhausted && hasEdge) {
       badge = 'STRONG';
       evidenceLevel = 'MODERATE';
       action = 'CONFIRMED_BET';
-    } else if (!isChop && agreementCount >= Math.ceil(numActive * 0.50) && rawDelta >= 0.8 && expectedValue > -1.0) {
+    } else if (!isChop && agreementCount >= Math.ceil(numActive * 0.50) && rawDeltaPct >= 0.8 && expectedValue > -1.0) {
       badge = 'MODERATE';
       evidenceLevel = 'MODERATE';
       action = 'CONFIRMED_BET';
@@ -1250,41 +987,51 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
       action = 'NO_CLEAR_SIGNAL';
     }
   } else {
-    // Mode === 'all': Predicts every round continuously without any skips
+    // Mode === 'all': Predicts every round continuously without skips, with honest edge-tier label
     action = 'CONFIRMED_BET';
-    badge = agreementCount >= Math.ceil(numActive * 0.60) ? 'STRONG' : 'MODERATE';
-    evidenceLevel = agreementCount >= Math.ceil(numActive * 0.60) ? 'HIGH' : 'MODERATE';
+    if (rawDeltaPct >= 2.0 && agreementCount >= Math.ceil(numActive * 0.65)) {
+      badge = 'HIGH_CONVICTION';
+      evidenceLevel = 'HIGH';
+    } else if (rawDeltaPct >= 1.2 && agreementCount >= Math.ceil(numActive * 0.55)) {
+      badge = 'STRONG';
+      evidenceLevel = 'MODERATE';
+    } else {
+      badge = 'MODERATE';
+      evidenceLevel = isLowDeltaNoise ? 'EQUILIBRIUM' : 'LOW_LEAN';
+    }
   }
 
-  // Always output continuous active prediction (BIG or SMALL)
-  const finalPrediction = prediction;
-  const finalConfidence = confidence;
-  const finalAction = action;
-  const isBettingAligned = false;
+  algorithmInsight.isEquilibriumCoinflip = isLowDeltaNoise;
+
+  const currentIssue = historyList[0]?.issueNumber || '';
+  const crowdExposure = crowdLiquidity || calculateCrowdLiquidityExposure(historyList, field, fullDayDynamics, currentIssue);
+  const contigDepth = algorithmInsight.contiguousCount || activeContig.length;
+  const trainedRounds = learnedW.dailyRoundsTrained || learnedW.learningRounds || 0;
+  const topLeader = algorithmInsight.modelLeaderboard?.[0];
+  const leaderNote = topLeader ? ` | शीर्ष लाइव मॉडल: ${topLeader.model} (${topLeader.winRate}%)` : '';
 
   let finalReason = '';
-  const histDepth = historyList.length;
-  const trainedRounds = learnedW.dailyRoundsTrained || learnedW.learningRounds || 0;
-
-  if (finalAction === 'NO_CLEAR_SIGNAL') {
-    finalReason = `⚖️ [शील्ड सुरक्षा सक्रिय] सांख्यिकीय साक्ष्य अपर्याप्त (सहमति: ${agreementCount}/${numActive}, EV: ${expectedValue >= 0 ? '+' : ''}${expectedValue}%, एज: +${rawDelta}% | 50/50 व्हिपसॉ चॉप ट्रैप से बैंकroll सुरक्षित)। कोई दांव न लें।`;
+  if (action === 'NO_CLEAR_SIGNAL') {
+    finalReason = `⚖️ [शील्ड सुरक्षा सक्रिय] सांख्यिकीय साक्ष्य अपर्याप्त (सहमति: ${agreementCount}/${numActive}, एज: +${rawDeltaPct}%, EV: ${expectedValue >= 0 ? '+' : ''}${expectedValue}% | 50/50 कॉइनफ्लिप से सुरक्षा)।`;
   } else if (shieldAlert) {
-    finalReason = `${shieldAlert} [${histDepth}-ड्रा विश्लेषण: ${agreementCount}/${numActive} मॉडल्स सहमति -> ${prediction} संकेत सक्रिय | EV: ${expectedValue >= 0 ? '+' : ''}${expectedValue}%]`;
-  } else if (streakReason) {
-    finalReason = `${streakReason} [${histDepth}-राउंड्स एनालिसिस: ${agreementCount}/${numActive} मॉडल्स सहमति | EV: ${expectedValue >= 0 ? '+' : ''}${expectedValue}% | 24/7 ट्रेंड: ${trainedRounds} राउंड्स]`;
+    finalReason = `${shieldAlert} [${contigDepth} निरंतर ड्रा विश्लेषण: ${agreementCount}/${numActive} सहमति -> ${prediction}${leaderNote}]`;
+  } else if (isLowDeltaNoise) {
+    finalReason = `⚖️ [कॉइनफ्लिप समता चेतावनी | एज: +${rawDeltaPct}%] ${contigDepth} निरंतर राउंड्स स्कैन: ${prediction} हल्का झुकाव (${agreementCount}/${numActive} मॉडल)${leaderNote}। जोखिम सीमित रखें।`;
   } else {
-    finalReason = `📊 ${histDepth}-राउंड्स डीप क्वांट एनालिसिस: ${agreementCount}/${numActive} मॉडल्स की ${prediction} पर सांख्यिकीय पुष्टि। [EV: ${expectedValue >= 0 ? '+' : ''}${expectedValue}% | 24/7 एक्टिव ट्रेंडिंग: ${trainedRounds} ड्रा]`;
+    finalReason = `📊 ${contigDepth} निरंतर राउंड्स डीप विश्लेषण: ${agreementCount}/${numActive} मॉडल्स द्वारा ${prediction} की पुष्टि (${algorithmInsight.regimeLabelHi || algorithmInsight.regimeTag})${leaderNote} [प्रशिक्षित: ${trainedRounds} ड्रा]।`;
   }
 
   return {
     field,
-    action: finalAction,
-    prediction: finalPrediction,
-    confidence: finalConfidence,
-    ensembleProbA,
+    action,
+    prediction,
+    confidence,
+    rawDelta: rawDeltaPct,
+    entropy,
+    ensembleProbA: Math.round(ensembleProbA * 10000) / 10000,
     probabilities: {
-      [valA]: ensembleProbA,
-      [valB]: ensembleProbB
+      [valA]: Math.round(ensembleProbA * 10000) / 10000,
+      [valB]: Math.round(ensembleProbB * 10000) / 10000
     },
     agreementCount,
     evidenceLevel,
@@ -1299,21 +1046,14 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
       shieldAlert: shieldAlert || null
     },
     signals: {
-      crowdLiquidity: { a: Math.round(crowdProbA), b: Math.round(100 - crowdProbA), choice: crowdProbA > 50 ? valA : (crowdProbA < 50 ? valB : 'NEUTRAL'), weight: Math.round(wCrowd * 100) / 100 },
-      markov2: { a: Math.round(markovProbA), b: Math.round(100 - markovProbA), choice: markovProbA > 50 ? valA : (markovProbA < 50 ? valB : 'NEUTRAL'), weight: Math.round(wMarkov * 100) / 100 },
-      dragonTrend: { a: Math.round(dragonProbA), b: Math.round(100 - dragonProbA), choice: dragonProbA > 50 ? valA : (dragonProbA < 50 ? valB : 'NEUTRAL'), weight: Math.round(wDragon * 100) / 100 },
-      bayesianTrans: { a: Math.round(bayesProbA), b: Math.round(100 - bayesProbA), choice: bayesProbA > 50 ? valA : (bayesProbA < 50 ? valB : 'NEUTRAL'), weight: Math.round(wBayes * 100) / 100 },
-      nGram: { a: Math.round(nGramProbA), b: Math.round(100 - nGramProbA), choice: nGramProbA > 50 ? valA : (nGramProbA < 50 ? valB : 'NEUTRAL'), weight: Math.round(wNGram * 100) / 100 },
-      omissionRev: { a: Math.round(omissionRevProbA), b: Math.round(100 - omissionRevProbA), choice: omissionRevProbA >= 50 ? valA : valB, weight: Math.round(wOmission * 100) / 100 },
-      clusterParity: { a: Math.round(clusterProbA), b: Math.round(100 - clusterProbA), choice: clusterProbA > 50 ? valA : (clusterProbA < 50 ? valB : 'NEUTRAL'), weight: Math.round(wCluster * 100) / 100 },
-      logisticML: { a: Math.round(mlProbA), b: Math.round(100 - mlProbA), choice: mlProbA > 50 ? valA : (mlProbA < 50 ? valB : 'NEUTRAL'), weight: Math.round(wML * 100) / 100 },
-      decisionTree: { a: Math.round(dtProbA), b: Math.round(100 - dtProbA), choice: dtProbA >= 50 ? valA : valB, weight: Math.round(wDT * 100) / 100 },
-      poissonWait: { a: Math.round(pwProbA), b: Math.round(100 - pwProbA), choice: pwProbA >= 50 ? valA : valB, weight: Math.round(wPoisson * 100) / 100 },
-      fourierCycle: { a: Math.round(fourierProbA), b: Math.round(100 - fourierProbA), choice: fourierProbA > 50 ? valA : (fourierProbA < 50 ? valB : 'NEUTRAL'), weight: Math.round(wFourier * 100) / 100 }
+      ...signals,
+      crowdLiquidity: { a: 50, b: 50, choice: 'NEUTRAL', weight: 0 },
+      fourierCycle: { a: 50, b: 50, choice: 'NEUTRAL', weight: 0 }
     },
     reason: finalReason,
     badge,
-    regime: analysis.regime,
+    regime: algorithmInsight.regimeTag || analysis.regime,
+    algorithmInsight,
     learnedWeights: learnedW,
     isBettingAligned: false,
     crowdExposure
@@ -1337,13 +1077,18 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
   const secondary = targetType === 'bigSmall' ? oePred : bsPred;
   const crowdLiquidity = targetType === 'bigSmall' ? crowdLiquidityBS : crowdLiquidityOE;
 
-  // Calculate 0-9 number probabilities combining full-day dynamics, bayesian matrix, omission, & digit pool liability
+  // Calculate 0-9 number probabilities using contiguous decayed transitions + proportional side Bayes
   const numberProbabilities = calculateNumberProbabilities(
     historyList, 
     bsPred.prediction, 
     oePred.prediction, 
     fullDayDynamics,
-    crowdLiquidity
+    crowdLiquidity,
+    {
+      probBig: bsPred.ensembleProbA ?? 0.5,
+      probOdd: oePred.ensembleProbA ?? 0.5,
+      strength: primary.action === 'NO_CLEAR_SIGNAL' ? 0.0 : 0.45
+    }
   );
 
   // Multi-Market Individual Odds & Expected Value Enhancement
@@ -1432,10 +1177,10 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
 
   const edgeStatus = primary.action === 'NO_CLEAR_SIGNAL'
     ? 'INSUFFICIENT_EDGE'
-    : (primaryEV > 0 ? 'POSITIVE_EV_LEAN' : 'NEAR_EQUILIBRIUM_LOW_EDGE');
+    : (primaryEV > 0 ? 'POSITIVE_EV_LEAN' : ((primary.rawDelta || 0) >= 1.2 ? 'LOW_EDGE_LEAN' : 'NEAR_EQUILIBRIUM_LOW_EDGE'));
 
-  const algorithmInsight = analyzeAlgorithmState(historyList, targetType, primary.learnedWeights);
-  algorithmInsight.entropy = calculateShannonEntropy(primary.ensembleProbA ?? 0.5);
+  const algorithmInsight = primary.algorithmInsight || analyzeAlgorithmState(historyList, targetType, primary.learnedWeights);
+  algorithmInsight.entropy = primary.entropy ?? calculateShannonEntropy(primary.ensembleProbA ?? 0.5);
 
   return {
     targetIssue,

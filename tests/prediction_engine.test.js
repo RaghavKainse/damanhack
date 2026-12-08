@@ -52,6 +52,7 @@ import {
   checkCircuitBreaker,
   calculateDieboldMarianoTest,
   analyzeAlgorithmState,
+  splitContiguousSegments,
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward
 } from '../src/utils/engine.js';
@@ -959,6 +960,45 @@ async function runTestSuite() {
     assert.strictEqual(audits.filter(a => a.targetIssue === '20261125100050700').length, 1, 'Audits must deduplicate by targetIssue');
     await walStorage.close();
     if (fs.existsSync(walStorage.walFilePath)) fs.unlinkSync(walStorage.walFilePath);
+  });
+
+  // -------------------------------------------------------------
+  // Test Group 27: Gap Isolation & Deep Pre-Prediction Walk-Forward Leaderboard
+  // -------------------------------------------------------------
+  console.log('\n📌 GROUP 27: Gap Isolation & Deep Pre-Prediction Walk-Forward Analysis');
+
+  it('Isolates contiguous runs across multi-day gaps and computes live trailing modelLeaderboard before every prediction', () => {
+    resetLearnedWeights();
+    // Construct history with 25 Dec-8 draws separated by a multi-day gap from 30 Nov-25 draws
+    const gappedHistory = [];
+    for (let i = 0; i < 25; i++) {
+      gappedHistory.push({
+        issueNumber: (20261208100050470n - BigInt(i)).toString(),
+        number: String(i < 16 ? 7 : 2) // Strong BIG trend in Dec 8 segment
+      });
+    }
+    for (let i = 0; i < 30; i++) {
+      gappedHistory.push({
+        issueNumber: (20261125100050649n - BigInt(i)).toString(),
+        number: '1' // Opposite SMALL cluster from 13 days earlier
+      });
+    }
+
+    const segs = splitContiguousSegments(gappedHistory, 100);
+    assert.strictEqual(segs.length, 2, 'Must split history strictly at multi-day issue gap');
+    assert.strictEqual(segs[0].length, 25, 'Latest contiguous block must be 25 rounds');
+    assert.strictEqual(segs[1].length, 30, 'Older contiguous block must be 30 rounds');
+
+    const predUI = generatePrediction(gappedHistory, 'all', 'bigSmall');
+    assert.strictEqual(predUI.algorithmInsight.contiguousCount, 25);
+    assert.strictEqual(predUI.algorithmInsight.hasRecentGap, true);
+    assert(Array.isArray(predUI.algorithmInsight.modelLeaderboard) && predUI.algorithmInsight.modelLeaderboard.length >= 5, 'Must compute trailing model leaderboard');
+    assert(predUI.algorithmInsight.trailingWalkRounds >= 10, 'Must run zero-lookahead walk-forward scan on trailing contiguous rounds');
+    assert(predUI.signals.rollingTrend && predUI.signals.ewma, 'Rolling-25 Trend and EWMA velocity signals must be active');
+
+    const predSrv = generateCalibratedPrediction(gappedHistory, 'bigSmall', null, { alwaysPredict: true });
+    assert.strictEqual(predSrv.algorithmInsight.contiguousCount, 25);
+    assert.strictEqual(predSrv.prediction, predUI.prediction, 'Unified engine and backend calibrated engine must agree on prediction direction');
   });
 
   console.log('\n======================================================');

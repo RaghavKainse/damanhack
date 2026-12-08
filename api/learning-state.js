@@ -16,11 +16,13 @@ export default async function handler(req, res) {
     if (state && state.weights) {
       setNodeLearningState(state.weights, state.matrix);
     }
+    const normalizedWeights = getLearnedWeights();
     const daily = await storage.getDailyProgress();
     return res.status(200).json({
       success: true,
       storageMode: storage.isMongoConnected ? `MongoDB (${storage.dbName})` : 'ACID_WAL_Store',
-      weights: state?.weights || getLearnedWeights(),
+      weights: normalizedWeights,
+      learnedWeights: normalizedWeights,
       matrix: state?.matrix || getBayesianTransitionMatrix(),
       dailyProgress: daily,
       lastUpdated: state?.lastUpdated || Date.now(),
@@ -30,3 +32,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ success: false, error: err.message });
   }
 }
+

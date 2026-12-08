@@ -164,6 +164,7 @@ export default function App() {
   predictionRef.current = prediction;
   const historyListRef = useRef(historyList);
   historyListRef.current = historyList;
+  const predictionByIssueRef = useRef(new Map());
   const selectedGameRef = useRef(selectedGame);
   selectedGameRef.current = selectedGame;
   const learnedWeightsRef = useRef(learnedWeights);
@@ -290,15 +291,28 @@ export default function App() {
 
   // Handle new round settlement & trigger self-learning adaptation
   const handleNewResultArrival = (newDraw) => {
-    const activePred = predictionRef.current;
     const currentWeights = learnedWeightsRef.current;
     const currentMode = predictionModeRef.current;
     const currentTarget = targetTypeRef.current;
     const activeGame = selectedGameRef.current;
     const currentHist = historyListRef.current;
+    const settledIssue = String(newDraw.issueNumber);
+
+    // Strictly match prediction generated FOR this exact settled issue (never mis-grade with stale prediction!)
+    let activePred = predictionByIssueRef.current.get(settledIssue)
+      || (predictionRef.current?.targetIssue === settledIssue ? predictionRef.current : null);
+    if (!activePred && Array.isArray(currentHist) && currentHist.length >= 3) {
+      const priorOnly = currentHist.filter(h => {
+        try { return BigInt(h.issueNumber) < BigInt(settledIssue); }
+        catch { return String(h.issueNumber) < settledIssue; }
+      });
+      if (priorOnly.length >= 3) {
+        activePred = generatePrediction(priorOnly, currentMode, currentTarget, currentWeights);
+      }
+    }
     const classified = classifyNumber(newDraw.number);
 
-    // 1. Online reinforcement learning: update weights & Bayesian matrix dynamically from active prediction!
+    // 1. Online reinforcement learning: update weights & Bayesian matrix dynamically from exact matched prediction
     let freshWeights = currentWeights;
     if (activePred) {
       freshWeights = updateLearningFromOutcome(activePred, newDraw);
@@ -357,6 +371,8 @@ export default function App() {
         probabilityPercent: probPercent,
         confidence: activePred?.confidence || 50,
         action: activePred?.action || 'NO_CLEAR_SIGNAL',
+        edgeStatus: activePred?.edgeStatus || null,
+        regime: activePred?.algorithmInsight?.regimeTag || activePred?.regime || null,
         isWin,
         predictionMode: currentMode,
         targetType: currentTarget,
@@ -377,7 +393,7 @@ export default function App() {
           setLearnedWeights(prev => {
             const prevRounds = prev?.learningRounds || 0;
             const srvRounds = settleRes.learnedWeights.learningRounds || 0;
-            if (srvRounds > prevRounds) {
+            if (srvRounds > prevRounds && settleRes.learnedWeights.engineVersion === 'v6-deep-contig') {
               saveLearnedWeights(settleRes.learnedWeights);
               return { ...settleRes.learnedWeights };
             }
@@ -410,16 +426,23 @@ export default function App() {
       const srvRounds = res.weights.learningRounds || 0;
       const locRounds = localW?.learningRounds || 0;
       if (srvRounds >= locRounds || !(localW?.recentLearningReceipts?.length)) {
+        const isV6Server = res.weights.engineVersion === 'v6-deep-contig';
         const mergedWeights = {
           ...localW,
-          ...res.weights,
+          ...(isV6Server ? res.weights : {
+            learningRounds: Math.max(srvRounds, locRounds),
+            dailyRoundsTrained: res.weights.dailyRoundsTrained || localW?.dailyRoundsTrained || 0,
+            lastTrainedIssue: res.weights.lastTrainedIssue || localW?.lastTrainedIssue || '',
+            lastTrainedByGame: res.weights.lastTrainedByGame || localW?.lastTrainedByGame || {}
+          }),
           recentLearningReceipts: (res.weights.recentLearningReceipts?.length ? res.weights.recentLearningReceipts : localW?.recentLearningReceipts) || []
         };
         saveLearnedWeights(mergedWeights);
+        const cleanReloaded = getLearnedWeights();
         if (Array.isArray(res.matrix)) {
           saveBayesianTransitionMatrix(res.matrix);
         }
-        setLearnedWeights({ ...mergedWeights });
+        setLearnedWeights({ ...cleanReloaded });
       }
     }).catch(() => {});
     return () => { isMounted = false; };
@@ -429,6 +452,13 @@ export default function App() {
   useEffect(() => {
     if (historyList && historyList.length > 0) {
       const pred = generatePrediction(historyList, predictionMode, targetType, learnedWeights);
+      if (pred?.targetIssue) {
+        predictionByIssueRef.current.set(String(pred.targetIssue), pred);
+        if (predictionByIssueRef.current.size > 50) {
+          const oldestKey = predictionByIssueRef.current.keys().next().value;
+          predictionByIssueRef.current.delete(oldestKey);
+        }
+      }
       setPrediction(pred);
 
       const perf = evaluateHistoryPerformance(historyList, predictionMode, targetType, learnedWeights);
