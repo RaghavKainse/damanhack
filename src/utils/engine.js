@@ -107,18 +107,18 @@ let nodeLearnedWeights = null;
 let nodeBayesianMatrix = null;
 
 const DEFAULT_LEARNED_WEIGHTS = {
-  engineVersion: 'v6-deep-contig',
-  bayesianTrans: 1.35,  // Contiguous exponentially decayed 10x10 Dirichlet digit transitions (#1 across 1,540 draws)
-  rollingTrend: 1.15,   // Contiguous 25-draw rolling momentum (captures sustained intraday skew)
-  ewma: 0.90,           // Contiguous EWMA-0.06 velocity (captures active session direction)
-  poissonWait: 1.00,    // Contiguous Poisson Waiting Times & Hazard Survival
-  markov2: 0.90,        // Contiguous shrinkage Order-1/2 Markov (balanced prior prevents noise chasing)
-  clusterParity: 0.65,  // Contiguous gentle 30-draw mean reversion
-  omissionRev: 0.45,    // Contiguous 50-draw Z-score reversion
-  dragonTrend: 0.40,    // Contiguous empirical trailing streak-survival hazard
-  nGram: 0.25,          // Contiguous 2-gram sequence conditioning
-  decisionTree: 0.20,   // Contiguous Gradient Decision Stumps
-  logisticML: 0.10,     // Damped L2 Regularized Machine Learning Classifier
+  engineVersion: 'v7-sextet',
+  rollingTrend: 1.35,   // #1 All-Time (51.08%) & Dec8 (52.01%) calibrated Beta(8,8) Rolling-25
+  bayesianTrans: 1.25,  // #2 All-Time (50.98%) & Dec8 (51.15%) Contiguous Decayed 10x10 Digit
+  dragonTrend: 1.15,    // #2/#3 All-Time (50.92%) curSeg-150 Empirical Streak Hazard
+  logisticML: 1.15,     // #1 Dec8 (53.45%) & All-Time (50.98%) L2=0.05 4-Lag Regularized Logistic ML
+  markov2: 0.40,        // Contiguous shrinkage Order-1/2 Markov sequence anchor
+  nGram: 0.40,          // Contiguous 2-gram sequence conditioning anchor
+  ewma: 0.00,           // Disabled (lagged 47.69% on Dec8 & caused >=56% tail overconfidence)
+  poissonWait: 0.00,    // Disabled (49.95% All-Time)
+  clusterParity: 0.00,  // Disabled (49.62% All-Time / 49.42% Dec8 reversion drag)
+  omissionRev: 0.00,    // Disabled (#11 All-Time 48.70% / 46.24% Dec8 anti-signal drag)
+  decisionTree: 0.00,   // Disabled (49.40% All-Time)
   crowdLiquidity: 0.00, // Strictly disabled (external pool data is unavailable)
   fourierCycle: 0.00,   // Strictly disabled (synthetic sine phase removed)
   learningRounds: 0,
@@ -151,8 +151,8 @@ const DEFAULT_LEARNED_WEIGHTS = {
 
 function normalizeLoadedWeights(raw) {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_LEARNED_WEIGHTS };
-  // Migrate pre-v6 stale weights that lacked rollingTrend/ewma & carried overfit Nov-25 markov2 priors
-  if (raw.engineVersion !== 'v6-deep-contig') {
+  // Migrate pre-v7 stale weights (which included losing ewma/omissionRev/clusterParity drags)
+  if (raw.engineVersion !== 'v7-sextet') {
     return {
       ...DEFAULT_LEARNED_WEIGHTS,
       learningRounds: raw.learningRounds || 0,

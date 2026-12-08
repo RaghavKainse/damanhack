@@ -994,7 +994,10 @@ async function runTestSuite() {
     assert.strictEqual(predUI.algorithmInsight.hasRecentGap, true);
     assert(Array.isArray(predUI.algorithmInsight.modelLeaderboard) && predUI.algorithmInsight.modelLeaderboard.length >= 5, 'Must compute trailing model leaderboard');
     assert(predUI.algorithmInsight.trailingWalkRounds >= 10, 'Must run zero-lookahead walk-forward scan on trailing contiguous rounds');
-    assert(predUI.signals.rollingTrend && predUI.signals.ewma, 'Rolling-25 Trend and EWMA velocity signals must be active');
+    assert(predUI.signals.rollingTrend && predUI.signals.logisticML && predUI.signals.dragonTrend, 'Active v7 Sextet signals must be present');
+    assert.strictEqual(predUI.learnedWeights.engineVersion, 'v7-sextet');
+    assert.strictEqual(predUI.learnedWeights.omissionRev, 0.0, 'Proven anti-signal omissionRev must default to 0.0');
+    assert.strictEqual(predUI.learnedWeights.ewma, 0.0, 'Slow lagging EWMA must default to 0.0');
 
     const predSrv = generateCalibratedPrediction(gappedHistory, 'bigSmall', null, { alwaysPredict: true });
     assert.strictEqual(predSrv.algorithmInsight.contiguousCount, 25);

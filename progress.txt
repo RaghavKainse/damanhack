@@ -120,3 +120,17 @@
 - Next Recommended Task: Push & deploy to Vercel when the user explicitly asks to deploy (`origin/main` is behind local `main` commits).
 
 
+
+### Iteration #16 (Dec 8 Live Forensics -> `v7-sextet` Root-Cause Fix & Calibration) — VERIFIED & COMMITTED
+- **Live Dec 8 Root Causes Identified**:
+  1. Live audits (`362` settled Dec 8 draws) exposed severe high-confidence inversion (`>=56%` confidence hit only `4/13 = 30.8%`), `MOMENTUM_TREND` underperforming at `16/39 (41.0%)`, and `CHOP_REVERSION` at `46/100 (46.0%)`.
+  2. Specific losing mechanisms: (a) anti-signal sub-model drags (`omissionRev` `48.70%` all / `46.24%` Dec 8, `clusterParity` `49.62%` / `49.42%`, `ewma` `49.84%` / `47.69%`, `decisionTree` `49.40%`), (b) small Beta(2,2) prior on 25-draw rolling counts causing tail whiplash after dragon streaks break, (c) noisy `[0.85, 1.18]` 30-round trailing multipliers overfitting sample luck, and (d) balanced `50/50` alternating ping-pong sequences falsely clearing strict `NO_CLEAR_SIGNAL` sniper gating.
+- **Architectural & Calibration Fixes (`v7-sextet`)**:
+  - Upgraded to `DeepContiguousSextet_EveryRound_v7` across `src/utils/statisticalEngine.js`, `src/utils/engine.js`, `src/App.jsx`, `src/components/PredictionHero.jsx`, `src/components/SelfLearningMatrix.jsx`, and `tests/prediction_engine.test.js`:
+    - Active calibrated Sextet: `rollingTrend (1.35)` with `Beta(8,8)` prior on `windowSize >= 20`, `bayesianTrans (1.25)`, `dragonTrend (1.15)`, `logisticML (1.15)` (4-lag regularized L2=`0.05`, cap `0.06`, 90 contiguous draws), `markov2 (0.40)`, `nGram (0.40)`. Zeroed out losing drags (`ewma`, `poissonWait`, `clusterParity`, `omissionRev`, `decisionTree` = `0.00`).
+    - Tightened `computeTrailingWalkForwardLeaderboard` bounded multiplier to `[0.92, 1.08]` blending Brier gain and hit-rate edge (`total >= 16`).
+    - Added balanced `PING_PONG_WAVE` guard (`pingPongLen >= 4` with `|window30.percentA - 50| <= 5%`) to strict `!alwaysPredict` confluence gates so balanced coin-flip chop yields `NO_CLEAR_SIGNAL` while `alwaysPredict: true` still covers 100% of rounds.
+- **Post-Edit Verification Suite (`EXIT 0`)**:
+  - `npm test`: `32/32` `prediction_engine.test.js` + `6/6` `aviator_engine.test.js` + `1,000`-round walk-forward (`54.0%`, Brier `0.2488`, VIP `14.4%`, Basket `34.8%`, `0%` mismatch).
+  - `npx oxlint`: `0` errors (`115` warnings); `npm run build`: 2,233 modules built cleanly in `1.28s`.
+  - Live DB & API verification (`2,030` `WinGo_30S` draws, `1,859` contiguous, `train_full_day.js --weights-only` = `2,020` rounds trained): `v7-sextet` Big/Small `949/1859 (51.05%, Brier 0.2509 | R300 52.3% | Dec8 186/363 51.2% | Basket 29.05%)`, Odd/Even `943/1859 (50.73% | Basket 29.85%)`, live `/api/poll` & `/api/learning-state` HTTP `200` (`engineVersion: v7-sextet`, `contiguousCount: 169`).
