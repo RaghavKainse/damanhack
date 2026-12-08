@@ -64,12 +64,16 @@ function PredictionHero({
     agreementCount = 0,
     reason, 
     badge,
+    evidenceLevel,
+    isLowConfidence = false,
+    insufficientData = false,
     shields = {},
     probabilityPercent,
     probabilities,
     strategySummary
   } = predictionData;
 
+  const isLowConf = Boolean(isLowConfidence || insufficientData || badge === 'LOW_CONFIDENCE' || evidenceLevel === 'LOW_CONFIDENCE');
   const hasShieldAlert = Boolean(shields?.isStreakExhausted || shields?.isPingPongTrap || shields?.shieldAlert);
   const isBig = prediction === 'BIG';
   const isOdd = prediction === 'ODD';
@@ -279,11 +283,11 @@ function PredictionHero({
           <span style={{
             background: badge === 'ULTRA_SNIPER' 
               ? 'linear-gradient(135deg, rgba(0, 245, 155, 0.25), rgba(255, 183, 3, 0.25))' 
-              : hasShieldAlert
+              : (isLowConf || hasShieldAlert)
               ? 'rgba(251, 133, 0, 0.2)'
               : 'rgba(0, 242, 254, 0.15)',
-            color: badge === 'ULTRA_SNIPER' ? 'var(--neon-green)' : (hasShieldAlert ? 'var(--neon-amber)' : 'var(--neon-cyan)'),
-            border: `1px solid ${badge === 'ULTRA_SNIPER' ? 'rgba(0, 245, 155, 0.7)' : (hasShieldAlert ? 'rgba(251, 133, 0, 0.6)' : 'rgba(0, 242, 254, 0.4)')}`,
+            color: badge === 'ULTRA_SNIPER' ? 'var(--neon-green)' : ((isLowConf || hasShieldAlert) ? 'var(--neon-amber)' : 'var(--neon-cyan)'),
+            border: `1px solid ${badge === 'ULTRA_SNIPER' ? 'rgba(0, 245, 155, 0.7)' : ((isLowConf || hasShieldAlert) ? 'rgba(251, 133, 0, 0.6)' : 'rgba(0, 242, 254, 0.4)')}`,
             padding: '5px 12px',
             borderRadius: '8px',
             fontSize: '0.76rem',
@@ -292,12 +296,16 @@ function PredictionHero({
             alignItems: 'center',
             gap: '5px'
           }}>
-            {hasShieldAlert ? <ShieldCheck size={14} color="var(--neon-gold)" /> : <Sparkles size={14} color="var(--neon-gold)" />}
+            {(isLowConf || hasShieldAlert) ? <AlertTriangle size={14} color="var(--neon-gold)" /> : <Sparkles size={14} color="var(--neon-gold)" />}
             {badge === 'ULTRA_SNIPER' 
               ? (isHi ? '💎 उच्च सर्वसम्मति पुष्ट' : '💎 HIGH CONSENSUS') 
+              : insufficientData
+              ? (isHi ? '⚠️ LOW CONFIDENCE (अपर्याप्त डेटा)' : '⚠️ LOW CONFIDENCE (LOW DATA)')
               : hasShieldAlert
               ? (isHi ? '🛡️ सुरक्षा शील्ड सक्रिय' : '🛡️ SHIELD ACTIVE')
-              : (isHi ? 'पुष्टि' : 'CONFIRMED')}
+              : isLowConf
+              ? (isHi ? '⚠️ LOW CONFIDENCE (कमजोर एज)' : '⚠️ LOW CONFIDENCE')
+              : (isHi ? 'पुष्ट झुकाव' : 'CALIBRATED LEAN')}
           </span>
         </div>
 
@@ -361,6 +369,28 @@ function PredictionHero({
               <ShieldCheck size={14} color="var(--neon-gold)" />
               <span>{shields?.shieldAlert || (isHi ? '🛡️ सुरक्षा शील्ड: सतर्क रहकर खेलें' : '🛡️ Safety Guard Active')}</span>
             </div>
+          ) : isLowConf ? (
+            <div style={{
+              background: 'rgba(255, 183, 3, 0.14)',
+              border: '1px solid rgba(255, 183, 3, 0.45)',
+              borderRadius: '10px',
+              padding: '6px 12px',
+              marginBottom: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              fontSize: '0.76rem',
+              color: 'var(--neon-gold)',
+              fontWeight: 700
+            }}>
+              <AlertTriangle size={14} color="var(--neon-gold)" />
+              <span>
+                {insufficientData
+                  ? (isHi ? '⚠️ LOW CONFIDENCE: पर्याप्त डेटा नहीं (< 15 निरंतर ड्रा) — भरोसा न करें' : '⚠️ LOW CONFIDENCE: Insufficient Contiguous Data (< 15 draws)')
+                  : (isHi ? '⚠️ LOW CONFIDENCE: 50/50 समता के करीब (कमजोर एज — दांव से बचें)' : '⚠️ LOW CONFIDENCE: Near 50/50 Equilibrium (Weak Edge)')}
+              </span>
+            </div>
           ) : (
             <div style={{
               background: 'rgba(0, 245, 155, 0.15)',
@@ -377,7 +407,7 @@ function PredictionHero({
               fontWeight: 800
             }}>
               <Sparkles size={14} color="var(--neon-gold)" />
-              <span>{badge === 'ULTRA_SNIPER' ? (isHi ? '💎 उच्च मॉडल सर्वसम्मति पुष्ट राउंड' : '💎 High Consensus Bet Confirmed') : (isHi ? 'पुष्ट राउंड' : 'Confirmed Bet')}</span>
+              <span>{badge === 'ULTRA_SNIPER' ? (isHi ? '💎 उच्च मॉडल सर्वसम्मति पुष्ट राउंड' : '💎 High Consensus Lean') : (isHi ? 'कैलिब्रेटेड सांख्यिकीय झुकाव' : 'Calibrated Statistical Lean')}</span>
             </div>
           )}
 
@@ -584,7 +614,7 @@ function PredictionHero({
 
         </div>
 
-        {/* Right Box: 90%+ Confidence Meter & 7 Adaptive Model Breakdown */}
+        {/* Right Box: Calibrated Confidence Meter & Active Sextet Breakdown */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           
           {/* Confidence & Probability Breakdown Card */}

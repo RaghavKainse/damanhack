@@ -839,32 +839,7 @@ export function calculateNumberProbabilities(historyList, primaryLeanBS = 'BIG',
   };
 
   const baseForecast = calculateDiscreteDigitProbabilities(historyList, resolvedHints);
-  if (!historyList || historyList.length === 0) {
-    return baseForecast.numberProbabilities;
-  }
-
-  const lastNum = parseInt(historyList[0]?.number, 10);
-  const matrix = getBayesianTransitionMatrix();
-  const matRow = (!isNaN(lastNum) && lastNum >= 0 && lastNum <= 9 && matrix && matrix[lastNum]) ? matrix[lastNum] : null;
-  const matRowSum = matRow ? matRow.reduce((a, b) => a + b, 0) : 0;
-
-  // Blend gently (12%) with persistent 10x10 matrix ONLY when accumulated (> 25 transitions for this digit)
-  if (!matRow || matRowSum <= 25) {
-    return baseForecast.numberProbabilities;
-  }
-
-  const blended = baseForecast.numberProbabilities.map(item => {
-    const pPersistent = ((matRow[item.number] || 1) / matRowSum) * 100;
-    const rawScore = (item.prob * 0.88) + (pPersistent * 0.12);
-    return { ...item, rawScore };
-  });
-  const totScore = blended.reduce((s, d) => s + d.rawScore, 0) || 100;
-  const normalized = blended.map(({ rawScore, ...rest }) => ({
-    ...rest,
-    prob: Math.round((rawScore / totScore) * 1000) / 10
-  }));
-  normalized.sort((a, b) => b.prob - a.prob);
-  return normalized;
+  return baseForecast.numberProbabilities;
 }
 
 // -------------------------------------------------------------
@@ -903,15 +878,18 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
       : valA;
     return {
       field,
-      action: 'CONFIRMED_BET',
+      action: mode === 'all' ? 'CONFIRMED_BET' : 'NO_CLEAR_SIGNAL',
       prediction: defaultPrediction,
-      confidence: 50,
+      confidence: 50.0,
       ensembleProbA: 0.5,
-      agreementCount: 1,
+      agreementCount: 0,
+      evidenceLevel: 'LOW_CONFIDENCE',
+      isLowConfidence: true,
+      insufficientData: true,
       signals: {},
-      reason: 'डेटा लोड हो रहा है, सक्रिय क्वांट सिग्नल चालू है।',
-      badge: 'MODERATE',
-      regime: 'EQUILIBRIUM',
+      reason: '⚠️ LOW CONFIDENCE: डेटा अपर्याप्त है (कम से कम 15 निरंतर ड्रा आवश्यक हैं)।',
+      badge: 'LOW_CONFIDENCE',
+      regime: 'WARMUP_INSUFFICIENT_HISTORY',
       algorithmInsight: analyzeAlgorithmState(historyList, field, learnedW),
       learnedWeights: learnedW
     };
@@ -925,12 +903,15 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
   } = deep;
 
   const activeContig = splitContiguousSegments(historyList, 120)[0] || historyList.slice(0, 50);
+  const contigDepth = algorithmInsight.contiguousCount || activeContig.length;
+  const isInsufficientData = contigDepth < 15;
   const analysis = analyzeFieldPatterns(activeContig, field);
   const streak = analysis.currentStreak;
   const rawDeltaPct = Math.round(rawDelta * 1000) / 10;
 
-  // Calibrated Confidence: strictly empirical without inflation
-  const confidence = Math.min(62.0, Math.max(50.0, Math.round((50.0 + rawDelta * 100 * 0.85) * 10) / 10));
+  // Calibrated Confidence: strictly empirical without artificial inflation; capped when data < 15 draws
+  const rawConf = Math.min(62.0, Math.max(50.0, Math.round((50.0 + rawDelta * 100 * 0.85) * 10) / 10));
+  const confidence = isInsufficientData ? Math.min(51.0, rawConf) : rawConf;
 
   // Quantitative Market Odds & Expected Value (EV = P * Odds - 1)
   const predProb = prediction === valA ? ensembleProbA : ensembleProbB;
@@ -945,7 +926,9 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
   const isLowDeltaNoise = rawDeltaPct < 1.2;
 
   let shieldAlert = '';
-  if (isStreakExhausted) {
+  if (isInsufficientData) {
+    shieldAlert = `⚠️ [LOW CONFIDENCE: अपर्याप्त डेटा (${contigDepth}/15 ड्रा)] विश्वसनीय अनुमान के लिए कम से कम 15 निरंतर राउंड आवश्यक हैं।`;
+  } else if (isStreakExhausted) {
     shieldAlert = `🛡️ [शील्ड 1: स्ट्रीक थकावट ट्रैप] ${streak.count}-राउंड ${streak.type} ड्रैगन संतृप्ति सीमा पर है। अचानक रिवर्सल का जोखिम अत्यधिक है।`;
   } else if (isPingPongTrap) {
     shieldAlert = `🛡️ [शील्ड 2: पिंग-पोंग अस्थिरता] ${analysis.pingPongCount}-स्टेप ऑसिलेशन चरम पर है (रैंडम ब्रेकआउट की संभावना)।`;
@@ -962,50 +945,57 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     const minAgreement = isChop ? Math.ceil(numActive * 0.75) : Math.ceil(numActive * 0.70);
     const minDeltaPct = isChop ? 2.5 : 2.0;
 
-    if (agreementCount >= minAgreement && rawDeltaPct >= minDeltaPct && entropy <= 0.985 && !isStreakExhausted && !isUnderperforming && hasEdge) {
+    if (!isInsufficientData && agreementCount >= minAgreement && rawDeltaPct >= minDeltaPct && entropy <= 0.985 && !isStreakExhausted && !isUnderperforming && hasEdge) {
       badge = 'ULTRA_SNIPER';
       evidenceLevel = 'HIGH';
       action = 'CONFIRMED_BET';
     } else {
-      badge = 'NO_CLEAR_SIGNAL';
-      evidenceLevel = 'INSUFFICIENT';
+      badge = isInsufficientData ? 'LOW_CONFIDENCE' : 'NO_CLEAR_SIGNAL';
+      evidenceLevel = isInsufficientData ? 'LOW_CONFIDENCE' : 'INSUFFICIENT';
       action = 'NO_CLEAR_SIGNAL';
     }
   } else if (mode === 'sniper') {
     const isChop = analysis.regime === 'OSCILLATION_CHOP' || isPingPongTrap;
-    if (agreementCount >= Math.ceil(numActive * 0.60) && rawDeltaPct >= 1.2 && !isStreakExhausted && hasEdge) {
+    if (!isInsufficientData && agreementCount >= Math.ceil(numActive * 0.60) && rawDeltaPct >= 1.2 && !isStreakExhausted && hasEdge) {
       badge = 'STRONG';
       evidenceLevel = 'MODERATE';
       action = 'CONFIRMED_BET';
-    } else if (!isChop && agreementCount >= Math.ceil(numActive * 0.50) && rawDeltaPct >= 0.8 && expectedValue > -1.0) {
+    } else if (!isInsufficientData && !isChop && agreementCount >= Math.ceil(numActive * 0.50) && rawDeltaPct >= 0.8 && expectedValue > -1.0) {
       badge = 'MODERATE';
       evidenceLevel = 'MODERATE';
       action = 'CONFIRMED_BET';
     } else {
-      badge = 'NO_CLEAR_SIGNAL';
-      evidenceLevel = 'INSUFFICIENT';
+      badge = isInsufficientData ? 'LOW_CONFIDENCE' : 'NO_CLEAR_SIGNAL';
+      evidenceLevel = isInsufficientData ? 'LOW_CONFIDENCE' : 'INSUFFICIENT';
       action = 'NO_CLEAR_SIGNAL';
     }
   } else {
-    // Mode === 'all': Predicts every round continuously without skips, with honest edge-tier label
+    // Mode === 'all': Predicts every round continuously without skips, with honest LOW CONFIDENCE labels when edge/data weak
     action = 'CONFIRMED_BET';
-    if (rawDeltaPct >= 2.0 && agreementCount >= Math.ceil(numActive * 0.65)) {
+    if (isInsufficientData) {
+      badge = 'LOW_CONFIDENCE';
+      evidenceLevel = 'LOW_CONFIDENCE';
+    } else if (rawDeltaPct >= 2.0 && agreementCount >= Math.ceil(numActive * 0.65)) {
       badge = 'HIGH_CONVICTION';
       evidenceLevel = 'HIGH';
     } else if (rawDeltaPct >= 1.2 && agreementCount >= Math.ceil(numActive * 0.55)) {
       badge = 'STRONG';
       evidenceLevel = 'MODERATE';
     } else {
-      badge = 'MODERATE';
-      evidenceLevel = isLowDeltaNoise ? 'EQUILIBRIUM' : 'LOW_LEAN';
+      badge = isLowDeltaNoise ? 'LOW_CONFIDENCE' : 'MODERATE';
+      evidenceLevel = isLowDeltaNoise ? 'LOW_CONFIDENCE' : 'LOW_LEAN';
     }
   }
+
+  const isLowConfidence = isInsufficientData
+    || evidenceLevel === 'LOW_CONFIDENCE'
+    || evidenceLevel === 'INSUFFICIENT'
+    || isLowDeltaNoise;
 
   algorithmInsight.isEquilibriumCoinflip = isLowDeltaNoise;
 
   const currentIssue = historyList[0]?.issueNumber || '';
   const crowdExposure = crowdLiquidity || calculateCrowdLiquidityExposure(historyList, field, fullDayDynamics, currentIssue);
-  const contigDepth = algorithmInsight.contiguousCount || activeContig.length;
   const trainedRounds = learnedW.dailyRoundsTrained || learnedW.learningRounds || 0;
   const topLeader = algorithmInsight.modelLeaderboard?.[0];
   const leaderNote = topLeader ? ` | शीर्ष लाइव मॉडल: ${topLeader.model} (${topLeader.winRate}%)` : '';
@@ -1035,6 +1025,8 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     },
     agreementCount,
     evidenceLevel,
+    isLowConfidence,
+    insufficientData: isInsufficientData,
     expectedValue,
     marketOdds: oddsAnalysis,
     shields: {
@@ -1087,7 +1079,7 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
     {
       probBig: bsPred.ensembleProbA ?? 0.5,
       probOdd: oePred.ensembleProbA ?? 0.5,
-      strength: primary.action === 'NO_CLEAR_SIGNAL' ? 0.0 : 0.45
+      strength: primary.action === 'NO_CLEAR_SIGNAL' ? 0.0 : 0.40
     }
   );
 
@@ -1175,9 +1167,11 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
     ? (BigInt(historyList[0].issueNumber) + 1n).toString()
     : 'Next';
 
-  const edgeStatus = primary.action === 'NO_CLEAR_SIGNAL'
-    ? 'INSUFFICIENT_EDGE'
-    : (primaryEV > 0 ? 'POSITIVE_EV_LEAN' : ((primary.rawDelta || 0) >= 1.2 ? 'LOW_EDGE_LEAN' : 'NEAR_EQUILIBRIUM_LOW_EDGE'));
+  const edgeStatus = primary.insufficientData
+    ? 'INSUFFICIENT_DATA'
+    : (primary.action === 'NO_CLEAR_SIGNAL'
+      ? 'INSUFFICIENT_EDGE'
+      : (primaryEV > 0 ? 'POSITIVE_EV_LEAN' : ((primary.rawDelta || 0) >= 1.2 ? 'LOW_EDGE_LEAN' : 'NEAR_EQUILIBRIUM_LOW_EDGE')));
 
   const algorithmInsight = primary.algorithmInsight || analyzeAlgorithmState(historyList, targetType, primary.learnedWeights);
   algorithmInsight.entropy = primary.entropy ?? calculateShannonEntropy(primary.ensembleProbA ?? 0.5);
@@ -1187,6 +1181,9 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
     targetType,
     action: primary.action,
     edgeStatus,
+    evidenceLevel: primary.evidenceLevel,
+    isLowConfidence: Boolean(primary.isLowConfidence),
+    insufficientData: Boolean(primary.insufficientData),
     prediction: primary.prediction,
     predictedNumber: topNumber.number,
     predictedNumberProb: topNumber.prob,
@@ -1298,22 +1295,26 @@ export function getMartingalePlan(baseBet = 10, lossStreak = 0, multiplier = 3) 
 
 export function evaluateHistoryPerformance(list, mode = 'all', targetType = 'bigSmall', customWeights = null, maxWindow = 500) {
   if (!list || list.length < 10) {
-    return { 
-      winRate: 50.0, 
-      totalWins: 0, 
-      totalLosses: 0, 
-      skippedRounds: 0, 
+    return {
+      winRate: null,
+      insufficientData: true,
+      totalWins: 0,
+      totalLosses: 0,
+      skippedRounds: 0,
       totalBets: 0,
-      maxStreak: 0, 
-      logs: [], 
+      maxStreak: 0,
+      logs: [],
       goldenBasketHits: 0,
       exactNumberHits: 0,
       exactNumberHitRate: 0,
       goldenBasketHitRate: 0,
       brierScore: 0.2500,
       logLoss: 0.6931,
-      bigAccuracy: 50.0,
-      smallAccuracy: 50.0
+      bigAccuracy: null,
+      smallAccuracy: null,
+      precision: 0,
+      recall: 0,
+      f1Score: 0
     };
   }
 
@@ -1421,7 +1422,7 @@ export function evaluateHistoryPerformance(list, mode = 'all', targetType = 'big
 
   const totalBets = wins + losses;
   const evaluatedTotal = totalBets + skippedRounds;
-  const winRate = totalBets > 0 ? Math.round((wins / totalBets) * 1000) / 10 : 50.0;
+  const winRate = totalBets > 0 ? Math.round((wins / totalBets) * 1000) / 10 : null;
   const exactNumberHitRate = evaluatedTotal > 0 ? Math.round((exactNumberHits / evaluatedTotal) * 1000) / 10 : 0;
   const goldenBasketHitRate = evaluatedTotal > 0 ? Math.round((goldenBasketHits / evaluatedTotal) * 1000) / 10 : 0;
 
@@ -1433,6 +1434,7 @@ export function evaluateHistoryPerformance(list, mode = 'all', targetType = 'big
 
   return {
     winRate,
+    insufficientData: totalBets < 15,
     totalWins: wins,
     totalLosses: losses,
     skippedRounds,
@@ -1446,6 +1448,9 @@ export function evaluateHistoryPerformance(list, mode = 'all', targetType = 'big
     logLoss,
     bigAccuracy: confusionMatrix.bigAccuracy,
     smallAccuracy: confusionMatrix.smallAccuracy,
+    precision: confusionMatrix.precision,
+    recall: confusionMatrix.recall,
+    f1Score: confusionMatrix.f1Score,
     confusionMatrix,
     calibration,
     significance,

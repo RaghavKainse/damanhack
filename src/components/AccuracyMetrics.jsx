@@ -13,6 +13,7 @@ function AccuracyMetrics({ performance, liveAudits = [], language }) {
     exactNumberHitRate = 0,
     goldenBasketHitRate = 0,
     brierScore = 0.2500,
+    confusionMatrix = null,
     significance = null
   } = performance || {};
 
@@ -195,6 +196,11 @@ function AccuracyMetrics({ performance, liveAudits = [], language }) {
               isHi 
                 ? `वर्तमान N = ${totalBets} आउट-ऑफ-सैंपल राउंड्स में ऐतिहासिक परिणाम 50/50 रैंडम बेसलाइन के करीब हैं (p = ${pValue.toFixed(4)} ≥ 0.05)। हर राउंड का अनुमान कैलिब्रेटेड संभावना के साथ दिखाया जाता है और सभी WIN/LOSS पारदर्शी रहते हैं।`
                 : `Across N = ${totalBets} out-of-sample rounds, empirical outcomes remain close to a 50/50 baseline (p = ${pValue.toFixed(4)} >= 0.05). Every upcoming round receives a calibrated prediction with all wins and losses transparently tracked—no wins are guaranteed.`
+            )}
+            {confusionMatrix?.total > 0 && (
+              <span className="font-mono" style={{ marginLeft: '8px', color: 'var(--neon-cyan)', fontSize: '0.72rem' }}>
+                [P: {confusionMatrix.precision}% • R: {confusionMatrix.recall}% • F1: {confusionMatrix.f1Score}% | TP:{confusionMatrix.tp} FP:{confusionMatrix.fp} TN:{confusionMatrix.tn} FN:{confusionMatrix.fn}]
+              </span>
             )}
           </span>
         </div>

@@ -150,3 +150,19 @@
     - `engine.js v7 (BS)`: **`964/1885` (`51.14%`)**, Basket **`30.61%`**, Exact **`10.13%`**.
     - `engine.js v7 (OE)`: **`956/1885` (`50.72%`)**, Basket **`31.19%`**, Exact **`10.08%`**.
   - Live `/api/poll` & `/api/learning-state`: HTTP `200` (`engineVersion: v7-sextet`, `learningRounds: 2047`).
+
+### Iteration #18 (Full-Stack MERN & ML Audit: FE/BE Parity, Low-Confidence Gates, Precision/Recall/F1) — VERIFIED & COMMITTED
+- **Root Causes Identified Across Stack**:
+  1. Frontend `src/utils/engine.js` (`calculateNumberProbabilities`) used `strength=0.45` and blended `12%` from a cross-game global Bayesian matrix, causing `goldenBasket` & `predictedNumber` divergence from backend `api/poll.js` / `api/prediction.js` (`strength=0.40`).
+  2. `generateFieldPrediction` (`engine.js`) forced `CONFIRMED_BET` (`MODERATE`, `50%`) even when `<3` draws existed, and neither FE nor BE guarded `<15` contiguous draws with explicit `LOW_CONFIDENCE` / `insufficientData`.
+  3. `calculateConfusionMatrix` omitted `precision`, `recall`, `f1Score`, `specificity`; `evaluateHistoryPerformance`, `api/audits.js`, `vite.config.js`, and `server/api.js` returned synthetic `50.0%` when `0` bets were settled.
+  4. Dead `generateSimulatedList` in `src/utils/api.js` still generated `Math.floor(Math.random() * 10)` synthetic draws; `server/api.js` exposed outdated `cluster`/`omission` weight keys instead of `v7-sextet`.
+- **Fixes Applied**:
+  - Unified FE/BE digit conditioning (`0.40`, removed global matrix cross-game contamination) -> **`0/50` diffs across side, VIP digit, Golden Basket, and confidence**.
+  - Added `<15` contiguous draw `LOW_CONFIDENCE` / `insufficientData` guards in both `statisticalEngine.js` and `engine.js`, surfaced `⚠️ LOW CONFIDENCE` warning badges in `PredictionHero.jsx`, and removed stale `90%+` comment.
+  - Added `precision`, `recall`, `f1Score`, `specificity`, `balancedAccuracy` to `calculateConfusionMatrix` and `AccuracyMetrics.jsx`; replaced `50.0` zero-bet defaults with `null`.
+  - Neutralized `generateSimulatedList` (`return []`); updated `api/prediction.js`, `api/poll.js`, `api/audits.js`, `vite.config.js`, and `server/api.js`; added Group 28 regression tests in `tests/prediction_engine.test.js`.
+- **Post-Edit Verification (`task-3270`, `EXIT 0`)**:
+  - `npm test`: `33/33` `prediction_engine.test.js` + `6/6` `aviator_engine.test.js` + `1,000`-round walk-forward (`54.8%` PASS).
+  - `npx oxlint`: `0` errors; `npm run build`: `2,233` modules built in `922ms`.
+  - Chronological Holdout (`2,075` DB draws, `1,899` contiguous): `ALL 51.1%` (`Precision 51.3%, Recall 50.5%, F1 50.9%, Exact 10.22%, Basket 30.49%`), `UNSEEN_30 (570) = 52.3%` (`Precision 53.3%, Recall 58.7%, F1 55.9%, Exact 10.18%, Basket 32.28%, Brier 0.2506`), `DEC_8_TODAY (408) = 51.7%` (`Basket 31.86%`). All 7 API endpoints HTTP `200` with `0/50` FE/BE divergence.

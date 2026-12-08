@@ -71,11 +71,13 @@ export function createMetricsServer(port = 4001) {
             meanBrierScore: daily.meanBrierScore
           },
           learnedWeights: {
-            markov: weights.markov2,
-            bayes: weights.bayesianTrans,
-            dragon: weights.dragonTrend,
-            cluster: weights.clusterParity,
-            omission: weights.omissionRev
+            engineVersion: weights.engineVersion,
+            rollingTrend: weights.rollingTrend,
+            bayesianTrans: weights.bayesianTrans,
+            dragonTrend: weights.dragonTrend,
+            logisticML: weights.logisticML,
+            markov2: weights.markov2,
+            nGram: weights.nGram
           },
           lastEvaluationAt: evalReport?.evaluatedAt || null,
           uptimeSeconds: Math.floor(process.uptime())
@@ -272,7 +274,7 @@ export function createMetricsServer(port = 4001) {
         const brierScores = audits.map(a => a.brierError ?? 0.2500);
         const wins = audits.filter(a => a.isWin).length;
         const total = audits.length;
-        const rollingWinRate = total > 0 ? Math.round((wins / total) * 1000) / 10 : 50.0;
+        const rollingWinRate = total > 0 ? Math.round((wins / total) * 1000) / 10 : null;
         const rollingBrier = total > 0 ? brierScores.reduce((a, b) => a + b, 0) / total : 0.2500;
 
         const pred = generateCalibratedPrediction(history, 'bigSmall');
@@ -284,6 +286,8 @@ export function createMetricsServer(port = 4001) {
           timestamp: Date.now(),
           entropy: pred.entropy,
           evidenceLevel: pred.evidenceLevel,
+          isLowConfidence: pred.isLowConfidence,
+          insufficientData: pred.insufficientData,
           action: pred.action,
           rollingBrier: Math.round(rollingBrier * 10000) / 10000,
           rollingWinRate,

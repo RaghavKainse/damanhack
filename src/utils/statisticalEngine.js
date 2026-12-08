@@ -694,16 +694,26 @@ export function calculateConfusionMatrix(predictions, outcomes, positiveClass = 
     else fn++;
   }
   const total = tp + fp + tn + fn;
-  const accuracy = total > 0 ? (tp + tn) / total : 0.5;
-  const bigAccuracy = (tp + fn) > 0 ? tp / (tp + fn) : 0.5;
-  const smallAccuracy = (tn + fp) > 0 ? tn / (tn + fp) : 0.5;
+  const accuracy = total > 0 ? (tp + tn) / total : null;
+  const bigAccuracy = (tp + fn) > 0 ? tp / (tp + fn) : null;
+  const smallAccuracy = (tn + fp) > 0 ? tn / (tn + fp) : null;
+  const precision = (tp + fp) > 0 ? tp / (tp + fp) : 0;
+  const recall = (tp + fn) > 0 ? tp / (tp + fn) : 0;
+  const specificity = (tn + fp) > 0 ? tn / (tn + fp) : 0;
+  const f1Score = (precision + recall) > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+  const balancedAccuracy = ((bigAccuracy ?? 0.5) + (smallAccuracy ?? 0.5)) / 2;
 
   return {
     tp, fp, tn, fn,
     total,
-    accuracy: Math.round(accuracy * 1000) / 10,
-    bigAccuracy: Math.round(bigAccuracy * 1000) / 10,
-    smallAccuracy: Math.round(smallAccuracy * 1000) / 10
+    accuracy: accuracy !== null ? Math.round(accuracy * 1000) / 10 : null,
+    bigAccuracy: bigAccuracy !== null ? Math.round(bigAccuracy * 1000) / 10 : null,
+    smallAccuracy: smallAccuracy !== null ? Math.round(smallAccuracy * 1000) / 10 : null,
+    precision: Math.round(precision * 1000) / 10,
+    recall: Math.round(recall * 1000) / 10,
+    specificity: Math.round(specificity * 1000) / 10,
+    f1Score: Math.round(f1Score * 1000) / 10,
+    balancedAccuracy: Math.round(balancedAccuracy * 1000) / 10
   };
 }
 
@@ -1652,11 +1662,17 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
   let evidenceLevel = 'INSUFFICIENT';
   let action = 'NO_CLEAR_SIGNAL';
   let edgeStatus = 'LOW_EDGE_EQUILIBRIUM';
+  const contigDraws = algorithmInsight?.contiguousCount ?? (historyList?.length || 0);
+  const isInsufficientData = contigDraws < 15;
   // Strictly refuse high/moderate sniper confluence on balanced 50/50 ping-pong alternation waves
   const isChoppyAlternationTrap = (algorithmInsight?.pingPongLen ?? 0) >= 4
     && Math.abs((algorithmInsight?.window30?.percentA ?? 50) - 50) <= 5.0;
 
-  if (!isChoppyAlternationTrap && rawDelta >= 0.035 && agreementCount >= Math.ceil(numActive * 0.70) && entropy <= 0.975) {
+  if (isInsufficientData) {
+    evidenceLevel = 'LOW_CONFIDENCE';
+    edgeStatus = 'INSUFFICIENT_DATA';
+    action = alwaysPredict ? 'CONFIRMED_BET' : 'NO_CLEAR_SIGNAL';
+  } else if (!isChoppyAlternationTrap && rawDelta >= 0.035 && agreementCount >= Math.ceil(numActive * 0.70) && entropy <= 0.975) {
     evidenceLevel = 'HIGH';
     action = 'CONFIRMED_BET';
     edgeStatus = 'HIGH_CONFLUENCE';
@@ -1665,7 +1681,7 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     action = 'CONFIRMED_BET';
     edgeStatus = 'MODERATE_LEAN';
   } else if (alwaysPredict) {
-    evidenceLevel = rawDelta >= 0.012 ? 'LOW_LEAN' : 'EQUILIBRIUM';
+    evidenceLevel = rawDelta >= 0.012 ? 'LOW_LEAN' : 'LOW_CONFIDENCE';
     action = 'CONFIRMED_BET';
     edgeStatus = rawDelta >= 0.012 ? 'LOW_EDGE_LEAN' : 'NEAR_EQUILIBRIUM_LOW_EDGE';
   } else {
@@ -1674,12 +1690,17 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     edgeStatus = isChoppyAlternationTrap ? 'PING_PONG_EQUILIBRIUM_TRAP' : 'INSUFFICIENT_EDGE';
   }
 
+  const isLowConfidence = isInsufficientData
+    || evidenceLevel === 'LOW_CONFIDENCE'
+    || evidenceLevel === 'INSUFFICIENT'
+    || rawDelta < 0.012;
   algorithmInsight.isEquilibriumCoinflip = rawDelta < 0.012;
 
   // Calibrated Probability & Confidence: strictly empirical without artificial inflation
+  const rawCalConf = Math.min(62.0, Math.max(50.0, Math.round((50.0 + rawDelta * 100 * 0.85) * 10) / 10));
   const calibratedConfidence = action === 'NO_CLEAR_SIGNAL'
     ? 50.0
-    : Math.min(62.0, Math.max(50.0, Math.round((50.0 + rawDelta * 100 * 0.85) * 10) / 10));
+    : (isInsufficientData ? Math.min(51.0, rawCalConf) : rawCalConf);
 
   // Discrete 0-9 Digit Probability Calculation with soft proportional side conditioning
   const otherField = isBS ? 'oddEven' : 'bigSmall';
@@ -1723,6 +1744,8 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     rawDelta: Math.round(rawDelta * 10000) / 100,
     entropy,
     evidenceLevel,
+    isLowConfidence,
+    insufficientData: isInsufficientData,
     selectedModel: alwaysPredict ? 'DeepContiguousSextet_EveryRound_v7' : 'DeepContiguousSextet_v7',
     modelAgreement: `${agreementCount}/${numActive}`,
     observationsUsed: historyList?.length || 0,

@@ -1002,6 +1002,62 @@ async function runTestSuite() {
     const predSrv = generateCalibratedPrediction(gappedHistory, 'bigSmall', null, { alwaysPredict: true });
     assert.strictEqual(predSrv.algorithmInsight.contiguousCount, 25);
     assert.strictEqual(predSrv.prediction, predUI.prediction, 'Unified engine and backend calibrated engine must agree on prediction direction');
+    assert.strictEqual(predSrv.predictedNumber, predUI.predictedNumber, 'Frontend and backend must agree on primary predicted number');
+  });
+
+  // -------------------------------------------------------------
+  // Test Group 28: FE/BE Parity, Low-Confidence Guard & Full Confusion Metrics
+  // -------------------------------------------------------------
+  console.log('\n📌 GROUP 28: Frontend-Backend Parity, Low-Confidence Guard & Precision/Recall/F1');
+
+  it('Enforces exact FE/BE parity, LOW_CONFIDENCE on insufficient data (<15 draws), and precision/recall/F1 metrics', () => {
+    // 1. Exact FE vs BE parity on realistic 45-round contiguous draw window
+    const parityHist = [];
+    for (let i = 0; i < 45; i++) {
+      parityHist.push({
+        issueNumber: (20261208100050145n - BigInt(i)).toString(),
+        number: String((i * 7 + (i % 4)) % 10)
+      });
+    }
+    for (const f of ['bigSmall', 'oddEven']) {
+      const uiPred = generatePrediction(parityHist, 'all', f);
+      const apiPred = generateCalibratedPrediction(parityHist, f, null, { alwaysPredict: true });
+      assert.strictEqual(uiPred.prediction, apiPred.prediction, `${f} UI prediction must exactly match API`);
+      assert.strictEqual(uiPred.predictedNumber, apiPred.predictedNumber, `${f} UI VIP digit must match API`);
+      assert.strictEqual(uiPred.confidence, apiPred.calibratedConfidence, `${f} UI confidence must match API calibratedConfidence`);
+      const uiBasket = uiPred.goldenBasket.map(b => b.number).join(',');
+      const apiBasket = apiPred.digitForecast.goldenBasket.map(b => b.number).join(',');
+      assert.strictEqual(uiBasket, apiBasket, `${f} UI Golden Basket must match API Golden Basket`);
+    }
+
+    // 2. Insufficient data (<15 contiguous draws) must surface LOW_CONFIDENCE and abstain in strict mode
+    const shortHist = parityHist.slice(0, 8);
+    const strictShort = generateCalibratedPrediction(shortHist, 'bigSmall');
+    assert.strictEqual(strictShort.action, 'NO_CLEAR_SIGNAL', 'Strict mode must abstain on <15 contiguous draws');
+    assert.strictEqual(strictShort.evidenceLevel, 'LOW_CONFIDENCE');
+    assert.strictEqual(strictShort.insufficientData, true);
+    assert.strictEqual(strictShort.isLowConfidence, true);
+    assert.strictEqual(strictShort.calibratedConfidence, 50.0);
+
+    const contShortUI = generatePrediction(shortHist, 'all', 'bigSmall');
+    assert.strictEqual(contShortUI.isLowConfidence, true);
+    assert.strictEqual(contShortUI.insufficientData, true);
+    assert.strictEqual(contShortUI.evidenceLevel, 'LOW_CONFIDENCE');
+    assert(contShortUI.confidence <= 51.0, 'Continuous confidence must be capped near 50% on <15 draws');
+
+    // 3. Confusion matrix Precision/Recall/F1 + null winRate on <10 draws
+    const cm = calculateConfusionMatrix(['BIG', 'BIG', 'SMALL', 'BIG'], ['BIG', 'SMALL', 'SMALL', 'BIG'], 'BIG');
+    assert.strictEqual(cm.tp, 2);
+    assert.strictEqual(cm.fp, 1);
+    assert.strictEqual(cm.tn, 1);
+    assert.strictEqual(cm.fn, 0);
+    assert.strictEqual(cm.precision, 66.7);
+    assert.strictEqual(cm.recall, 100);
+    assert.strictEqual(cm.f1Score, 80);
+
+    const tinyPerf = evaluateHistoryPerformance(shortHist, 'all', 'bigSmall');
+    assert.strictEqual(tinyPerf.winRate, null, 'Insufficient history must not fabricate 50.0% winRate');
+    assert.strictEqual(tinyPerf.insufficientData, true);
   });
 
   console.log('\n======================================================');

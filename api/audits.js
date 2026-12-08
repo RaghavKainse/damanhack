@@ -17,7 +17,7 @@ export default async function handler(req, res) {
     const settled = audits.filter(a => a.isWin === true || a.isWin === false);
     const wins = settled.filter(a => a.isWin === true).length;
     const losses = settled.filter(a => a.isWin === false).length;
-    const actualAccuracy = settled.length > 0 ? Math.round((wins / settled.length) * 1000) / 10 : 50.0;
+    const actualAccuracy = settled.length > 0 ? Math.round((wins / settled.length) * 1000) / 10 : null;
 
     return res.status(200).json({
       success: true,
@@ -27,7 +27,8 @@ export default async function handler(req, res) {
         settledCount: settled.length,
         wins,
         losses,
-        actualAccuracy
+        actualAccuracy,
+        insufficientData: settled.length < 20
       },
       audits
     });
@@ -35,3 +36,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message });
   }
 }
+

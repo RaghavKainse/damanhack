@@ -255,12 +255,12 @@ function devApiPlugin() {
             const settled = audits.filter(a => a.isWin === true || a.isWin === false);
             const wins = settled.filter(a => a.isWin === true).length;
             const losses = settled.filter(a => a.isWin === false).length;
-            const actualAccuracy = settled.length > 0 ? Math.round((wins / settled.length) * 1000) / 10 : 50.0;
+            const actualAccuracy = settled.length > 0 ? Math.round((wins / settled.length) * 1000) / 10 : null;
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({
               success: true,
               count: audits.length,
-              summary: { totalAudits: audits.length, settledCount: settled.length, wins, losses, actualAccuracy },
+              summary: { totalAudits: audits.length, settledCount: settled.length, wins, losses, actualAccuracy, insufficientData: settled.length < 20 },
               audits
             }));
             return;

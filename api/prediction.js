@@ -17,9 +17,11 @@ export default async function handler(req, res) {
       setNodeLearningState(state.weights, state.matrix);
     }
     const gameCode = req.query?.gameCode || 'WinGo_30S';
+    const targetType = req.query?.targetType === 'oddEven' ? 'oddEven' : 'bigSmall';
+    const alwaysPredict = req.query?.mode ? req.query.mode === 'all' : true;
     const history = await storage.getHistory(2000, 0, gameCode);
     const weights = getLearnedWeights();
-    const pred = generateCalibratedPrediction(history, 'bigSmall', weights, { alwaysPredict: true });
+    const pred = generateCalibratedPrediction(history, targetType, weights, { alwaysPredict });
     return res.status(200).json(pred);
   } catch (err) {
     return res.status(500).json({ error: err.message });
