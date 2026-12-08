@@ -393,7 +393,7 @@ export default function App() {
           setLearnedWeights(prev => {
             const prevRounds = prev?.learningRounds || 0;
             const srvRounds = settleRes.learnedWeights.learningRounds || 0;
-            if (srvRounds > prevRounds && settleRes.learnedWeights.engineVersion === 'v7-sextet') {
+            if (srvRounds > prevRounds && settleRes.learnedWeights.engineVersion === 'v7-dragon-shield') {
               saveLearnedWeights(settleRes.learnedWeights);
               return { ...settleRes.learnedWeights };
             }
@@ -426,7 +426,7 @@ export default function App() {
       const srvRounds = res.weights.learningRounds || 0;
       const locRounds = localW?.learningRounds || 0;
       if (srvRounds >= locRounds || !(localW?.recentLearningReceipts?.length)) {
-        const isV7Server = res.weights.engineVersion === 'v7-sextet';
+        const isV7Server = res.weights.engineVersion === 'v7-dragon-shield';
         const mergedWeights = {
           ...localW,
           ...(isV7Server ? res.weights : {

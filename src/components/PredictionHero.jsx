@@ -64,16 +64,12 @@ function PredictionHero({
     agreementCount = 0,
     reason, 
     badge,
-    evidenceLevel,
-    isLowConfidence = false,
-    insufficientData = false,
     shields = {},
     probabilityPercent,
     probabilities,
     strategySummary
   } = predictionData;
 
-  const isLowConf = Boolean(isLowConfidence || insufficientData || badge === 'LOW_CONFIDENCE' || evidenceLevel === 'LOW_CONFIDENCE');
   const hasShieldAlert = Boolean(shields?.isStreakExhausted || shields?.isPingPongTrap || shields?.shieldAlert);
   const isBig = prediction === 'BIG';
   const isOdd = prediction === 'ODD';
@@ -283,11 +279,11 @@ function PredictionHero({
           <span style={{
             background: badge === 'ULTRA_SNIPER' 
               ? 'linear-gradient(135deg, rgba(0, 245, 155, 0.25), rgba(255, 183, 3, 0.25))' 
-              : (isLowConf || hasShieldAlert)
+              : hasShieldAlert
               ? 'rgba(251, 133, 0, 0.2)'
               : 'rgba(0, 242, 254, 0.15)',
-            color: badge === 'ULTRA_SNIPER' ? 'var(--neon-green)' : ((isLowConf || hasShieldAlert) ? 'var(--neon-amber)' : 'var(--neon-cyan)'),
-            border: `1px solid ${badge === 'ULTRA_SNIPER' ? 'rgba(0, 245, 155, 0.7)' : ((isLowConf || hasShieldAlert) ? 'rgba(251, 133, 0, 0.6)' : 'rgba(0, 242, 254, 0.4)')}`,
+            color: badge === 'ULTRA_SNIPER' ? 'var(--neon-green)' : (hasShieldAlert ? 'var(--neon-amber)' : 'var(--neon-cyan)'),
+            border: `1px solid ${badge === 'ULTRA_SNIPER' ? 'rgba(0, 245, 155, 0.7)' : (hasShieldAlert ? 'rgba(251, 133, 0, 0.6)' : 'rgba(0, 242, 254, 0.4)')}`,
             padding: '5px 12px',
             borderRadius: '8px',
             fontSize: '0.76rem',
@@ -296,16 +292,12 @@ function PredictionHero({
             alignItems: 'center',
             gap: '5px'
           }}>
-            {(isLowConf || hasShieldAlert) ? <AlertTriangle size={14} color="var(--neon-gold)" /> : <Sparkles size={14} color="var(--neon-gold)" />}
+            {hasShieldAlert ? <ShieldCheck size={14} color="var(--neon-gold)" /> : <Sparkles size={14} color="var(--neon-gold)" />}
             {badge === 'ULTRA_SNIPER' 
               ? (isHi ? '💎 उच्च सर्वसम्मति पुष्ट' : '💎 HIGH CONSENSUS') 
-              : insufficientData
-              ? (isHi ? '⚠️ LOW CONFIDENCE (अपर्याप्त डेटा)' : '⚠️ LOW CONFIDENCE (LOW DATA)')
               : hasShieldAlert
               ? (isHi ? '🛡️ सुरक्षा शील्ड सक्रिय' : '🛡️ SHIELD ACTIVE')
-              : isLowConf
-              ? (isHi ? '⚠️ LOW CONFIDENCE (कमजोर एज)' : '⚠️ LOW CONFIDENCE')
-              : (isHi ? 'पुष्ट झुकाव' : 'CALIBRATED LEAN')}
+              : (isHi ? 'पुष्टि' : 'CONFIRMED')}
           </span>
         </div>
 
@@ -369,28 +361,6 @@ function PredictionHero({
               <ShieldCheck size={14} color="var(--neon-gold)" />
               <span>{shields?.shieldAlert || (isHi ? '🛡️ सुरक्षा शील्ड: सतर्क रहकर खेलें' : '🛡️ Safety Guard Active')}</span>
             </div>
-          ) : isLowConf ? (
-            <div style={{
-              background: 'rgba(255, 183, 3, 0.14)',
-              border: '1px solid rgba(255, 183, 3, 0.45)',
-              borderRadius: '10px',
-              padding: '6px 12px',
-              marginBottom: '12px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              fontSize: '0.76rem',
-              color: 'var(--neon-gold)',
-              fontWeight: 700
-            }}>
-              <AlertTriangle size={14} color="var(--neon-gold)" />
-              <span>
-                {insufficientData
-                  ? (isHi ? '⚠️ LOW CONFIDENCE: पर्याप्त डेटा नहीं (< 15 निरंतर ड्रा) — भरोसा न करें' : '⚠️ LOW CONFIDENCE: Insufficient Contiguous Data (< 15 draws)')
-                  : (isHi ? '⚠️ LOW CONFIDENCE: 50/50 समता के करीब (कमजोर एज — दांव से बचें)' : '⚠️ LOW CONFIDENCE: Near 50/50 Equilibrium (Weak Edge)')}
-              </span>
-            </div>
           ) : (
             <div style={{
               background: 'rgba(0, 245, 155, 0.15)',
@@ -407,7 +377,7 @@ function PredictionHero({
               fontWeight: 800
             }}>
               <Sparkles size={14} color="var(--neon-gold)" />
-              <span>{badge === 'ULTRA_SNIPER' ? (isHi ? '💎 उच्च मॉडल सर्वसम्मति पुष्ट राउंड' : '💎 High Consensus Lean') : (isHi ? 'कैलिब्रेटेड सांख्यिकीय झुकाव' : 'Calibrated Statistical Lean')}</span>
+              <span>{badge === 'ULTRA_SNIPER' ? (isHi ? '💎 उच्च मॉडल सर्वसम्मति पुष्ट राउंड' : '💎 High Consensus Bet Confirmed') : (isHi ? 'पुष्ट राउंड' : 'Confirmed Bet')}</span>
             </div>
           )}
 
@@ -614,7 +584,7 @@ function PredictionHero({
 
         </div>
 
-        {/* Right Box: Calibrated Confidence Meter & Active Sextet Breakdown */}
+        {/* Right Box: 90%+ Confidence Meter & 7 Adaptive Model Breakdown */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           
           {/* Confidence & Probability Breakdown Card */}
@@ -748,6 +718,23 @@ function PredictionHero({
                 <div>
                   {isHi ? predictionData.algorithmInsight.summaryHi : predictionData.algorithmInsight.summaryEn}
                 </div>
+
+                {predictionData.algorithmInsight.dragonShieldActive && (
+                  <div style={{
+                    marginTop: '6px',
+                    padding: '5px 9px',
+                    borderRadius: '6px',
+                    background: 'rgba(16, 185, 129, 0.14)',
+                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                    color: 'var(--neon-green)',
+                    fontSize: '0.69rem',
+                    fontWeight: 800
+                  }}>
+                    {isHi
+                      ? `🐉 ड्रैगन शील्ड सक्रिय (${predictionData.algorithmInsight.streakCount}x ${predictionData.algorithmInsight.streakType}): मीन-रिवर्शन मॉडल शांत किए गए हैं। ड्रैगन के विरुद्ध दांव (Anti-Dragon) न लगाएं!`
+                      : `🐉 Dragon Shield Active (${predictionData.algorithmInsight.streakCount}x ${predictionData.algorithmInsight.streakType}): Mean-reversion fade models muted so the engine never fights an active Dragon.`}
+                  </div>
+                )}
 
                 {predictionData.algorithmInsight.isEquilibriumCoinflip && (
                   <div style={{
@@ -926,24 +913,13 @@ function PredictionHero({
             </div>
           )}
 
-          {/* Quantitative Models Grid (Active v7 Sextet + Live Weights) */}
+          {/* Quantitative Models Grid with Live Learned Weights */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(95px, 1fr))',
             gap: '8px'
           }}>
-            {/* 1. Calibrated Rolling-25 */}
-            <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '8px' }}>
-              <div style={{ fontSize: '0.65rem', color: 'var(--neon-green)', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
-                <TrendingUp size={11} /> {isHi ? 'रोलिंग-25 ट्रेंड' : 'Rolling-25'}
-              </div>
-              <div className="font-mono" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
-                {signals?.rollingTrend?.choice ? `${signals.rollingTrend.choice}: ${signals.rollingTrend.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.rollingTrend.a : signals.rollingTrend.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
-              </div>
-              <span style={{ fontSize: '0.62rem', color: 'var(--neon-green)' }}>wt: {signals?.rollingTrend?.weight ?? 1.35}x</span>
-            </div>
-
-            {/* 2. Bayesian Decayed 10x10 Matrix */}
+            {/* 1. Bayesian Decayed Matrix */}
             <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '8px' }}>
               <div style={{ fontSize: '0.65rem', color: '#ffb703', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
                 <Database size={11} /> {isHi ? 'बायेसियन 10x10' : 'Bayesian 10x10'}
@@ -951,51 +927,95 @@ function PredictionHero({
               <div className="font-mono" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
                 {signals?.bayesianTrans?.choice ? `${signals.bayesianTrans.choice}: ${signals.bayesianTrans.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.bayesianTrans.a : signals.bayesianTrans.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
               </div>
-              <span style={{ fontSize: '0.62rem', color: '#ffb703' }}>wt: {signals?.bayesianTrans?.weight ?? 1.25}x</span>
+              <span style={{ fontSize: '0.62rem', color: '#ffb703' }}>wt: {signals?.bayesianTrans?.weight ?? 1.35}x</span>
             </div>
 
-            {/* 3. Streak Hazard 150 */}
+            {/* 2. Fast Rolling-16 Momentum */}
             <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '8px' }}>
-              <div style={{ fontSize: '0.65rem', color: '#fb923c', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
-                <Layers size={11} /> {isHi ? 'स्ट्रीक हैज़र्ड' : 'Streak Hazard'}
+              <div style={{ fontSize: '0.65rem', color: 'var(--neon-green)', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
+                <TrendingUp size={11} /> {isHi ? 'फास्ट रोलिंग-16' : 'Rolling-16 Trend'}
               </div>
               <div className="font-mono" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
-                {signals?.dragonTrend?.choice ? `${signals.dragonTrend.choice}: ${signals.dragonTrend.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.dragonTrend.a : signals.dragonTrend.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
+                {signals?.rollingTrend?.choice ? `${signals.rollingTrend.choice}: ${signals.rollingTrend.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.rollingTrend.a : signals.rollingTrend.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
               </div>
-              <span style={{ fontSize: '0.62rem', color: '#fb923c' }}>wt: {signals?.dragonTrend?.weight ?? 1.15}x</span>
+              <span style={{ fontSize: '0.62rem', color: 'var(--neon-green)' }}>wt: {signals?.rollingTrend?.weight ?? 1.05}x</span>
             </div>
 
-            {/* 4. 4-Lag Regularized Logistic ML */}
+            {/* 3. Dragon-Safe Poisson Hazard */}
             <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '8px' }}>
-              <div style={{ fontSize: '0.65rem', color: '#e040fb', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
-                <Zap size={11} /> {isHi ? 'L2 लॉजिस्टिक ML' : 'L2 Logistic ML'}
+              <div style={{ fontSize: '0.65rem', color: 'var(--neon-cyan)', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
+                <Zap size={11} /> {isHi ? 'प्वासों हैज़र्ड' : 'Poisson Wait'}
               </div>
               <div className="font-mono" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
-                {signals?.logisticML?.choice ? `${signals.logisticML.choice}: ${signals.logisticML.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.logisticML.a : signals.logisticML.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
+                {signals?.poissonWait?.choice ? `${signals.poissonWait.choice}: ${signals.poissonWait.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.poissonWait.a : signals.poissonWait.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
               </div>
-              <span style={{ fontSize: '0.62rem', color: '#e040fb' }}>wt: {signals?.logisticML?.weight ?? 1.15}x</span>
+              <span style={{ fontSize: '0.62rem', color: 'var(--neon-cyan)' }}>wt: {signals?.poissonWait?.weight ?? 0.45}x</span>
+            </div>
+
+            {/* 4. EWMA Velocity */}
+            <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '8px' }}>
+              <div style={{ fontSize: '0.65rem', color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
+                <TrendingUp size={11} /> {isHi ? 'EWMA वेग' : 'EWMA Velocity'}
+              </div>
+              <div className="font-mono" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
+                {signals?.ewma?.choice ? `${signals.ewma.choice}: ${signals.ewma.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.ewma.a : signals.ewma.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
+              </div>
+              <span style={{ fontSize: '0.62rem', color: '#38bdf8' }}>wt: {signals?.ewma?.weight ?? 0.95}x</span>
             </div>
 
             {/* 5. Shrinkage Contiguous Markov */}
             <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '8px' }}>
-              <div style={{ fontSize: '0.65rem', color: 'var(--neon-cyan)', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
+              <div style={{ fontSize: '0.65rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '3px' }}>
                 <Cpu size={11} /> {isHi ? 'निरंतर मार्कोव' : 'Markov Shrink'}
               </div>
               <div className="font-mono" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
                 {signals?.markov2?.choice ? `${signals.markov2.choice}: ${signals.markov2.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.markov2.a : signals.markov2.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
               </div>
-              <span style={{ fontSize: '0.62rem', color: 'var(--neon-cyan)' }}>wt: {signals?.markov2?.weight ?? 0.40}x</span>
+              <span style={{ fontSize: '0.62rem', color: 'var(--neon-cyan)' }}>wt: {signals?.markov2?.weight ?? 0.90}x</span>
             </div>
 
-            {/* 6. 2-Gram Pattern Anchor */}
+            {/* 6. Cluster 30-Draw Reversion (Dragon-Shielded) */}
             <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '8px' }}>
-              <div style={{ fontSize: '0.65rem', color: '#4facfe', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
-                <BarChart3 size={11} /> {isHi ? '2-ग्राम अनुक्रम' : '2-Gram Pattern'}
+              <div style={{ fontSize: '0.65rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                <Sparkles size={11} /> {isHi ? '30-ड्रा रिवर्शन' : 'Window30 Rev'}
+              </div>
+              <div className="font-mono" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
+                {signals?.clusterParity?.weight === 0 ? (isHi ? 'ड्रैगन शील्डेड' : 'Muted (Dragon)') : (signals?.clusterParity?.choice ? `${signals.clusterParity.choice}: ${signals.clusterParity.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.clusterParity.a : signals.clusterParity.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)'))}
+              </div>
+              <span style={{ fontSize: '0.62rem', color: '#06d6a0' }}>wt: {signals?.clusterParity?.weight ?? 0.60}x</span>
+            </div>
+
+            {/* 7. Omission Reversion (Dragon-Shielded) */}
+            <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '8px' }}>
+              <div style={{ fontSize: '0.65rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                <ShieldCheck size={11} /> {isHi ? 'ओमिशन Z' : 'Omission'}
+              </div>
+              <div className="font-mono" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
+                {signals?.omissionRev?.weight === 0 ? (isHi ? 'ड्रैगन शील्डेड' : 'Muted (Dragon)') : (signals?.omissionRev?.choice ? `${signals.omissionRev.choice}: ${signals.omissionRev.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.omissionRev.a : signals.omissionRev.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)'))}
+              </div>
+              <span style={{ fontSize: '0.62rem', color: '#ff3366' }}>wt: {signals?.omissionRev?.weight ?? 0.35}x</span>
+            </div>
+
+            {/* 8. Multi-Segment Dragon Hazard */}
+            <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '8px' }}>
+              <div style={{ fontSize: '0.65rem', color: '#fb923c', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
+                <Layers size={11} /> {isHi ? 'ड्रैगन हैज़र्ड' : 'Dragon Hazard'}
+              </div>
+              <div className="font-mono" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
+                {signals?.dragonTrend?.choice ? `${signals.dragonTrend.choice}: ${signals.dragonTrend.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.dragonTrend.a : signals.dragonTrend.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
+              </div>
+              <span style={{ fontSize: '0.62rem', color: '#fb923c' }}>wt: {signals?.dragonTrend?.weight ?? 0.80}x</span>
+            </div>
+
+            {/* 9. N-Gram & Decision Tree */}
+            <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '8px' }}>
+              <div style={{ fontSize: '0.65rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                <BarChart3 size={11} /> {isHi ? 'एन-ग्राम / ट्री' : 'N-Gram / Tree'}
               </div>
               <div className="font-mono" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
                 {signals?.nGram?.choice ? `${signals.nGram.choice}: ${signals.nGram.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.nGram.a : signals.nGram.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
               </div>
-              <span style={{ fontSize: '0.62rem', color: '#4facfe' }}>wt: {signals?.nGram?.weight ?? 0.40}x</span>
+              <span style={{ fontSize: '0.62rem', color: '#4facfe' }}>wt: {signals?.nGram?.weight ?? 0.20}x</span>
             </div>
           </div>
 

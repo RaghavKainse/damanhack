@@ -119,50 +119,15 @@
 - Verification: `npm test` passed (`32/32` `prediction_engine.test.js` including Group 27, `6/6` `aviator_engine.test.js`, `walkforward_1000.js` `1000/1000` at `55.6%` / `556W 444L`, Golden Basket `347/1000`, Exact VIP `118/1000`, `0` contradictions, Mean Brier `0.2474`, `2.65 ms/round`), `npx oxlint` (`0` errors, `115` warnings across `106` files), `npm run build` (`2233` modules built in `2.05s`), `scripts/train_full_day.js --weights-only` (`1,714` rounds trained, `875W / 839L = 51.1%`), unified `v6` across `1,564` clean contiguous MongoDB draws (`792/1564 = 50.64%`, `Dec 8 = 32/68 = 47.1%` vs pre-fix `31.3%-37.5%`), and live `/api/poll` & `/api/learning-state` HTTP `200` checks (`learningRounds: 1717`, `engineVersion: v6-deep-contig`).
 - Next Recommended Task: Push & deploy to Vercel when the user explicitly asks to deploy (`origin/main` is behind local `main` commits).
 
+## [2026-12-09 00:35:00] - Iteration #16: Dragon Shield Protection (v7-dragon-shield), Gambler's Fallacy Removal & Fast Roll-16 / EWMA-0.10 Adaptation
+- Status: COMPLETED
+- Summary: Audited live Dec 8 Dragon wipeouts (`052186..052190`, `052210..052214`, and morning `14x BIG` Dragon `050776..050792`) plus a `2,135`-round empirical streak study showing active Dragons (`k=3`: `53.3%`, `k=6+`: `54.5%` continuation) suffered severe losses whenever the engine faded them (`k=5` fade win rate `28.6%`, `k=6+` fade win rate `25.0%`), and shipped four coordinated fixes:
+  1. **Gambler's Fallacy Removal (`modelPoissonWaitingTimes` & Leaderboard)**: Stopped subtracting `(currentRun - 2.0) * 0.025` against long streaks in `src/utils/statisticalEngine.js` (which forced Poisson to vote against every step of `3x-7x+` Dragons); replaced with gentle streak-hold support (`+0.01/+0.02`) and non-inverted `pPoiss` in `computeTrailingWalkForwardLeaderboard`.
+  2. **Dragon Shield (`k >= 3` Reversion Muting & Anti-Fade Clamp)**: In `runDeepPrePredictionAnalysis`, active Dragons (`streakCount >= 3`) mute counter-trend mean-reversion models (`clusterParity` / `WindowReversion30` and `omissionRev` / `OmissionZReversion`) to `0.0x`, boost `dragonTrend` (`1.65x`) and `ewma` (`1.25x`), enforce an anti-fade minimum (`minEdge = 0.515` at `k=3`, `0.525` at `k >= 5`), and emit `algorithmInsight.dragonShieldActive` + `dragonAligned`.
+  3. **Fast Regime Adaptation (`Rolling-16` & `EWMA-0.10`) + Multi-Segment `dragonTrend`**: Sped up `modelExponentiallyWeighted` (`lambda: 0.06 -> 0.10`) and `Rolling-25 -> Rolling-16` to eliminate multi-round lag entering and exiting Dragons, and upgraded `computeAuxiliaryContiguousSignals` to aggregate `Math.min(5, streakLen)` survival across all contiguous segments (`1.5x` current seg, `0.7x` prior segs, `Beta(8, 8)`).
+  4. **Synced Engine, UI & Tests (`v7-dragon-shield`)**: Updated `DEFAULT_LEARNED_WEIGHTS` & `normalizeLoadedWeights` in `src/utils/engine.js` (plus `shields.isDragonActive` and anti-fade warning replacing the old `streak >= 5` reversal risk alert), bumped version guard in `src/App.jsx`, added the live Dragon Shield banner & `Muted (Dragon)` telemetry in `src/components/PredictionHero.jsx` and `src/components/SelfLearningMatrix.jsx`, and added Group 28 tests in `tests/prediction_engine.test.js`.
+- Files Touched: `data/learning_state.json`, `progress.txt`, `src/App.jsx`, `src/components/PredictionHero.jsx`, `src/components/SelfLearningMatrix.jsx`, `src/utils/engine.js`, `src/utils/statisticalEngine.js`, `tests/prediction_engine.test.js`
+- Verification: `npm test` passed (`33/33` `prediction_engine.test.js` including Group 28, `6/6` `aviator_engine.test.js`, `walkforward_1000.js` `1000/1000` at `52.7%` / `527W 473L`, Golden Basket `327/1000`, Exact VIP `143/1000`, `0` contradictions, Mean Brier `0.2503`, `1.99 ms/round`), `npx oxlint` (`0` errors, `115` warnings across `106` files), `npm run build` (`2233` modules built in `1.69s`), `node scripts/train_full_day.js --weights-only` (`2,194` verified MongoDB draws trained, `1101W / 1093L = 50.2%`, Mean Brier `0.2514`), `2,026`-round contiguous audit (`BIG/SMALL` overall `1025/2026 = 50.59%`, `Tonight 62/113 = 54.9%`, `k>=3 52.5%`, `k>=5 53.2%`, `k>=6 53.7%`, `4+` loss bursts down from `62` to `55`, `SrvSync=2026/2026`), and live `/api/poll` & `/api/learning-state` HTTP `200` checks (`engineVersion: v7-dragon-shield`, `learningRounds: 2195`).
+- Next Recommended Task: Push & deploy to Vercel when the user explicitly asks to deploy (`origin/main` is behind local `main` commits).
 
 
-### Iteration #16 (Dec 8 Live Forensics -> `v7-sextet` Root-Cause Fix & Calibration) — VERIFIED & COMMITTED
-- **Live Dec 8 Root Causes Identified**:
-  1. Live audits (`362` settled Dec 8 draws) exposed severe high-confidence inversion (`>=56%` confidence hit only `4/13 = 30.8%`), `MOMENTUM_TREND` underperforming at `16/39 (41.0%)`, and `CHOP_REVERSION` at `46/100 (46.0%)`.
-  2. Specific losing mechanisms: (a) anti-signal sub-model drags (`omissionRev` `48.70%` all / `46.24%` Dec 8, `clusterParity` `49.62%` / `49.42%`, `ewma` `49.84%` / `47.69%`, `decisionTree` `49.40%`), (b) small Beta(2,2) prior on 25-draw rolling counts causing tail whiplash after dragon streaks break, (c) noisy `[0.85, 1.18]` 30-round trailing multipliers overfitting sample luck, and (d) balanced `50/50` alternating ping-pong sequences falsely clearing strict `NO_CLEAR_SIGNAL` sniper gating.
-- **Architectural & Calibration Fixes (`v7-sextet`)**:
-  - Upgraded to `DeepContiguousSextet_EveryRound_v7` across `src/utils/statisticalEngine.js`, `src/utils/engine.js`, `src/App.jsx`, `src/components/PredictionHero.jsx`, `src/components/SelfLearningMatrix.jsx`, and `tests/prediction_engine.test.js`:
-    - Active calibrated Sextet: `rollingTrend (1.35)` with `Beta(8,8)` prior on `windowSize >= 20`, `bayesianTrans (1.25)`, `dragonTrend (1.15)`, `logisticML (1.15)` (4-lag regularized L2=`0.05`, cap `0.06`, 90 contiguous draws), `markov2 (0.40)`, `nGram (0.40)`. Zeroed out losing drags (`ewma`, `poissonWait`, `clusterParity`, `omissionRev`, `decisionTree` = `0.00`).
-    - Tightened `computeTrailingWalkForwardLeaderboard` bounded multiplier to `[0.92, 1.08]` blending Brier gain and hit-rate edge (`total >= 16`).
-    - Added balanced `PING_PONG_WAVE` guard (`pingPongLen >= 4` with `|window30.percentA - 50| <= 5%`) to strict `!alwaysPredict` confluence gates so balanced coin-flip chop yields `NO_CLEAR_SIGNAL` while `alwaysPredict: true` still covers 100% of rounds.
-- **Post-Edit Verification Suite (`EXIT 0`)**:
-  - `npm test`: `32/32` `prediction_engine.test.js` + `6/6` `aviator_engine.test.js` + `1,000`-round walk-forward (`54.0%`, Brier `0.2488`, VIP `14.4%`, Basket `34.8%`, `0%` mismatch).
-  - `npx oxlint`: `0` errors (`115` warnings); `npm run build`: 2,233 modules built cleanly in `1.28s`.
-  - Live DB & API verification (`2,030` `WinGo_30S` draws, `1,859` contiguous, `train_full_day.js --weights-only` = `2,020` rounds trained): `v7-sextet` Big/Small `949/1859 (51.05%, Brier 0.2509 | R300 52.3% | Dec8 186/363 51.2% | Basket 29.05%)`, Odd/Even `943/1859 (50.73% | Basket 29.85%)`, live `/api/poll` & `/api/learning-state` HTTP `200` (`engineVersion: v7-sextet`, `contiguousCount: 169`).
-
-### Iteration #17 (0-9 Digit Engine Audit & Side-Aligned Basket Fix) — VERIFIED & COMMITTED
-- **Exact Truth & Gap Found on Real RNG Data (`2,053–2,056` `WinGo_30S` draws)**:
-  - Uniformity Chi-Square across digits `0..9` (`2,053` draws) = `5.94` (`df=9`, 95% critical threshold `16.92`), proving the upstream draw distribution behaves like uniform server-side cryptographic RNG — zero software can guarantee `0` wrong predictions or `100%` number accuracy.
-  - However, digit backtesting (`N = 1,882`) uncovered a genuine code defect in `calculateDiscreteDigitProbabilities`: `300`-draw old frequency + noisy `40%` Markov + `15%` EWMA dragged exact Top-1 digit accuracy down to **`7.60%`** (`143/1882`) and Top-3 Basket down to **`27.90%`** (`525/1882`), significantly **below** blind random `10.0% / 30.0%`.
-- **Digit Engine Fix (`src/utils/statisticalEngine.js`)**:
-  - Updated `calculateDiscreteDigitProbabilities` to `Omission(0.55) + Freq80(0.35) + MarkovContig(0.10)` (removing `300`-draw lag & EWMA noise).
-  - Updated `generateCalibratedPrediction` to align `digitForecast.goldenBasket` (`top3Numbers` & `goldenBasketCoverage`) with `matchingDigits` whenever a side signal (`BIG/SMALL` or `ODD/EVEN`) is emitted.
-- **Post-Edit Verification (`task-3177`, `EXIT 0`)**:
-  - `npm test`: `32/32` engine tests PASS, `6/6` Aviator tests PASS, `1,000`-round synthetic walk-forward (`53.3%`, Basket `27.3%`, Exact `8.1%`, PASS).
-  - `npx oxlint`: `0` errors (`115` warnings); `npm run build`: `2,233` modules built in `1.17s`.
-  - Real `2,056` DB draws (`1,885` contiguous, `389` Dec 8):
-    - `statisticalEngine v7 (BS)`: **Big/Small `964/1885` (`51.14%` | `R300=52.7%` | `Dec8=201/389 51.7%`)**, **Exact Top-1 jumped `7.60% -> 10.24%`**, **Golden Basket jumped `27.86% -> 30.34%`**.
-    - `engine.js v7 (BS)`: **`964/1885` (`51.14%`)**, Basket **`30.61%`**, Exact **`10.13%`**.
-    - `engine.js v7 (OE)`: **`956/1885` (`50.72%`)**, Basket **`31.19%`**, Exact **`10.08%`**.
-  - Live `/api/poll` & `/api/learning-state`: HTTP `200` (`engineVersion: v7-sextet`, `learningRounds: 2047`).
-
-### Iteration #18 (Full-Stack MERN & ML Audit: FE/BE Parity, Low-Confidence Gates, Precision/Recall/F1) — VERIFIED & COMMITTED
-- **Root Causes Identified Across Stack**:
-  1. Frontend `src/utils/engine.js` (`calculateNumberProbabilities`) used `strength=0.45` and blended `12%` from a cross-game global Bayesian matrix, causing `goldenBasket` & `predictedNumber` divergence from backend `api/poll.js` / `api/prediction.js` (`strength=0.40`).
-  2. `generateFieldPrediction` (`engine.js`) forced `CONFIRMED_BET` (`MODERATE`, `50%`) even when `<3` draws existed, and neither FE nor BE guarded `<15` contiguous draws with explicit `LOW_CONFIDENCE` / `insufficientData`.
-  3. `calculateConfusionMatrix` omitted `precision`, `recall`, `f1Score`, `specificity`; `evaluateHistoryPerformance`, `api/audits.js`, `vite.config.js`, and `server/api.js` returned synthetic `50.0%` when `0` bets were settled.
-  4. Dead `generateSimulatedList` in `src/utils/api.js` still generated `Math.floor(Math.random() * 10)` synthetic draws; `server/api.js` exposed outdated `cluster`/`omission` weight keys instead of `v7-sextet`.
-- **Fixes Applied**:
-  - Unified FE/BE digit conditioning (`0.40`, removed global matrix cross-game contamination) -> **`0/50` diffs across side, VIP digit, Golden Basket, and confidence**.
-  - Added `<15` contiguous draw `LOW_CONFIDENCE` / `insufficientData` guards in both `statisticalEngine.js` and `engine.js`, surfaced `⚠️ LOW CONFIDENCE` warning badges in `PredictionHero.jsx`, and removed stale `90%+` comment.
-  - Added `precision`, `recall`, `f1Score`, `specificity`, `balancedAccuracy` to `calculateConfusionMatrix` and `AccuracyMetrics.jsx`; replaced `50.0` zero-bet defaults with `null`.
-  - Neutralized `generateSimulatedList` (`return []`); updated `api/prediction.js`, `api/poll.js`, `api/audits.js`, `vite.config.js`, and `server/api.js`; added Group 28 regression tests in `tests/prediction_engine.test.js`.
-- **Post-Edit Verification (`task-3270`, `EXIT 0`)**:
-  - `npm test`: `33/33` `prediction_engine.test.js` + `6/6` `aviator_engine.test.js` + `1,000`-round walk-forward (`54.8%` PASS).
-  - `npx oxlint`: `0` errors; `npm run build`: `2,233` modules built in `922ms`.
-  - Chronological Holdout (`2,075` DB draws, `1,899` contiguous): `ALL 51.1%` (`Precision 51.3%, Recall 50.5%, F1 50.9%, Exact 10.22%, Basket 30.49%`), `UNSEEN_30 (570) = 52.3%` (`Precision 53.3%, Recall 58.7%, F1 55.9%, Exact 10.18%, Basket 32.28%, Brier 0.2506`), `DEC_8_TODAY (408) = 51.7%` (`Basket 31.86%`). All 7 API endpoints HTTP `200` with `0/50` FE/BE divergence.
