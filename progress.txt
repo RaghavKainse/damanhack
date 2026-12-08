@@ -134,3 +134,19 @@
   - `npm test`: `32/32` `prediction_engine.test.js` + `6/6` `aviator_engine.test.js` + `1,000`-round walk-forward (`54.0%`, Brier `0.2488`, VIP `14.4%`, Basket `34.8%`, `0%` mismatch).
   - `npx oxlint`: `0` errors (`115` warnings); `npm run build`: 2,233 modules built cleanly in `1.28s`.
   - Live DB & API verification (`2,030` `WinGo_30S` draws, `1,859` contiguous, `train_full_day.js --weights-only` = `2,020` rounds trained): `v7-sextet` Big/Small `949/1859 (51.05%, Brier 0.2509 | R300 52.3% | Dec8 186/363 51.2% | Basket 29.05%)`, Odd/Even `943/1859 (50.73% | Basket 29.85%)`, live `/api/poll` & `/api/learning-state` HTTP `200` (`engineVersion: v7-sextet`, `contiguousCount: 169`).
+
+### Iteration #17 (0-9 Digit Engine Audit & Side-Aligned Basket Fix) — VERIFIED & COMMITTED
+- **Exact Truth & Gap Found on Real RNG Data (`2,053–2,056` `WinGo_30S` draws)**:
+  - Uniformity Chi-Square across digits `0..9` (`2,053` draws) = `5.94` (`df=9`, 95% critical threshold `16.92`), proving the upstream draw distribution behaves like uniform server-side cryptographic RNG — zero software can guarantee `0` wrong predictions or `100%` number accuracy.
+  - However, digit backtesting (`N = 1,882`) uncovered a genuine code defect in `calculateDiscreteDigitProbabilities`: `300`-draw old frequency + noisy `40%` Markov + `15%` EWMA dragged exact Top-1 digit accuracy down to **`7.60%`** (`143/1882`) and Top-3 Basket down to **`27.90%`** (`525/1882`), significantly **below** blind random `10.0% / 30.0%`.
+- **Digit Engine Fix (`src/utils/statisticalEngine.js`)**:
+  - Updated `calculateDiscreteDigitProbabilities` to `Omission(0.55) + Freq80(0.35) + MarkovContig(0.10)` (removing `300`-draw lag & EWMA noise).
+  - Updated `generateCalibratedPrediction` to align `digitForecast.goldenBasket` (`top3Numbers` & `goldenBasketCoverage`) with `matchingDigits` whenever a side signal (`BIG/SMALL` or `ODD/EVEN`) is emitted.
+- **Post-Edit Verification (`task-3177`, `EXIT 0`)**:
+  - `npm test`: `32/32` engine tests PASS, `6/6` Aviator tests PASS, `1,000`-round synthetic walk-forward (`53.3%`, Basket `27.3%`, Exact `8.1%`, PASS).
+  - `npx oxlint`: `0` errors (`115` warnings); `npm run build`: `2,233` modules built in `1.17s`.
+  - Real `2,056` DB draws (`1,885` contiguous, `389` Dec 8):
+    - `statisticalEngine v7 (BS)`: **Big/Small `964/1885` (`51.14%` | `R300=52.7%` | `Dec8=201/389 51.7%`)**, **Exact Top-1 jumped `7.60% -> 10.24%`**, **Golden Basket jumped `27.86% -> 30.34%`**.
+    - `engine.js v7 (BS)`: **`964/1885` (`51.14%`)**, Basket **`30.61%`**, Exact **`10.13%`**.
+    - `engine.js v7 (OE)`: **`956/1885` (`50.72%`)**, Basket **`31.19%`**, Exact **`10.08%`**.
+  - Live `/api/poll` & `/api/learning-state`: HTTP `200` (`engineVersion: v7-sextet`, `learningRounds: 2047`).
