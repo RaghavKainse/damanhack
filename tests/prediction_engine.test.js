@@ -1029,6 +1029,63 @@ async function runTestSuite() {
     assert.strictEqual(predSrv.prediction, 'BIG', 'Backend calibrated predictor must agree on active Dragon');
   });
 
+  // -------------------------------------------------------------
+  // Test Group 29: Chop Shield, All-11 Leaderboard & Empirical-Bayes Field-Isolated Learning
+  // -------------------------------------------------------------
+  console.log('\n📌 GROUP 29: Chop Shield, All-11 Leaderboard & Empirical-Bayes Learning');
+
+  it('Activates Chop Shield in Ping-Pong waves, evaluates all 11 models, isolates BS/OE learning, and skips 0x muted models', () => {
+    resetLearnedWeights();
+    // Alternating Ping-Pong sequence (30 draws ending in B-S-B-S-B-S)
+    const chopHistory = [];
+    for (let i = 0; i < 30; i++) {
+      const issue = (20261209100050100n - BigInt(i)).toString();
+      const num = i % 2 === 0 ? '2' : '7';
+      chopHistory.push({ issueNumber: issue, number: num });
+    }
+
+    const predChop = generatePrediction(chopHistory, 'all', 'bigSmall');
+    assert.strictEqual(predChop.algorithmInsight.chopShieldActive, true, 'Ping-Pong Chop Shield must activate');
+    assert.strictEqual(predChop.shields.isChopRegime, true);
+    assert(predChop.algorithmInsight.modelLeaderboard.length === 11, `Expected all 11 models on leaderboard, got ${predChop.algorithmInsight.modelLeaderboard.length}`);
+    assert(predChop.algorithmInsight.modelLeaderboard.some(m => m.model === 'logisticML'), 'logisticML must appear on trailing leaderboard');
+    assert(predChop.signals.rollingTrend.weight < 0.5, 'rollingTrend must be damped during Ping-Pong Chop Shield');
+
+    // Field-isolated Empirical-Bayes learning without double-counting same physical issue
+    const drawNext = { issueNumber: '20261209100050101', number: '8' };
+    const predBS = generatePrediction(chopHistory, 'all', 'bigSmall');
+    const predOE = generatePrediction(chopHistory, 'all', 'oddEven');
+
+    const wAfterBS = updateLearningFromOutcome(predBS, drawNext);
+    assert.strictEqual(wAfterBS.learningRounds, 1);
+    assert(wAfterBS.ebStatsByField.bigSmall.bayesianTrans.nEff > 0, 'BS Empirical-Bayes stats must update');
+    assert.strictEqual(wAfterBS.ebStatsByField.oddEven.bayesianTrans.nEff, 0, 'OE Empirical-Bayes stats must stay isolated');
+
+    const wAfterOE = updateLearningFromOutcome(predOE, drawNext);
+    assert.strictEqual(wAfterOE.learningRounds, 1, 'Training OE on the same draw issue must not double-count learningRounds');
+    assert(wAfterOE.ebStatsByField.oddEven.bayesianTrans.nEff > 0, 'OE Empirical-Bayes stats must update independently');
+
+    // Muted 0x Dragon-Shield reversion models must NEVER be updated on the next contiguous round
+    const dragHist = [];
+    for (let i = 0; i < 30; i++) {
+      dragHist.push({ issueNumber: (20261209100050101n - BigInt(i)).toString(), number: i < 5 ? '8' : '2' });
+    }
+    const predDrag = generatePrediction(dragHist, 'all', 'bigSmall');
+    const cluBefore = wAfterOE.ebStatsByField.bigSmall.clusterParity.nEff;
+    const wAfterDrag = updateLearningFromOutcome(predDrag, { issueNumber: '20261209100050102', number: '7' });
+    assert.strictEqual(wAfterDrag.ebStatsByField.bigSmall.clusterParity.nEff, cluBefore, 'Muted 0x clusterParity must not accumulate Empirical-Bayes penalty/reward during Dragons');
+
+    // Session gap (>1 draw) must soft-decay stale prior EBStats so yesterday session never poisons fresh regimes
+    const gapHist = Array.from({ length: 12 }, (_, i) => ({
+      issueNumber: (20261209100050500n - BigInt(i)).toString(),
+      number: i % 2 === 0 ? '7' : '2'
+    }));
+    const predGap = generatePrediction(gapHist, 'all', 'bigSmall');
+    const bayesBeforeGap = wAfterDrag.ebStatsByField.bigSmall.bayesianTrans.nEff;
+    const wAfterGap = updateLearningFromOutcome(predGap, { issueNumber: '20261209100050501', number: '7' });
+    assert(wAfterGap.ebStatsByField.bigSmall.bayesianTrans.nEff < bayesBeforeGap, 'Multi-round session gap must soft-decay stale Empirical-Bayes memory');
+  });
+
   console.log('\n======================================================');
   console.log(`🎉 ALL ${passedTests}/${totalTests} AUTOMATED TESTS PASSED SUCCESSFULLY!`);
   console.log('======================================================\n');

@@ -1178,7 +1178,10 @@ function computeTrailingWalkForwardLeaderboard(curSegDesc, field = 'bigSmall') {
   const valA = isBS ? 'BIG' : 'ODD';
   const chron = [...curSegDesc].reverse();
   const N = chron.length;
-  const evalKeys = ['rollingTrend', 'ewma', 'poissonWait', 'clusterParity', 'omissionRev', 'markov2', 'bayesianTrans'];
+  const evalKeys = [
+    'rollingTrend', 'ewma', 'poissonWait', 'clusterParity', 'omissionRev',
+    'markov2', 'bayesianTrans', 'dragonTrend', 'nGram', 'decisionTree', 'logisticML'
+  ];
   const stats = Object.fromEntries(evalKeys.map(k => [k, { wins: 0, total: 0, brierGainSum: 0, wSum: 0 }]));
 
   if (N < 16) {
@@ -1196,18 +1199,26 @@ function computeTrailingWalkForwardLeaderboard(curSegDesc, field = 'bigSmall') {
     prefixA[i + 1] = prefixA[i] + isA;
   }
 
-  const evalCount = Math.min(30, Math.max(0, N - 10));
+  const evalCount = Math.min(40, Math.max(0, N - 10));
   const startT = N - evalCount;
   const digitWinA = Array(10).fill(6.0);
   const digitWinTot = Array(10).fill(12.0);
   let ewmaVal = 0.50;
   let runLen = 1;
   let mkSameA = 0, mkSameT = 0, mkDiffA = 0, mkDiffT = 0;
+  const dragCont = Array(6).fill(0);
+  const dragTot = Array(6).fill(0);
+  const ngA = Array(4).fill(0);
+  const ngT = Array(4).fill(0);
+  let dtSame = 0, dtSameT = 0, dtStrC = 0, dtStrT = 0, dtAltC = 0, dtAltT = 0;
+  const mlW = Array(6).fill(0);
 
-  // Incremental zero-lookahead scan: accumulate past statistics up to t-1, evaluate step t
+  // Incremental zero-lookahead scan across all 11 active models: accumulate t-1, evaluate t
   for (let t = 0; t < N; t++) {
     if (t >= startT && t >= 8) {
       const prevA = isAVec[t - 1];
+      const prev2A = isAVec[t - 2];
+      const prev3A = isAVec[t - 3];
       const prevNum = nums[t - 1];
 
       // 1. Rolling-16 fast adaptive momentum
@@ -1242,6 +1253,40 @@ function computeTrailingWalkForwardLeaderboard(curSegDesc, field = 'bigSmall') {
       // 7. Decayed Bayes Digit
       const pDigit = prevNum >= 0 && prevNum <= 9 ? (digitWinA[prevNum] / digitWinTot[prevNum]) : 0.50;
 
+      // 8. Empirical Streak-Survival Hazard (O(1) bucket lookup)
+      const bIdx = Math.min(5, runLen);
+      const pDragCont = (dragCont[bIdx] + 8) / (dragTot[bIdx] + 16);
+      const pDrag = Math.max(0.42, Math.min(0.58, prevA ? pDragCont : (1 - pDragCont)));
+
+      // 9. Contiguous 2-Gram Pattern Resonance
+      const ngKey = prev2A * 2 + prevA;
+      const pNg = (ngA[ngKey] + 6) / (ngT[ngKey] + 12);
+      const pPatStCont = (dragCont[bIdx] + 6) / (dragTot[bIdx] + 12);
+      const pPatSt = prevA ? pPatStCont : (1 - pPatStCont);
+      const pNgram = Math.max(0.10, Math.min(0.90, pNg * 0.55 + pPatSt * 0.45));
+
+      // 10. Incremental Weighted Decision Tree Stumps
+      const pDtSame = (dtSame + 8) / (dtSameT + 16);
+      const pDtStr = (dtStrC + 6) / (dtStrT + 12);
+      const pDtAlt = (dtAltC + 6) / (dtAltT + 12);
+      const dtScore = (prevA === prev2A) ? (prevA ? pDtStr : (1 - pDtStr)) : (prevA ? (1 - pDtAlt) : pDtAlt);
+      const pDt = Math.max(0.40, Math.min(0.60, dtScore * 0.65 + (prevA ? pDtSame : (1 - pDtSame)) * 0.35));
+
+      // 11. Online Regularized Logistic ML
+      const mlR10Start = Math.max(0, t - 10);
+      const mlR10 = ((prefixA[t] - prefixA[mlR10Start]) / (t - mlR10Start)) - 0.50;
+      const mlFeat = [
+        1.0,
+        prevA ? 1 : -1,
+        prev2A ? 1 : -1,
+        prev3A ? 1 : -1,
+        ((prevA ? 1 : -1) * Math.min(runLen, 5)) / 5.0,
+        mlR10
+      ];
+      let mlZ = 0;
+      for (let j = 0; j < 6; j++) mlZ += mlW[j] * mlFeat[j];
+      const pML = Math.max(0.40, Math.min(0.60, 1 / (1 + Math.exp(-Math.max(-10, Math.min(10, mlZ))))));
+
       const preds = {
         rollingTrend: pRoll,
         ewma: pEwma,
@@ -1249,11 +1294,15 @@ function computeTrailingWalkForwardLeaderboard(curSegDesc, field = 'bigSmall') {
         clusterParity: pRev30,
         omissionRev: pOm50,
         markov2: pMk,
-        bayesianTrans: pDigit
+        bayesianTrans: pDigit,
+        dragonTrend: pDrag,
+        nGram: pNgram,
+        decisionTree: pDt,
+        logisticML: pML
       };
 
       const act = isAVec[t];
-      const recencyW = Math.pow(0.95, N - 1 - t);
+      const recencyW = Math.pow(0.96, N - 1 - t);
       for (const k of evalKeys) {
         const p = preds[k];
         const hit = (p >= 0.5 ? 1 : 0) === act;
@@ -1264,12 +1313,49 @@ function computeTrailingWalkForwardLeaderboard(curSegDesc, field = 'bigSmall') {
       }
     }
 
-    // Now advance past-state with round t (after evaluating t)
+    // Advance strictly past state with draw t (after evaluating t)
     ewmaVal = 0.10 * isAVec[t] + 0.90 * ewmaVal;
+    if (t >= 3) {
+      const mR10Start = Math.max(0, t - 10);
+      const mR10 = ((prefixA[t] - prefixA[mR10Start]) / (t - mR10Start)) - 0.50;
+      const xStep = [
+        1.0,
+        isAVec[t - 1] ? 1 : -1,
+        isAVec[t - 2] ? 1 : -1,
+        isAVec[t - 3] ? 1 : -1,
+        ((isAVec[t - 1] ? 1 : -1) * Math.min(runLen, 5)) / 5.0,
+        mR10
+      ];
+      let zStep = 0;
+      for (let j = 0; j < 6; j++) zStep += mlW[j] * xStep[j];
+      const pStep = 1 / (1 + Math.exp(-Math.max(-10, Math.min(10, zStep))));
+      const errStep = isAVec[t] - pStep;
+      for (let j = 0; j < 6; j++) {
+        mlW[j] += 0.06 * (errStep * xStep[j] - (j === 0 ? 0 : 0.015 * mlW[j]));
+      }
+    }
     if (t > 0) {
       const pA = isAVec[t - 1];
       if (pA) { mkSameT++; if (isAVec[t]) mkSameA++; }
       else { mkDiffT++; if (isAVec[t]) mkDiffA++; }
+      const bIdx = Math.min(5, runLen);
+      dragTot[bIdx]++;
+      if (isAVec[t] === pA) dragCont[bIdx]++;
+      if (t >= 2) {
+        const ngK = isAVec[t - 2] * 2 + pA;
+        ngT[ngK]++;
+        if (isAVec[t]) ngA[ngK]++;
+        const rw = 0.985;
+        dtSame = dtSame * rw + (isAVec[t] === pA ? 1 : 0);
+        dtSameT = dtSameT * rw + 1;
+        if (pA === isAVec[t - 2]) {
+          dtStrC = dtStrC * rw + (isAVec[t] === pA ? 1 : 0);
+          dtStrT = dtStrT * rw + 1;
+        } else {
+          dtAltC = dtAltC * rw + (isAVec[t] !== pA ? 1 : 0);
+          dtAltT = dtAltT * rw + 1;
+        }
+      }
       const pD = nums[t - 1];
       if (pD >= 0 && pD <= 9) {
         digitWinTot[pD] = digitWinTot[pD] * 0.992 + 1.0;
@@ -1284,9 +1370,9 @@ function computeTrailingWalkForwardLeaderboard(curSegDesc, field = 'bigSmall') {
   for (const k of evalKeys) {
     const st = stats[k];
     const winRate = st.total > 0 ? Math.round((st.wins / st.total) * 1000) / 10 : 50.0;
-    const meanGain = st.wSum > 0 ? (st.brierGainSum / st.wSum) : 0;
-    // Gentle bounded adaptive multiplier [0.78, 1.25] prevents overfitting coinflip noise while penalizing failing regimes
-    const mult = st.total >= 14 ? Math.max(0.78, Math.min(1.25, Math.round(Math.exp(meanGain * 5.0) * 100) / 100)) : 1.0;
+    // Empirical Bayes shrinkage (+12 pseudo-rounds) prevents coinflip noise chasing over short sessions
+    const shrinkSkill = st.wSum > 0 ? (st.brierGainSum / (st.wSum + 12)) : 0;
+    const mult = st.total >= 16 ? Math.max(0.70, Math.min(1.40, Math.round(Math.exp(shrinkSkill * 6.0) * 100) / 100)) : 1.0;
     regimeMultipliers[k] = mult;
     leaderboard.push({
       model: k,
@@ -1521,7 +1607,9 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
   const isBS = field === 'bigSmall';
   const valA = isBS ? 'BIG' : 'ODD';
   const valB = isBS ? 'SMALL' : 'EVEN';
-  const w = customWeights || {};
+  const rawW = customWeights || {};
+  const hasFieldSplit = rawW.activeField && rawW.activeField !== field && rawW.weightsByField && typeof rawW.weightsByField[field] === 'object';
+  const w = hasFieldSplit ? { ...rawW, ...rawW.weightsByField[field] } : rawW;
 
   const resolveW = (primaryKey, legacyKey, fallback) => {
     if (typeof w[primaryKey] === 'number') return w[primaryKey];
@@ -1547,29 +1635,47 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
   const regMult = algorithmInsight.regimeMultipliers || {};
   const mult = (k) => (typeof regMult[k] === 'number' ? regMult[k] : 1.0);
 
-  // Dragon-Shield Suppression: when an active Dragon (>= 3 consecutive draws) is running,
-  // zero out blind mean-reversion (clusterParity & omissionRev) so we NEVER fight Dragons,
-  // while elevating empirical streak survival & EWMA velocity.
+  // Compute 20-draw contiguous Lag-1 repetition rate to detect active Ping-Pong / Chop waves
+  const curSeg = splitContiguousSegments(historyList, 60)[0] || [];
+  const curChron20 = [...curSeg].slice(0, 22).reverse().map(d => classifyNumber(d.number)[field]);
+  let lag1Same20 = 0, lag1Tot20 = 0;
+  for (let i = 1; i < curChron20.length; i++) {
+    lag1Tot20++;
+    if (curChron20[i] === curChron20[i - 1]) lag1Same20++;
+  }
+  const lag1Rate20 = lag1Tot20 > 0 ? lag1Same20 / lag1Tot20 : 0.50;
+
+  // Dual Symmetric Regime Shields:
+  // 1) Dragon Shield (streak >= 3): mutes mean reversion (clusterParity & omissionRev = 0x) & elevates streak survival + EWMA.
+  // 2) Chop / Ping-Pong Shield (streak <= 2 & alternation wave): damps momentum trend followers & elevates pattern/ML models.
   const streakCount = aux.streakCount || algorithmInsight.streakCount || 0;
   const streakSide = aux.streakSide || algorithmInsight.streakType || valA;
+  const pingPongLen = algorithmInsight.pingPongLen || 1;
   const isDragonActive = streakCount >= 3;
-  const revDragonMult = isDragonActive ? 0.0 : 1.0;
-  const dragonSignalMult = isDragonActive ? 1.65 : 1.0;
-  const ewmaDragonMult = isDragonActive ? 1.25 : 1.0;
+  const isChopRegime = !isDragonActive && (pingPongLen >= 4 || (lag1Tot20 >= 12 && lag1Rate20 <= 0.38));
 
-  // Calibrated empirical priors validated across 1,978 clean contiguous draws (BS + OE + Dragon regimes)
+  const revRegimeMult = isDragonActive ? 0.0 : (isChopRegime ? 1.25 : 1.0);
+  const rollRegimeMult = isChopRegime ? 0.35 : 1.0;
+  const ewmaRegimeMult = isDragonActive ? 1.25 : (isChopRegime ? 0.50 : 1.0);
+  const poisRegimeMult = isDragonActive ? 0.50 : (isChopRegime ? 0.55 : 1.0);
+  const dragonSignalMult = isDragonActive ? 1.65 : (isChopRegime ? 1.15 : 1.0);
+  const markovChopMult = isChopRegime ? 1.25 : 1.0;
+  const ngramChopMult = isChopRegime ? 1.25 : 1.0;
+  const mlChopMult = (isChopRegime && isBS) ? 1.35 : 1.0;
+
+  // Calibrated empirical priors + ALL-11 trailing leaderboard multipliers + symmetric regime shields
   const subModels = [
     { key: 'DecayedBayesDigit', sigKey: 'bayesianTrans', res: mDecayedBayes, weight: resolveW('bayesianTrans', 'DecayedBayesDigit', 1.35) * mult('bayesianTrans') },
-    { key: 'RollingWindow', sigKey: 'rollingTrend', res: mRoll, weight: resolveW('rollingTrend', 'RollingWindow', 1.05) * mult('rollingTrend') },
-    { key: 'ExponentiallyWeighted', sigKey: 'ewma', res: mEWMA, weight: resolveW('ewma', 'ExponentiallyWeighted', 0.95) * mult('ewma') * ewmaDragonMult },
-    { key: 'PoissonWaitingTimes', sigKey: 'poissonWait', res: mPoiss, weight: resolveW('poissonWait', 'PoissonWaitingTimes', 0.45) * mult('poissonWait') * (isDragonActive ? 0.5 : 1.0) },
-    { key: 'MarkovTransition', sigKey: 'markov2', res: mMarkov, weight: resolveW('markov2', 'MarkovTransition', 0.90) * mult('markov2') },
-    { key: 'StreakSurvivalHazard', sigKey: 'dragonTrend', res: aux.dragonTrend, weight: resolveW('dragonTrend', null, 0.80) * dragonSignalMult },
-    { key: 'WindowReversion30', sigKey: 'clusterParity', res: mRev30, weight: resolveW('clusterParity', 'WindowReversion30', 0.60) * mult('clusterParity') * revDragonMult },
-    { key: 'OmissionZReversion', sigKey: 'omissionRev', res: aux.omissionRev, weight: resolveW('omissionRev', 'OmissionZReversion', 0.35) * mult('omissionRev') * revDragonMult },
-    { key: 'PatternSequence', sigKey: 'nGram', res: mPat, weight: resolveW('nGram', 'PatternSequence', 0.20) },
-    { key: 'DecisionTreeEnsemble', sigKey: 'decisionTree', res: mDT, weight: resolveW('decisionTree', 'DecisionTreeEnsemble', 0.15) },
-    { key: 'RegularizedLogisticML', sigKey: 'logisticML', res: mML, weight: resolveW('logisticML', 'RegularizedLogisticML', 0.10) },
+    { key: 'RollingWindow', sigKey: 'rollingTrend', res: mRoll, weight: resolveW('rollingTrend', 'RollingWindow', 1.05) * mult('rollingTrend') * rollRegimeMult },
+    { key: 'ExponentiallyWeighted', sigKey: 'ewma', res: mEWMA, weight: resolveW('ewma', 'ExponentiallyWeighted', 0.95) * mult('ewma') * ewmaRegimeMult },
+    { key: 'PoissonWaitingTimes', sigKey: 'poissonWait', res: mPoiss, weight: resolveW('poissonWait', 'PoissonWaitingTimes', 0.45) * mult('poissonWait') * poisRegimeMult },
+    { key: 'MarkovTransition', sigKey: 'markov2', res: mMarkov, weight: resolveW('markov2', 'MarkovTransition', 0.90) * mult('markov2') * markovChopMult },
+    { key: 'StreakSurvivalHazard', sigKey: 'dragonTrend', res: aux.dragonTrend, weight: resolveW('dragonTrend', null, 0.80) * mult('dragonTrend') * dragonSignalMult },
+    { key: 'WindowReversion30', sigKey: 'clusterParity', res: mRev30, weight: resolveW('clusterParity', 'WindowReversion30', 0.60) * mult('clusterParity') * revRegimeMult },
+    { key: 'OmissionZReversion', sigKey: 'omissionRev', res: aux.omissionRev, weight: resolveW('omissionRev', 'OmissionZReversion', 0.35) * mult('omissionRev') * revRegimeMult },
+    { key: 'PatternSequence', sigKey: 'nGram', res: mPat, weight: resolveW('nGram', 'PatternSequence', 0.20) * mult('nGram') * ngramChopMult },
+    { key: 'DecisionTreeEnsemble', sigKey: 'decisionTree', res: mDT, weight: resolveW('decisionTree', 'DecisionTreeEnsemble', 0.15) * mult('decisionTree') },
+    { key: 'RegularizedLogisticML', sigKey: 'logisticML', res: mML, weight: resolveW('logisticML', 'RegularizedLogisticML', 0.10) * mult('logisticML') * mlChopMult },
     { key: 'HistoricalFrequency', sigKey: null, res: mHist, weight: resolveW('HistoricalFrequency', 'omissionBaseline', 0.0) },
     { key: 'BayesianBetaBinomial', sigKey: null, res: mBayes, weight: resolveW('BayesianBetaBinomial', 'bayesianBeta', 0.0) },
     { key: 'StatisticalBaseline', sigKey: null, res: mBase, weight: resolveW('StatisticalBaseline', 'baseline', 0.0) }
@@ -1612,6 +1718,7 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
   algorithmInsight.entropy = entropy;
   algorithmInsight.dragonShieldActive = isDragonActive;
   algorithmInsight.dragonAligned = dragonAligned;
+  algorithmInsight.chopShieldActive = isChopRegime;
 
   let prediction;
   if (rawDelta < 1e-9 && historyList && historyList.length > 0) {
@@ -1635,16 +1742,16 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
 
   const signals = {
     bayesianTrans: toSig(mDecayedBayes, resolveW('bayesianTrans', 'DecayedBayesDigit', 1.35) * mult('bayesianTrans')),
-    rollingTrend: toSig(mRoll, resolveW('rollingTrend', 'RollingWindow', 1.05) * mult('rollingTrend')),
-    ewma: toSig(mEWMA, resolveW('ewma', 'ExponentiallyWeighted', 0.95) * mult('ewma') * ewmaDragonMult),
-    poissonWait: toSig(mPoiss, resolveW('poissonWait', 'PoissonWaitingTimes', 0.45) * mult('poissonWait') * (isDragonActive ? 0.5 : 1.0)),
-    markov2: toSig(mMarkov, resolveW('markov2', 'MarkovTransition', 0.90) * mult('markov2')),
-    dragonTrend: toSig(aux.dragonTrend, resolveW('dragonTrend', null, 0.80) * dragonSignalMult),
-    clusterParity: toSig(mRev30, resolveW('clusterParity', 'WindowReversion30', 0.60) * mult('clusterParity') * revDragonMult),
-    omissionRev: toSig(aux.omissionRev, resolveW('omissionRev', 'OmissionZReversion', 0.35) * mult('omissionRev') * revDragonMult),
-    nGram: toSig(mPat, resolveW('nGram', 'PatternSequence', 0.20)),
-    decisionTree: toSig(mDT, resolveW('decisionTree', 'DecisionTreeEnsemble', 0.15)),
-    logisticML: toSig(mML, resolveW('logisticML', 'RegularizedLogisticML', 0.10))
+    rollingTrend: toSig(mRoll, resolveW('rollingTrend', 'RollingWindow', 1.05) * mult('rollingTrend') * rollRegimeMult),
+    ewma: toSig(mEWMA, resolveW('ewma', 'ExponentiallyWeighted', 0.95) * mult('ewma') * ewmaRegimeMult),
+    poissonWait: toSig(mPoiss, resolveW('poissonWait', 'PoissonWaitingTimes', 0.45) * mult('poissonWait') * poisRegimeMult),
+    markov2: toSig(mMarkov, resolveW('markov2', 'MarkovTransition', 0.90) * mult('markov2') * markovChopMult),
+    dragonTrend: toSig(aux.dragonTrend, resolveW('dragonTrend', null, 0.80) * mult('dragonTrend') * dragonSignalMult),
+    clusterParity: toSig(mRev30, resolveW('clusterParity', 'WindowReversion30', 0.60) * mult('clusterParity') * revRegimeMult),
+    omissionRev: toSig(aux.omissionRev, resolveW('omissionRev', 'OmissionZReversion', 0.35) * mult('omissionRev') * revRegimeMult),
+    nGram: toSig(mPat, resolveW('nGram', 'PatternSequence', 0.20) * mult('nGram') * ngramChopMult),
+    decisionTree: toSig(mDT, resolveW('decisionTree', 'DecisionTreeEnsemble', 0.15) * mult('decisionTree')),
+    logisticML: toSig(mML, resolveW('logisticML', 'RegularizedLogisticML', 0.10) * mult('logisticML') * mlChopMult)
   };
 
   return {
@@ -1735,7 +1842,7 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     rawDelta: Math.round(rawDelta * 10000) / 100,
     entropy,
     evidenceLevel,
-    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v6' : 'DeepContiguousEnsemble_v6',
+    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v8' : 'DeepContiguousEnsemble_v8',
     modelAgreement: `${agreementCount}/${numActive}`,
     observationsUsed: historyList?.length || 0,
     digitForecast,
@@ -1772,65 +1879,54 @@ export function modelDecisionTreeEnsemble(historyList, field = 'bigSmall') {
   const valA = isBS ? 'BIG' : 'ODD';
   const valB = isBS ? 'SMALL' : 'EVEN';
 
-  const curContig = splitContiguousSegments(historyList, 150)[0] || [];
-  const scoped = curContig.length >= 15 ? curContig : normalizeHistoryDesc(historyList, 120);
+  const curContig = splitContiguousSegments(historyList, 120)[0] || [];
+  const scoped = curContig.length >= 15 ? curContig : normalizeHistoryDesc(historyList, 60);
   if (scoped.length < 15) {
     return { model: 'DecisionTreeEnsemble', probA: 0.50, probB: 0.50, choice: valA, confidence: 50.0 };
   }
 
-  const chron = [...scoped].reverse();
+  const chron = [...scoped].slice(0, 60).reverse();
   const N = chron.length;
 
-  // Build decision stumps on historical transitions
+  // Weighted gradient stumps prioritizing recent 25 contiguous transitions over stale earlier tail
   let lag1SameCount = 0, lag1Total = 0;
-  let streakBreakCount = 0, streakTotal = 0;
+  let streakContCount = 0, streakTotal = 0;
   let pingPongContCount = 0, pingPongTotal = 0;
 
   for (let i = 2; i < N - 1; i++) {
+    const rw = i >= N - 25 ? 1.5 : 0.8;
     const prev = classifyNumber(chron[i].number)[field];
     const prevPrev = classifyNumber(chron[i - 1].number)[field];
     const next = classifyNumber(chron[i + 1].number)[field];
 
-    // Stump 1: 1-Lag Momentum
-    lag1Total++;
-    if (next === prev) lag1SameCount++;
+    lag1Total += rw;
+    if (next === prev) lag1SameCount += rw;
 
-    // Stump 2: Streak Exhaustion (Streak >= 3)
     if (prev === prevPrev) {
-      streakTotal++;
-      if (next !== prev) streakBreakCount++;
-    }
-
-    // Stump 3: Alternation continuation
-    if (prev !== prevPrev) {
-      pingPongTotal++;
-      if (next !== prev) pingPongContCount++;
+      streakTotal += rw;
+      if (next === prev) streakContCount += rw;
+    } else {
+      pingPongTotal += rw;
+      if (next !== prev) pingPongContCount += rw;
     }
   }
 
   const currentLag1 = classifyNumber(historyList[0].number)[field];
   const currentLag2 = historyList.length > 1 ? classifyNumber(historyList[1].number)[field] : currentLag1;
 
-  const pLag1Same = lag1Total >= 5 ? (lag1SameCount + 2) / (lag1Total + 4) : 0.50;
-  const pStreakBreak = streakTotal >= 5 ? (streakBreakCount + 2) / (streakTotal + 4) : 0.50;
-  const pPingPongCont = pingPongTotal >= 5 ? (pingPongContCount + 2) / (pingPongTotal + 4) : 0.50;
+  const pLag1Same = (lag1SameCount + 8) / (lag1Total + 16);
+  const pStreakCont = (streakContCount + 6) / (streakTotal + 12);
+  const pPingPongCont = (pingPongContCount + 6) / (pingPongTotal + 12);
 
   let scoreA = 0.50;
-  const isCurrentlyStreak = currentLag1 === currentLag2;
-
-  if (isCurrentlyStreak) {
-    // Current streak: evaluate continuation vs break
-    const pCont = 1 - pStreakBreak;
-    scoreA = currentLag1 === valA ? pCont : (1 - pCont);
+  if (currentLag1 === currentLag2) {
+    scoreA = currentLag1 === valA ? pStreakCont : (1 - pStreakCont);
   } else {
-    // Current ping-pong step
-    const pCont = pPingPongCont;
-    scoreA = currentLag1 === valA ? (1 - pCont) : pCont;
+    scoreA = currentLag1 === valA ? (1 - pPingPongCont) : pPingPongCont;
   }
 
-  // Blend with lag1 base rate
   const pLagA = currentLag1 === valA ? pLag1Same : (1 - pLag1Same);
-  const probA = Math.max(0.35, Math.min(0.65, scoreA * 0.60 + pLagA * 0.40));
+  const probA = Math.max(0.40, Math.min(0.60, scoreA * 0.65 + pLagA * 0.35));
   const probB = 1 - probA;
   const choice = probA >= 0.50 ? valA : valB;
   const confidence = Math.round(Math.max(probA, probB) * 1000) / 10;

@@ -106,32 +106,24 @@ const STORAGE_KEY_TRANSITION = 'wingo_bayesian_transition_matrix_v4';
 let nodeLearnedWeights = null;
 let nodeBayesianMatrix = null;
 
-const DEFAULT_LEARNED_WEIGHTS = {
-  engineVersion: 'v7-dragon-shield',
-  bayesianTrans: 1.35,  // Contiguous exponentially decayed 10x10 Dirichlet digit transitions (#1 across 2,135 draws)
-  rollingTrend: 1.05,   // Fast 16-draw contiguous rolling momentum (low pre/post-Dragon lag)
-  ewma: 0.95,           // Responsive EWMA-0.10 session velocity (boosted during Dragons)
-  markov2: 0.90,        // Contiguous shrinkage Order-1/2 Markov (balanced prior prevents noise chasing)
-  dragonTrend: 0.80,    // Multi-segment empirical streak-survival hazard (no 2-sample oscillation)
-  clusterParity: 0.60,  // Contiguous 30-draw mean reversion (muted automatically during 3+ Dragons)
-  poissonWait: 0.45,    // Dragon-safe Poisson hazard (no Gambler's Fallacy inversion against Dragons)
-  omissionRev: 0.35,    // Contiguous 50-draw Z-score reversion (muted automatically during 3+ Dragons)
+const MODEL_BASE_PRIORS = {
+  bayesianTrans: 1.35,  // Contiguous exponentially decayed 10x10 Dirichlet digit transitions
+  rollingTrend: 1.05,   // Fast 16-draw contiguous rolling momentum (chop-damped automatically)
+  ewma: 0.95,           // Responsive EWMA-0.10 session velocity (boosted on Dragons, damped on Chop)
+  markov2: 0.90,        // Contiguous shrinkage Order-1/2 Markov
+  dragonTrend: 0.80,    // Multi-segment empirical streak-survival hazard
+  clusterParity: 0.60,  // Contiguous 30-draw mean reversion (muted 0x during Dragons, boosted on Chop)
+  poissonWait: 0.45,    // Dragon-safe Poisson hazard (no Gambler's Fallacy inversion)
+  omissionRev: 0.35,    // Contiguous 50-draw Z-score reversion (muted 0x during Dragons, boosted on Chop)
   nGram: 0.20,          // Contiguous 2-gram sequence conditioning
-  decisionTree: 0.15,   // Contiguous Gradient Decision Stumps
-  logisticML: 0.10,     // Damped L2 Regularized Machine Learning Classifier
+  decisionTree: 0.15,   // Recent-weighted Contiguous Gradient Decision Stumps
+  logisticML: 0.10,     // Contiguous L2 Regularized Machine Learning Classifier
   crowdLiquidity: 0.00, // Strictly disabled (external pool data is unavailable)
-  fourierCycle: 0.00,   // Strictly disabled (synthetic sine phase removed)
-  learningRounds: 0,
-  winScore: 0,
-  lossScore: 0,
-  accuracyHistory: [],
-  recentAccuracy: 50.0,
-  lastTrainedIssue: '',
-  lastTrainedByGame: {},
-  recentLearningReceipts: [],
-  dailyRoundsTrained: 0,
-  trainedDate: new Date().toISOString().slice(0, 10),
-  modelStats: {
+  fourierCycle: 0.00    // Strictly disabled (synthetic sine phase removed)
+};
+
+function createEmptyModelStats() {
+  return {
     crowdLiquidity: { wins: 0, total: 0 },
     rollingTrend: { wins: 0, total: 0 },
     ewma: { wins: 0, total: 0 },
@@ -145,29 +137,86 @@ const DEFAULT_LEARNED_WEIGHTS = {
     decisionTree: { wins: 0, total: 0 },
     poissonWait: { wins: 0, total: 0 },
     fourierCycle: { wins: 0, total: 0 }
+  };
+}
+
+function createEmptyEbStats() {
+  const obj = {};
+  for (const k of Object.keys(MODEL_BASE_PRIORS)) {
+    if (MODEL_BASE_PRIORS[k] > 0) obj[k] = { gainSum: 0, nEff: 0 };
+  }
+  return obj;
+}
+
+function createDefaultFieldWeights() {
+  return { ...MODEL_BASE_PRIORS };
+}
+
+const DEFAULT_LEARNED_WEIGHTS = {
+  engineVersion: 'v8-adaptive-bayes',
+  activeField: 'bigSmall',
+  ...MODEL_BASE_PRIORS,
+  weightsByField: {
+    bigSmall: createDefaultFieldWeights(),
+    oddEven: createDefaultFieldWeights()
   },
+  ebStatsByField: {
+    bigSmall: createEmptyEbStats(),
+    oddEven: createEmptyEbStats()
+  },
+  learningRounds: 0,
+  winScore: 0,
+  lossScore: 0,
+  accuracyHistory: [],
+  recentAccuracy: 50.0,
+  lastTrainedIssue: '',
+  lastTrainedByGame: {},
+  lastTrainedByFieldGame: {},
+  recentLearningReceipts: [],
+  dailyRoundsTrained: 0,
+  trainedDate: new Date().toISOString().slice(0, 10),
+  modelStats: createEmptyModelStats(),
   lastUpdated: Date.now()
 };
 
 function normalizeLoadedWeights(raw) {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_LEARNED_WEIGHTS };
-  // Migrate pre-v7 stale weights onto calibrated Dragon-Shield priors while retaining training receipts/counts
-  if (raw.engineVersion !== 'v7-dragon-shield') {
+  // Migrate pre-v8 stale/whipsaw weights onto Empirical-Bayes v8 priors while keeping learning receipts & counters
+  if (raw.engineVersion !== 'v8-adaptive-bayes') {
     return {
       ...DEFAULT_LEARNED_WEIGHTS,
+      weightsByField: {
+        bigSmall: createDefaultFieldWeights(),
+        oddEven: createDefaultFieldWeights()
+      },
+      ebStatsByField: {
+        bigSmall: createEmptyEbStats(),
+        oddEven: createEmptyEbStats()
+      },
       learningRounds: raw.learningRounds || 0,
       dailyRoundsTrained: raw.dailyRoundsTrained || 0,
       trainedDate: raw.trainedDate || DEFAULT_LEARNED_WEIGHTS.trainedDate,
       lastTrainedIssue: raw.lastTrainedIssue || '',
       lastTrainedByGame: (raw.lastTrainedByGame && typeof raw.lastTrainedByGame === 'object') ? { ...raw.lastTrainedByGame } : {},
+      lastTrainedByFieldGame: {},
       recentLearningReceipts: Array.isArray(raw.recentLearningReceipts) ? raw.recentLearningReceipts.slice(0, 12) : [],
+      modelStats: createEmptyModelStats(),
       lastUpdated: raw.lastUpdated || Date.now()
     };
   }
   return {
     ...DEFAULT_LEARNED_WEIGHTS,
     ...raw,
-    modelStats: { ...DEFAULT_LEARNED_WEIGHTS.modelStats, ...(raw.modelStats || {}) }
+    weightsByField: {
+      bigSmall: { ...createDefaultFieldWeights(), ...(raw.weightsByField?.bigSmall || {}) },
+      oddEven: { ...createDefaultFieldWeights(), ...(raw.weightsByField?.oddEven || {}) }
+    },
+    ebStatsByField: {
+      bigSmall: { ...createEmptyEbStats(), ...(raw.ebStatsByField?.bigSmall || {}) },
+      oddEven: { ...createEmptyEbStats(), ...(raw.ebStatsByField?.oddEven || {}) }
+    },
+    lastTrainedByFieldGame: (raw.lastTrainedByFieldGame && typeof raw.lastTrainedByFieldGame === 'object') ? { ...raw.lastTrainedByFieldGame } : {},
+    modelStats: { ...createEmptyModelStats(), ...(raw.modelStats || {}) }
   };
 }
 
@@ -282,59 +331,107 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   if (!lastPredictions || !actualDraw) return getLearnedWeights();
   const weights = getLearnedWeights();
 
-  const issueStr = String(actualDraw.issueNumber || '');
-  const gamePrefix = issueStr.length >= 13 ? issueStr.slice(8, 13) : 'default';
-  const prevIssueForGame = weights.lastTrainedByGame?.[gamePrefix] ??
-    ((gamePrefix === '10005' || gamePrefix === 'default') ? weights.lastTrainedIssue : '');
-
-  // Prevent duplicate training on the exact same round within the same game
-  if (issueStr && prevIssueForGame === issueStr) {
-    return weights;
-  }
-
   const actualClass = classifyNumber(actualDraw.number);
-  const lambda = 0.04; // Balanced L2 shrinkage preventing wild single-streak whipsaw while allowing regime adaptation
-
-  const signals = lastPredictions.signals || {};
   const actualBS = actualClass.bigSmall;
   const actualOE = actualClass.oddEven;
   const resolvedTargetType = lastPredictions.targetType === 'oddEven' ? 'oddEven' : 'bigSmall';
   const targetField = resolvedTargetType === 'bigSmall' ? actualBS : actualOE;
   const valA = resolvedTargetType === 'bigSmall' ? 'BIG' : 'ODD';
   const actualBinary = targetField === valA ? 1.0 : 0.0;
+
+  const issueStr = String(actualDraw.issueNumber || '');
+  const gamePrefix = issueStr.length >= 13 ? issueStr.slice(8, 13) : 'default';
+  const fieldGameKey = `${resolvedTargetType}_${gamePrefix}`;
+  if (!weights.lastTrainedByFieldGame || typeof weights.lastTrainedByFieldGame !== 'object') {
+    weights.lastTrainedByFieldGame = {};
+  }
+  const prevIssueForFieldGame = weights.lastTrainedByFieldGame[fieldGameKey] ??
+    (resolvedTargetType === 'bigSmall'
+      ? (weights.lastTrainedByGame?.[gamePrefix] ?? ((gamePrefix === '10005' || gamePrefix === 'default') ? weights.lastTrainedIssue : ''))
+      : '');
+
+  // Prevent duplicate training on the exact same round for the same field+game
+  if (issueStr && prevIssueForFieldGame === issueStr) {
+    return weights;
+  }
+
+  if (!weights.weightsByField || typeof weights.weightsByField !== 'object') {
+    weights.weightsByField = { bigSmall: createDefaultFieldWeights(), oddEven: createDefaultFieldWeights() };
+  }
+  if (!weights.weightsByField[resolvedTargetType]) {
+    weights.weightsByField[resolvedTargetType] = createDefaultFieldWeights();
+  }
+  if (!weights.ebStatsByField || typeof weights.ebStatsByField !== 'object') {
+    weights.ebStatsByField = { bigSmall: createEmptyEbStats(), oddEven: createEmptyEbStats() };
+  }
+  if (!weights.ebStatsByField[resolvedTargetType]) {
+    weights.ebStatsByField[resolvedTargetType] = createEmptyEbStats();
+  }
+
+  const fieldWeights = weights.weightsByField[resolvedTargetType];
+  const fieldEbStats = weights.ebStatsByField[resolvedTargetType];
+
+  // Soft-decay stale EB memory on multi-draw session gaps so yesterday's regime doesn't poison fresh Chop/Dragon sessions
+  if (issueStr && prevIssueForFieldGame) {
+    try {
+      const gapDiff = BigInt(issueStr) - BigInt(prevIssueForFieldGame);
+      if (gapDiff > 1n) {
+        for (const mk of Object.keys(fieldEbStats)) {
+          if (fieldEbStats[mk]) {
+            fieldEbStats[mk].gainSum = Math.round((fieldEbStats[mk].gainSum || 0) * 0.25 * 100000) / 100000;
+            fieldEbStats[mk].nEff = Math.round((fieldEbStats[mk].nEff || 0) * 0.25 * 10000) / 10000;
+          }
+        }
+      }
+    } catch {}
+  }
+
+  const ebDecay = 0.95; // ~20-round responsive session memory forgets dead regimes fast without coinflip whipsaw
+  const ebEta = 8.0;
+  const signals = lastPredictions.signals || {};
   const weightChanges = [];
 
-  // 1. Update Predictive Models via Brier-Loss Hedge + Gentle Directional Adaptation
+  // 1. Update Predictive Models via Empirical-Bayes Decayed Brier-Skill (isolating BS vs OE, skipping 0x muted models)
   const evaluate = (modelKey, sigObjOrChoice) => {
     if (!sigObjOrChoice) return;
     const predVal = typeof sigObjOrChoice === 'string' ? sigObjOrChoice : sigObjOrChoice.choice;
     if (!predVal || predVal === 'NEUTRAL') return;
 
-    const baseW = DEFAULT_LEARNED_WEIGHTS[modelKey] !== undefined ? DEFAULT_LEARNED_WEIGHTS[modelKey] : 1.0;
+    const baseW = MODEL_BASE_PRIORS[modelKey] !== undefined ? MODEL_BASE_PRIORS[modelKey] : 1.0;
     if (baseW === 0.0) {
+      fieldWeights[modelKey] = 0.0;
       weights[modelKey] = 0.0;
       return;
     }
 
-    const isCorrect = predVal === targetField;
-    const currentW = weights[modelKey] !== undefined ? weights[modelKey] : baseW;
-
-    let newW = currentW;
-    if (typeof sigObjOrChoice === 'object' && typeof sigObjOrChoice.a === 'number') {
-      const pModelA = Math.max(0.05, Math.min(0.95, sigObjOrChoice.a / 100));
-      const brierErr = Math.pow(pModelA - actualBinary, 2);
-      newW = currentW * Math.exp(-0.35 * (brierErr - 0.25));
-      newW *= isCorrect ? 1.04 : 0.96;
-      if (isCorrect) weights.winScore++;
-      else weights.lossScore++;
-    } else {
-      newW = currentW * (isCorrect ? 1.05 : 0.95);
-      if (isCorrect) weights.winScore++;
-      else weights.lossScore++;
+    // Never reward or penalize models that were muted (weight === 0, e.g., reversion models during Dragon Shield)
+    if (typeof sigObjOrChoice === 'object' && typeof sigObjOrChoice.weight === 'number' && sigObjOrChoice.weight <= 0.001) {
+      return;
     }
 
-    newW = (1 - lambda) * newW + lambda * baseW;
-    const boundedW = Math.max(0.10, Math.min(3.00, Math.round(newW * 100) / 100));
+    const isCorrect = predVal === targetField;
+    const currentW = fieldWeights[modelKey] !== undefined ? fieldWeights[modelKey] : baseW;
+
+    const pModelA = (typeof sigObjOrChoice === 'object' && typeof sigObjOrChoice.a === 'number')
+      ? Math.max(0.05, Math.min(0.95, sigObjOrChoice.a / 100))
+      : (predVal === valA ? 0.54 : 0.46);
+    const brierErr = Math.pow(pModelA - actualBinary, 2);
+    const brierGain = 0.25 - brierErr;
+
+    if (!fieldEbStats[modelKey]) fieldEbStats[modelKey] = { gainSum: 0, nEff: 0 };
+    const st = fieldEbStats[modelKey];
+    st.gainSum = Math.round(((st.gainSum || 0) * ebDecay + brierGain) * 100000) / 100000;
+    st.nEff = Math.round(((st.nEff || 0) * ebDecay + 1.0) * 10000) / 10000;
+
+    // Empirical Bayes shrinkage (+15 pseudo-observations): bounded [0.75, 1.35] prevents erratic whipsaw
+    const ebSkill = st.gainSum / (st.nEff + 15.0);
+    const ebMult = Math.max(0.75, Math.min(1.35, Math.exp(ebSkill * ebEta)));
+    const boundedW = Math.max(0.08, Math.min(2.50, Math.round(baseW * ebMult * 100) / 100));
+
+    if (isCorrect) weights.winScore++;
+    else weights.lossScore++;
+
+    fieldWeights[modelKey] = boundedW;
     weights[modelKey] = boundedW;
     weightChanges.push({
       model: modelKey,
@@ -344,7 +441,7 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
       wasCorrect: isCorrect
     });
 
-    if (!weights.modelStats) weights.modelStats = {};
+    if (!weights.modelStats) weights.modelStats = createEmptyModelStats();
     if (!weights.modelStats[modelKey]) weights.modelStats[modelKey] = { wins: 0, total: 0 };
     weights.modelStats[modelKey].total++;
     if (isCorrect) weights.modelStats[modelKey].wins++;
@@ -363,6 +460,7 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   if (signals.decisionTree) evaluate('decisionTree', signals.decisionTree);
   if (signals.logisticML) evaluate('logisticML', signals.logisticML);
   if (signals.fourierCycle) evaluate('fourierCycle', signals.fourierCycle);
+  weights.activeField = resolvedTargetType;
 
   // 2. Rolling Accuracy Tracking (Only for Confirmed Settled Bets, NEVER for Skips/Abstentions)
   const isSkip = lastPredictions.action === 'NO_CLEAR_SIGNAL' ||
@@ -380,24 +478,31 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     weights.recentAccuracy = Math.round((rollingWins / weights.accuracyHistory.length) * 1000) / 10;
   }
 
-  // 3. 24/7 Daily Intraday Training Counter (2,880 rounds/day)
+  // 3. 24/7 Daily Intraday Training Counter (2,880 rounds/day — deduplicated per physical draw across fields)
+  const alreadyRecordedPhysicalDraw = Boolean(issueStr && weights.lastTrainedByGame?.[gamePrefix] === issueStr);
   const todayStr = new Date().toISOString().slice(0, 10);
-  if (weights.trainedDate !== todayStr) {
-    weights.trainedDate = todayStr;
-    weights.dailyRoundsTrained = 1;
-  } else {
-    weights.dailyRoundsTrained = (weights.dailyRoundsTrained || 0) + 1;
+  if (!alreadyRecordedPhysicalDraw) {
+    if (weights.trainedDate !== todayStr) {
+      weights.trainedDate = todayStr;
+      weights.dailyRoundsTrained = 1;
+    } else {
+      weights.dailyRoundsTrained = (weights.dailyRoundsTrained || 0) + 1;
+    }
+    weights.learningRounds++;
   }
 
   if (issueStr) {
-    weights.lastTrainedIssue = issueStr;
-    if (!weights.lastTrainedByGame || typeof weights.lastTrainedByGame !== 'object') {
-      weights.lastTrainedByGame = {};
+    weights.lastTrainedByFieldGame[fieldGameKey] = issueStr;
+    if (resolvedTargetType === 'bigSmall' || !alreadyRecordedPhysicalDraw) {
+      weights.lastTrainedIssue = issueStr;
+      if (!weights.lastTrainedByGame || typeof weights.lastTrainedByGame !== 'object') {
+        weights.lastTrainedByGame = {};
+      }
+      weights.lastTrainedByGame[gamePrefix] = issueStr;
     }
-    weights.lastTrainedByGame[gamePrefix] = issueStr;
   }
 
-  // 4. Update Bayesian 10x10 Transition Matrix with Dirichlet conjugate update (once per draw)
+  // 4. Update Bayesian 10x10 Transition Matrix ONLY once per strictly contiguous draw transition (never cross-gap)
   let prevNum = lastPredictions.lastDrawnNumber !== undefined && lastPredictions.lastDrawnNumber !== null
     ? parseInt(lastPredictions.lastDrawnNumber, 10)
     : NaN;
@@ -406,9 +511,14 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     prevNum = parseInt(lastPredictions.rawDraw.previousNumber, 10);
   }
 
+  let isContiguousMatrixStep = true;
+  if (issueStr && lastPredictions.targetIssue && String(lastPredictions.targetIssue) !== issueStr) {
+    isContiguousMatrixStep = false;
+  }
+
   const currNum = actualClass.number;
   let matrixUpdate = null;
-  if (!isNaN(prevNum) && !isNaN(currNum) && prevNum >= 0 && prevNum <= 9 && currNum >= 0 && currNum <= 9) {
+  if (!alreadyRecordedPhysicalDraw && isContiguousMatrixStep && !isNaN(prevNum) && !isNaN(currNum) && prevNum >= 0 && prevNum <= 9 && currNum >= 0 && currNum <= 9) {
     const matrix = getBayesianTransitionMatrix();
     if (matrix && matrix[prevNum]) {
       matrix[prevNum][currNum] = (matrix[prevNum][currNum] || 0) + 1;
@@ -416,8 +526,6 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
       matrixUpdate = `${prevNum}->${currNum}`;
     }
   }
-
-  weights.learningRounds++;
   weights.lastUpdated = Date.now();
 
   // 5. Record Post-Round Algorithm Learning Receipt (transparent feedback of what changed after each draw)
@@ -495,12 +603,16 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
 
   const latestIssueStr = String(chronological[chronological.length - 1]?.issueNumber || '');
   const gamePrefix = latestIssueStr.length >= 13 ? latestIssueStr.slice(8, 13) : 'default';
-  const lastTrained = weights.lastTrainedByGame?.[gamePrefix] ??
-    ((gamePrefix === '10005' || gamePrefix === 'default') ? weights.lastTrainedIssue : '');
+  const resolvedField = targetType === 'oddEven' ? 'oddEven' : 'bigSmall';
+  const fieldGameKey = `${resolvedField}_${gamePrefix}`;
+  const lastTrained = weights.lastTrainedByFieldGame?.[fieldGameKey] ??
+    (resolvedField === 'bigSmall'
+      ? (weights.lastTrainedByGame?.[gamePrefix] ?? ((gamePrefix === '10005' || gamePrefix === 'default') ? weights.lastTrainedIssue : ''))
+      : '');
 
   let untrainedDraws = [];
   if (!lastTrained) {
-    const bootstrapCount = Math.min(chronological.length - 4, 40);
+    const bootstrapCount = Math.min(chronological.length - 4, 80);
     if (bootstrapCount > 0) {
       untrainedDraws = chronological.slice(-bootstrapCount);
     }
@@ -518,13 +630,33 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
     return weights;
   }
 
-  // Cap single-pass catch-up to latest 50 untrained rounds so client responsiveness stays instant
-  const catchupBatch = untrainedDraws.length > 50 ? untrainedDraws.slice(-50) : untrainedDraws;
+  // Catch up Bayesian 10x10 matrix cleanly across ALL contiguous missed transitions beyond the active replay tail
+  if (untrainedDraws.length > 120) {
+    const headMissed = untrainedDraws.slice(0, untrainedDraws.length - 120);
+    let matUpdated = false;
+    for (const draw of headMissed) {
+      const idx = chronological.findIndex(x => x.issueNumber === draw.issueNumber);
+      if (idx < 1) continue;
+      try {
+        if (BigInt(chronological[idx].issueNumber) - BigInt(chronological[idx - 1].issueNumber) !== 1n) continue;
+      } catch { continue; }
+      const from = parseInt(chronological[idx - 1].number, 10);
+      const to = parseInt(draw.number, 10);
+      if (!isNaN(from) && !isNaN(to) && from >= 0 && from <= 9 && to >= 0 && to <= 9) {
+        matrix[from][to] = (matrix[from][to] || 0) + 1;
+        matUpdated = true;
+      }
+    }
+    if (matUpdated) saveBayesianTransitionMatrix(matrix);
+  }
+
+  // Full Ensemble + Empirical-Bayes replay over up to latest 120 contiguous untrained draws
+  const catchupBatch = untrainedDraws.length > 120 ? untrainedDraws.slice(-120) : untrainedDraws;
   for (const draw of catchupBatch) {
     const drawIdx = chronological.findIndex(x => x.issueNumber === draw.issueNumber);
     if (drawIdx < 4) continue;
-    const pastSlice = chronological.slice(0, drawIdx).reverse();
-    const pred = generatePrediction(pastSlice, mode, targetType, weights);
+    const pastSlice = chronological.slice(Math.max(0, drawIdx - 320), drawIdx).reverse();
+    const pred = generatePrediction(pastSlice, mode, resolvedField, weights);
     weights = updateLearningFromOutcome(pred, draw);
   }
 
@@ -938,9 +1070,10 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
   const expectedValue = oddsAnalysis.expectedValue;
   const hasEdge = oddsAnalysis.isValuableOpportunity;
 
-  // 🛡️ MISTAKE-PREVENTION SHIELDS & DRAGON PROTECTION
+  // 🛡️ MISTAKE-PREVENTION SHIELDS & SYMMETRIC DRAGON/CHOP PROTECTION
   const isStreakExhausted = streak.count >= 5;
   const isDragonActive = algorithmInsight.dragonShieldActive || streak.count >= 3;
+  const isChopRegime = Boolean(algorithmInsight.chopShieldActive);
   const isPingPongTrap = analysis.isPingPong && (analysis.pingPongCount >= 4);
   const isUnderperforming = (learnedW.recentAccuracy !== undefined && learnedW.recentAccuracy < 48.0 && (learnedW.accuracyHistory || []).length >= 20);
   const isLowDeltaNoise = rawDeltaPct < 1.2;
@@ -950,8 +1083,8 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     shieldAlert = `🐉 [ड्रैगन शील्ड सक्रिय: ${streak.count}x ${streak.type}] लंबा ड्रैगन जारी है (मीन-रिवर्शन मॉडल 0x शांत) — ड्रैगन के खिलाफ दांव न लगाएं, फ्लैट/सीमित जोखिम रखें!`;
   } else if (isDragonActive) {
     shieldAlert = `🐉 [ड्रैगन सुरक्षा सक्रिय: ${streak.count}x ${streak.type}] रिवर्शन एंटी-ड्रैगन ट्रैप रोका गया — ट्रेंड के साथ सतर्क रहें।`;
-  } else if (isPingPongTrap) {
-    shieldAlert = `🛡️ [शील्ड 2: पिंग-पोंग अस्थिरता] ${analysis.pingPongCount}-स्टेप ऑसिलेशन चरम पर है (रैंडम ब्रेकआउट की संभावना)।`;
+  } else if (isChopRegime || isPingPongTrap) {
+    shieldAlert = `🏓 [पिंग-पोंग / चॉप शील्ड सक्रिय] तेज़ अदला-बदली तरंग में ट्रेंड-फॉलोइंग मॉडल शांत किए गए (ML + मार्कोव प्राथमिकता)।`;
   } else if (isUnderperforming) {
     shieldAlert = `🛡️ [शील्ड 3: सर्किट ब्रेकर एक्टिव] हालिया एक्यूरेसी रिकवरी मोड में है (${learnedW.recentAccuracy}%)। उच्च सर्वसम्मति पर ही दांव लें।`;
   }
@@ -1043,6 +1176,7 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     shields: {
       isStreakExhausted,
       isDragonActive,
+      isChopRegime,
       isPingPongTrap,
       crowdOpposesPrediction: false,
       isUnderperforming,

@@ -1,28 +1,183 @@
 {
   "weights": {
-    "engineVersion": "v7-dragon-shield",
-    "bayesianTrans": 1.34,
-    "rollingTrend": 0.98,
-    "ewma": 0.81,
-    "markov2": 0.86,
-    "dragonTrend": 0.87,
-    "clusterParity": 0.58,
-    "poissonWait": 0.45,
+    "engineVersion": "v8-adaptive-bayes",
+    "activeField": "bigSmall",
+    "bayesianTrans": 1.37,
+    "rollingTrend": 0.95,
+    "ewma": 0.85,
+    "markov2": 0.87,
+    "dragonTrend": 0.77,
+    "clusterParity": 0.6,
+    "poissonWait": 0.44,
     "omissionRev": 0.35,
-    "nGram": 0.17,
-    "decisionTree": 0.16,
-    "logisticML": 0.12,
+    "nGram": 0.19,
+    "decisionTree": 0.15,
+    "logisticML": 0.1,
     "crowdLiquidity": 0,
     "fourierCycle": 0,
-    "learningRounds": 2197,
-    "winScore": 60,
-    "lossScore": 67,
+    "weightsByField": {
+      "bigSmall": {
+        "bayesianTrans": 1.37,
+        "rollingTrend": 0.95,
+        "ewma": 0.85,
+        "markov2": 0.87,
+        "dragonTrend": 0.77,
+        "clusterParity": 0.6,
+        "poissonWait": 0.44,
+        "omissionRev": 0.35,
+        "nGram": 0.19,
+        "decisionTree": 0.15,
+        "logisticML": 0.1,
+        "crowdLiquidity": 0,
+        "fourierCycle": 0
+      },
+      "oddEven": {
+        "bayesianTrans": 1.36,
+        "rollingTrend": 0.97,
+        "ewma": 0.85,
+        "markov2": 0.9,
+        "dragonTrend": 0.8,
+        "clusterParity": 0.61,
+        "poissonWait": 0.44,
+        "omissionRev": 0.35,
+        "nGram": 0.21,
+        "decisionTree": 0.15,
+        "logisticML": 0.1,
+        "crowdLiquidity": 0,
+        "fourierCycle": 0
+      }
+    },
+    "ebStatsByField": {
+      "bigSmall": {
+        "bayesianTrans": {
+          "gainSum": 0.06945,
+          "nEff": 19.5859
+        },
+        "rollingTrend": {
+          "gainSum": -0.41421,
+          "nEff": 18.2586
+        },
+        "ewma": {
+          "gainSum": -0.45671,
+          "nEff": 19.6066
+        },
+        "markov2": {
+          "gainSum": -0.1445,
+          "nEff": 19.5641
+        },
+        "dragonTrend": {
+          "gainSum": -0.18689,
+          "nEff": 19.5859
+        },
+        "clusterParity": {
+          "gainSum": 0.02884,
+          "nEff": 18.6499
+        },
+        "poissonWait": {
+          "gainSum": -0.07443,
+          "nEff": 19.5171
+        },
+        "omissionRev": {
+          "gainSum": 0.03351,
+          "nEff": 18.6491
+        },
+        "nGram": {
+          "gainSum": -0.19827,
+          "nEff": 19.5641
+        },
+        "decisionTree": {
+          "gainSum": 0.03465,
+          "nEff": 19.6066
+        },
+        "logisticML": {
+          "gainSum": -0.06006,
+          "nEff": 19.6066
+        }
+      },
+      "oddEven": {
+        "bayesianTrans": {
+          "gainSum": 0.02913,
+          "nEff": 19.5412
+        },
+        "rollingTrend": {
+          "gainSum": -0.35248,
+          "nEff": 19.1504
+        },
+        "ewma": {
+          "gainSum": -0.48348,
+          "nEff": 19.5641
+        },
+        "markov2": {
+          "gainSum": -0.00849,
+          "nEff": 19.5171
+        },
+        "dragonTrend": {
+          "gainSum": 0.02235,
+          "nEff": 19.4917
+        },
+        "clusterParity": {
+          "gainSum": 0.0484,
+          "nEff": 18.1594
+        },
+        "poissonWait": {
+          "gainSum": -0.13534,
+          "nEff": 19.5412
+        },
+        "omissionRev": {
+          "gainSum": 0.04002,
+          "nEff": 17.7414
+        },
+        "nGram": {
+          "gainSum": 0.19367,
+          "nEff": 19.4917
+        },
+        "decisionTree": {
+          "gainSum": -0.07406,
+          "nEff": 19.5171
+        },
+        "logisticML": {
+          "gainSum": -0.09744,
+          "nEff": 19.5641
+        }
+      }
+    },
+    "learningRounds": 2269,
+    "winScore": 22566,
+    "lossScore": 22434,
     "accuracyHistory": [
-      1,
       0,
       0,
       0,
       1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
       1,
       0,
       0,
@@ -30,884 +185,897 @@
       1,
       1,
       1,
-      1
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0
     ],
-    "recentAccuracy": 61.5,
-    "lastTrainedIssue": "20261208100052292",
+    "recentAccuracy": 40,
+    "lastTrainedIssue": "20261209100050354",
     "lastTrainedByGame": {
-      "10005": "20261208100052292"
+      "10005": "20261209100050354"
+    },
+    "lastTrainedByFieldGame": {
+      "bigSmall_10005": "20261209100050354",
+      "oddEven_10005": "20261209100050352"
     },
     "recentLearningReceipts": [
       {
-        "issueNumber": "20261208100052292",
-        "targetType": "bigSmall",
-        "predicted": "BIG",
-        "predictedNumber": 7,
-        "actual": "BIG",
-        "actualNumber": 7,
-        "isWin": true,
-        "diagnosis": "MODEL_CONVERGENCE: Multi-model statistical confluence correctly captured transition distribution.",
-        "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "7->7",
-        "weightChanges": [
-          {
-            "model": "bayesianTrans",
-            "before": 1.26,
-            "after": 1.34,
-            "delta": 0.08,
-            "wasCorrect": true
-          },
-          {
-            "model": "rollingTrend",
-            "before": 0.92,
-            "after": 0.98,
-            "delta": 0.06,
-            "wasCorrect": true
-          },
-          {
-            "model": "ewma",
-            "before": 0.75,
-            "after": 0.81,
-            "delta": 0.06,
-            "wasCorrect": true
-          },
-          {
-            "model": "markov2",
-            "before": 0.81,
-            "after": 0.86,
-            "delta": 0.05,
-            "wasCorrect": true
-          },
-          {
-            "model": "dragonTrend",
-            "before": 0.82,
-            "after": 0.87,
-            "delta": 0.05,
-            "wasCorrect": true
-          },
-          {
-            "model": "clusterParity",
-            "before": 0.61,
-            "after": 0.58,
-            "delta": -0.03,
-            "wasCorrect": false
-          }
-        ],
-        "recentAccuracy": 61.5,
-        "learningRounds": 2197,
-        "timestamp": 1796756757979
-      },
-      {
-        "issueNumber": "20261208100052291",
-        "targetType": "bigSmall",
-        "predicted": "BIG",
-        "predictedNumber": 5,
-        "actual": "BIG",
-        "actualNumber": 7,
-        "isWin": true,
-        "diagnosis": "MODEL_CONVERGENCE: Multi-model statistical confluence correctly captured transition distribution.",
-        "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "7->7",
-        "weightChanges": [
-          {
-            "model": "bayesianTrans",
-            "before": 1.19,
-            "after": 1.26,
-            "delta": 0.07,
-            "wasCorrect": true
-          },
-          {
-            "model": "rollingTrend",
-            "before": 0.86,
-            "after": 0.92,
-            "delta": 0.06,
-            "wasCorrect": true
-          },
-          {
-            "model": "dragonTrend",
-            "before": 0.88,
-            "after": 0.82,
-            "delta": -0.06,
-            "wasCorrect": false
-          },
-          {
-            "model": "ewma",
-            "before": 0.7,
-            "after": 0.75,
-            "delta": 0.05,
-            "wasCorrect": true
-          },
-          {
-            "model": "markov2",
-            "before": 0.84,
-            "after": 0.81,
-            "delta": -0.03,
-            "wasCorrect": false
-          },
-          {
-            "model": "clusterParity",
-            "before": 0.64,
-            "after": 0.61,
-            "delta": -0.03,
-            "wasCorrect": false
-          }
-        ],
-        "recentAccuracy": 58.3,
-        "learningRounds": 2196,
-        "timestamp": 1796756734270
-      },
-      {
-        "issueNumber": "20261208100052290",
-        "targetType": "bigSmall",
-        "predicted": "BIG",
-        "predictedNumber": 5,
-        "actual": "BIG",
-        "actualNumber": 7,
-        "isWin": true,
-        "diagnosis": "MODEL_CONVERGENCE: Multi-model statistical confluence correctly captured transition distribution.",
-        "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "1->7",
-        "weightChanges": [
-          {
-            "model": "bayesianTrans",
-            "before": 1.13,
-            "after": 1.19,
-            "delta": 0.06,
-            "wasCorrect": true
-          },
-          {
-            "model": "rollingTrend",
-            "before": 0.81,
-            "after": 0.86,
-            "delta": 0.05,
-            "wasCorrect": true
-          },
-          {
-            "model": "markov2",
-            "before": 0.79,
-            "after": 0.84,
-            "delta": 0.05,
-            "wasCorrect": true
-          },
-          {
-            "model": "dragonTrend",
-            "before": 0.83,
-            "after": 0.88,
-            "delta": 0.05,
-            "wasCorrect": true
-          },
-          {
-            "model": "clusterParity",
-            "before": 0.67,
-            "after": 0.64,
-            "delta": -0.03,
-            "wasCorrect": false
-          },
-          {
-            "model": "poissonWait",
-            "before": 0.39,
-            "after": 0.41,
-            "delta": 0.02,
-            "wasCorrect": true
-          }
-        ],
-        "recentAccuracy": 54.5,
-        "learningRounds": 2195,
-        "timestamp": 1796756699609
-      },
-      {
-        "issueNumber": "20261208100052289",
+        "issueNumber": "20261209100050354",
         "targetType": "bigSmall",
         "predicted": "SMALL",
-        "predictedNumber": 4,
-        "actual": "SMALL",
-        "actualNumber": 1,
-        "isWin": true,
-        "diagnosis": "MODEL_CONVERGENCE: Multi-model statistical confluence correctly captured transition distribution.",
+        "predictedNumber": 0,
+        "actual": "BIG",
+        "actualNumber": 9,
+        "isWin": false,
+        "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
         "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "5->1",
+        "matrixUpdate": "2->9",
         "weightChanges": [
           {
+            "model": "ewma",
+            "before": 0.88,
+            "after": 0.85,
+            "delta": -0.03,
+            "wasCorrect": false
+          },
+          {
+            "model": "rollingTrend",
+            "before": 0.97,
+            "after": 0.95,
+            "delta": -0.02,
+            "wasCorrect": false
+          },
+          {
             "model": "bayesianTrans",
-            "before": 1.07,
-            "after": 1.13,
-            "delta": 0.06,
+            "before": 1.36,
+            "after": 1.37,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "markov2",
+            "before": 0.86,
+            "after": 0.87,
+            "delta": 0.01,
             "wasCorrect": true
           },
           {
             "model": "dragonTrend",
             "before": 0.78,
-            "after": 0.83,
-            "delta": 0.05,
-            "wasCorrect": true
-          },
-          {
-            "model": "rollingTrend",
-            "before": 0.85,
-            "after": 0.81,
-            "delta": -0.04,
+            "after": 0.77,
+            "delta": -0.01,
             "wasCorrect": false
           },
           {
-            "model": "markov2",
-            "before": 0.75,
-            "after": 0.79,
-            "delta": 0.04,
-            "wasCorrect": true
-          },
-          {
-            "model": "ewma",
-            "before": 0.73,
-            "after": 0.7,
-            "delta": -0.03,
-            "wasCorrect": false
-          },
-          {
-            "model": "clusterParity",
-            "before": 0.64,
-            "after": 0.67,
-            "delta": 0.03,
-            "wasCorrect": true
-          }
-        ],
-        "recentAccuracy": 50,
-        "learningRounds": 2194,
-        "timestamp": 1796756674669
-      },
-      {
-        "issueNumber": "20261208100052288",
-        "targetType": "bigSmall",
-        "predicted": "BIG",
-        "predictedNumber": 8,
-        "actual": "BIG",
-        "actualNumber": 5,
-        "isWin": true,
-        "diagnosis": "MODEL_CONVERGENCE: Multi-model statistical confluence correctly captured transition distribution.",
-        "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "0->5",
-        "weightChanges": [
-          {
-            "model": "bayesianTrans",
-            "before": 1.01,
-            "after": 1.07,
-            "delta": 0.06,
-            "wasCorrect": true
-          },
-          {
-            "model": "rollingTrend",
-            "before": 0.8,
-            "after": 0.85,
-            "delta": 0.05,
-            "wasCorrect": true
-          },
-          {
-            "model": "markov2",
-            "before": 0.7,
-            "after": 0.75,
-            "delta": 0.05,
-            "wasCorrect": true
-          },
-          {
-            "model": "ewma",
-            "before": 0.69,
-            "after": 0.73,
-            "delta": 0.04,
-            "wasCorrect": true
-          },
-          {
-            "model": "dragonTrend",
-            "before": 0.74,
-            "after": 0.78,
-            "delta": 0.04,
-            "wasCorrect": true
-          },
-          {
-            "model": "clusterParity",
-            "before": 0.67,
-            "after": 0.64,
-            "delta": -0.03,
+            "model": "poissonWait",
+            "before": 0.44,
+            "after": 0.44,
+            "delta": 0,
             "wasCorrect": false
           }
         ],
-        "recentAccuracy": 44.4,
-        "learningRounds": 2193,
-        "timestamp": 1796756649214
+        "recentAccuracy": 40,
+        "learningRounds": 2269,
+        "timestamp": 1796785021400
       },
       {
-        "issueNumber": "20261208100052287",
+        "issueNumber": "20261209100050353",
         "targetType": "bigSmall",
         "predicted": "BIG",
         "predictedNumber": 7,
         "actual": "SMALL",
-        "actualNumber": 0,
+        "actualNumber": 2,
         "isWin": false,
         "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
         "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "6->0",
+        "matrixUpdate": "1->2",
         "weightChanges": [
           {
-            "model": "dragonTrend",
-            "before": 0.79,
-            "after": 0.74,
-            "delta": -0.05,
+            "model": "bayesianTrans",
+            "before": 1.38,
+            "after": 1.36,
+            "delta": -0.02,
             "wasCorrect": false
           },
           {
-            "model": "bayesianTrans",
-            "before": 1.05,
-            "after": 1.01,
-            "delta": -0.04,
-            "wasCorrect": false
+            "model": "ewma",
+            "before": 0.86,
+            "after": 0.88,
+            "delta": 0.02,
+            "wasCorrect": true
           },
           {
             "model": "rollingTrend",
-            "before": 0.84,
-            "after": 0.8,
-            "delta": -0.04,
-            "wasCorrect": false
-          },
-          {
-            "model": "markov2",
-            "before": 0.74,
-            "after": 0.7,
-            "delta": -0.04,
-            "wasCorrect": false
-          },
-          {
-            "model": "ewma",
-            "before": 0.72,
-            "after": 0.69,
-            "delta": -0.03,
-            "wasCorrect": false
-          },
-          {
-            "model": "clusterParity",
-            "before": 0.64,
-            "after": 0.67,
-            "delta": 0.03,
-            "wasCorrect": true
-          }
-        ],
-        "recentAccuracy": 37.5,
-        "learningRounds": 2192,
-        "timestamp": 1796756615067
-      },
-      {
-        "issueNumber": "20261208100052286",
-        "targetType": "bigSmall",
-        "predicted": "SMALL",
-        "predictedNumber": 4,
-        "actual": "BIG",
-        "actualNumber": 6,
-        "isWin": false,
-        "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
-        "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "5->6",
-        "weightChanges": [
-          {
-            "model": "bayesianTrans",
-            "before": 1.1,
-            "after": 1.05,
-            "delta": -0.05,
-            "wasCorrect": false
-          },
-          {
-            "model": "dragonTrend",
-            "before": 0.84,
-            "after": 0.79,
-            "delta": -0.05,
-            "wasCorrect": false
-          },
-          {
-            "model": "ewma",
-            "before": 0.68,
-            "after": 0.72,
-            "delta": 0.04,
-            "wasCorrect": true
-          },
-          {
-            "model": "clusterParity",
-            "before": 0.68,
-            "after": 0.64,
-            "delta": -0.04,
-            "wasCorrect": false
-          },
-          {
-            "model": "markov2",
-            "before": 0.77,
-            "after": 0.74,
-            "delta": -0.03,
-            "wasCorrect": false
-          },
-          {
-            "model": "poissonWait",
-            "before": 0.39,
-            "after": 0.41,
-            "delta": 0.02,
-            "wasCorrect": true
-          }
-        ],
-        "recentAccuracy": 42.9,
-        "learningRounds": 2191,
-        "timestamp": 1796756578783
-      },
-      {
-        "issueNumber": "20261208100052285",
-        "targetType": "bigSmall",
-        "predicted": "BIG",
-        "predictedNumber": 8,
-        "actual": "BIG",
-        "actualNumber": 5,
-        "isWin": true,
-        "diagnosis": "MODEL_CONVERGENCE: Multi-model statistical confluence correctly captured transition distribution.",
-        "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "2->5",
-        "weightChanges": [
-          {
-            "model": "dragonTrend",
-            "before": 0.79,
-            "after": 0.84,
-            "delta": 0.05,
+            "before": 0.96,
+            "after": 0.97,
+            "delta": 0.01,
             "wasCorrect": true
           },
           {
             "model": "markov2",
-            "before": 0.73,
-            "after": 0.77,
-            "delta": 0.04,
-            "wasCorrect": true
-          },
-          {
-            "model": "clusterParity",
-            "before": 0.72,
-            "after": 0.68,
-            "delta": -0.04,
-            "wasCorrect": false
-          },
-          {
-            "model": "ewma",
-            "before": 0.71,
-            "after": 0.68,
-            "delta": -0.03,
-            "wasCorrect": false
-          },
-          {
-            "model": "omissionRev",
-            "before": 0.43,
-            "after": 0.41,
-            "delta": -0.02,
-            "wasCorrect": false
-          },
-          {
-            "model": "poissonWait",
-            "before": 0.4,
-            "after": 0.39,
+            "before": 0.87,
+            "after": 0.86,
             "delta": -0.01,
             "wasCorrect": false
-          }
-        ],
-        "recentAccuracy": 50,
-        "learningRounds": 2190,
-        "timestamp": 1796756557132
-      },
-      {
-        "issueNumber": "20261208100052284",
-        "targetType": "bigSmall",
-        "predicted": "SMALL",
-        "predictedNumber": 4,
-        "actual": "SMALL",
-        "actualNumber": 2,
-        "isWin": true,
-        "diagnosis": "MODEL_CONVERGENCE: Multi-model statistical confluence correctly captured transition distribution.",
-        "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "0->2",
-        "weightChanges": [
-          {
-            "model": "bayesianTrans",
-            "before": 1.16,
-            "after": 1.1,
-            "delta": -0.06,
-            "wasCorrect": false
           },
           {
-            "model": "dragonTrend",
-            "before": 0.84,
-            "after": 0.79,
-            "delta": -0.05,
+            "model": "poissonWait",
+            "before": 0.44,
+            "after": 0.44,
+            "delta": 0,
+            "wasCorrect": true
+          },
+          {
+            "model": "clusterParity",
+            "before": 0.6,
+            "after": 0.6,
+            "delta": 0,
+            "wasCorrect": false
+          }
+        ],
+        "recentAccuracy": 40,
+        "learningRounds": 2268,
+        "timestamp": 1796784991394
+      },
+      {
+        "issueNumber": "20261209100050352",
+        "targetType": "oddEven",
+        "predicted": "EVEN",
+        "predictedNumber": 4,
+        "actual": "ODD",
+        "actualNumber": 1,
+        "isWin": false,
+        "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
+        "regimeDetected": "MARKOV_PATTERN_LEAN",
+        "matrixUpdate": null,
+        "weightChanges": [
+          {
+            "model": "rollingTrend",
+            "before": 0.98,
+            "after": 0.97,
+            "delta": -0.01,
             "wasCorrect": false
           },
           {
             "model": "markov2",
-            "before": 0.76,
-            "after": 0.73,
-            "delta": -0.03,
-            "wasCorrect": false
+            "before": 0.89,
+            "after": 0.9,
+            "delta": 0.01,
+            "wasCorrect": true
           },
           {
-            "model": "clusterParity",
-            "before": 0.69,
-            "after": 0.72,
-            "delta": 0.03,
+            "model": "bayesianTrans",
+            "before": 1.36,
+            "after": 1.36,
+            "delta": 0,
             "wasCorrect": true
           },
           {
             "model": "ewma",
-            "before": 0.73,
-            "after": 0.71,
-            "delta": -0.02,
+            "before": 0.85,
+            "after": 0.85,
+            "delta": 0,
             "wasCorrect": false
           },
           {
             "model": "poissonWait",
-            "before": 0.38,
-            "after": 0.4,
-            "delta": 0.02,
+            "before": 0.44,
+            "after": 0.44,
+            "delta": 0,
+            "wasCorrect": false
+          },
+          {
+            "model": "clusterParity",
+            "before": 0.61,
+            "after": 0.61,
+            "delta": 0,
             "wasCorrect": true
           }
         ],
         "recentAccuracy": 40,
-        "learningRounds": 2189,
-        "timestamp": 1796756518293
+        "learningRounds": 2267,
+        "timestamp": 1796784975731
       },
       {
-        "issueNumber": "20261208100052283",
-        "targetType": "bigSmall",
-        "predicted": "BIG",
+        "issueNumber": "20261209100050351",
+        "targetType": "oddEven",
+        "predicted": "ODD",
         "predictedNumber": 5,
-        "actual": "SMALL",
-        "actualNumber": 0,
-        "isWin": false,
+        "actual": "ODD",
+        "actualNumber": 9,
+        "isWin": true,
         "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
-        "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "1->0",
+        "regimeDetected": "STREAK_PERSISTENCE",
+        "matrixUpdate": null,
         "weightChanges": [
           {
             "model": "bayesianTrans",
-            "before": 1.22,
-            "after": 1.16,
-            "delta": -0.06,
+            "before": 1.34,
+            "after": 1.36,
+            "delta": 0.02,
+            "wasCorrect": true
+          },
+          {
+            "model": "rollingTrend",
+            "before": 1,
+            "after": 0.98,
+            "delta": -0.02,
             "wasCorrect": false
+          },
+          {
+            "model": "ewma",
+            "before": 0.87,
+            "after": 0.85,
+            "delta": -0.02,
+            "wasCorrect": false
+          },
+          {
+            "model": "markov2",
+            "before": 0.87,
+            "after": 0.89,
+            "delta": 0.02,
+            "wasCorrect": true
           },
           {
             "model": "dragonTrend",
             "before": 0.79,
-            "after": 0.84,
-            "delta": 0.05,
-            "wasCorrect": true
-          },
-          {
-            "model": "rollingTrend",
-            "before": 0.88,
-            "after": 0.84,
-            "delta": -0.04,
-            "wasCorrect": false
-          },
-          {
-            "model": "ewma",
-            "before": 0.77,
-            "after": 0.73,
-            "delta": -0.04,
-            "wasCorrect": false
-          },
-          {
-            "model": "markov2",
-            "before": 0.8,
-            "after": 0.76,
-            "delta": -0.04,
-            "wasCorrect": false
-          },
-          {
-            "model": "clusterParity",
-            "before": 0.66,
-            "after": 0.69,
-            "delta": 0.03,
-            "wasCorrect": true
-          }
-        ],
-        "recentAccuracy": 25,
-        "learningRounds": 2188,
-        "timestamp": 1796756490886
-      },
-      {
-        "issueNumber": "20261208100052282",
-        "targetType": "bigSmall",
-        "predicted": "BIG",
-        "predictedNumber": 5,
-        "actual": "SMALL",
-        "actualNumber": 1,
-        "isWin": false,
-        "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
-        "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "3->1",
-        "weightChanges": [
-          {
-            "model": "rollingTrend",
-            "before": 0.95,
-            "after": 0.88,
-            "delta": -0.07,
-            "wasCorrect": false
-          },
-          {
-            "model": "ewma",
-            "before": 0.84,
-            "after": 0.77,
-            "delta": -0.07,
-            "wasCorrect": false
-          },
-          {
-            "model": "bayesianTrans",
-            "before": 1.27,
-            "after": 1.22,
-            "delta": -0.05,
-            "wasCorrect": false
-          },
-          {
-            "model": "markov2",
-            "before": 0.85,
             "after": 0.8,
-            "delta": -0.05,
-            "wasCorrect": false
+            "delta": 0.01,
+            "wasCorrect": true
           },
           {
-            "model": "dragonTrend",
-            "before": 0.84,
-            "after": 0.79,
-            "delta": -0.05,
-            "wasCorrect": false
-          },
-          {
-            "model": "clusterParity",
-            "before": 0.63,
-            "after": 0.66,
-            "delta": 0.03,
+            "model": "nGram",
+            "before": 0.2,
+            "after": 0.21,
+            "delta": 0.01,
             "wasCorrect": true
           }
         ],
-        "recentAccuracy": 33.3,
-        "learningRounds": 2187,
-        "timestamp": 1796756464740
+        "recentAccuracy": 40,
+        "learningRounds": 2266,
+        "timestamp": 1796784975727
       },
       {
-        "issueNumber": "20261208100052281",
-        "targetType": "bigSmall",
-        "predicted": "BIG",
-        "predictedNumber": 5,
-        "actual": "SMALL",
+        "issueNumber": "20261209100050350",
+        "targetType": "oddEven",
+        "predicted": "EVEN",
+        "predictedNumber": 2,
+        "actual": "ODD",
         "actualNumber": 3,
         "isWin": false,
         "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
-        "regimeDetected": "EQUILIBRIUM",
-        "matrixUpdate": "7->3",
+        "regimeDetected": "STREAK_PERSISTENCE",
+        "matrixUpdate": null,
         "weightChanges": [
           {
             "model": "ewma",
-            "before": 0.95,
-            "after": 0.84,
-            "delta": -0.11,
+            "before": 0.91,
+            "after": 0.87,
+            "delta": -0.04,
             "wasCorrect": false
           },
           {
             "model": "rollingTrend",
-            "before": 1.05,
-            "after": 0.95,
-            "delta": -0.1,
+            "before": 1.02,
+            "after": 1,
+            "delta": -0.02,
             "wasCorrect": false
           },
           {
             "model": "bayesianTrans",
-            "before": 1.35,
-            "after": 1.27,
-            "delta": -0.08,
-            "wasCorrect": false
-          },
-          {
-            "model": "markov2",
-            "before": 0.9,
-            "after": 0.85,
-            "delta": -0.05,
-            "wasCorrect": false
-          },
-          {
-            "model": "dragonTrend",
-            "before": 0.8,
-            "after": 0.84,
-            "delta": 0.04,
+            "before": 1.33,
+            "after": 1.34,
+            "delta": 0.01,
             "wasCorrect": true
           },
           {
             "model": "poissonWait",
             "before": 0.45,
-            "after": 0.42,
-            "delta": -0.03,
+            "after": 0.44,
+            "delta": -0.01,
+            "wasCorrect": false
+          },
+          {
+            "model": "markov2",
+            "before": 0.86,
+            "after": 0.87,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "dragonTrend",
+            "before": 0.8,
+            "after": 0.79,
+            "delta": -0.01,
             "wasCorrect": false
           }
         ],
-        "recentAccuracy": 50,
-        "learningRounds": 2186,
-        "timestamp": 1796756440045
+        "recentAccuracy": 40,
+        "learningRounds": 2265,
+        "timestamp": 1796784975723
+      },
+      {
+        "issueNumber": "20261209100050349",
+        "targetType": "oddEven",
+        "predicted": "EVEN",
+        "predictedNumber": 2,
+        "actual": "EVEN",
+        "actualNumber": 6,
+        "isWin": true,
+        "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
+        "regimeDetected": "CHOP_REVERSION",
+        "matrixUpdate": null,
+        "weightChanges": [
+          {
+            "model": "ewma",
+            "before": 0.88,
+            "after": 0.91,
+            "delta": 0.03,
+            "wasCorrect": true
+          },
+          {
+            "model": "dragonTrend",
+            "before": 0.82,
+            "after": 0.8,
+            "delta": -0.02,
+            "wasCorrect": false
+          },
+          {
+            "model": "rollingTrend",
+            "before": 1.01,
+            "after": 1.02,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "poissonWait",
+            "before": 0.44,
+            "after": 0.45,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "markov2",
+            "before": 0.87,
+            "after": 0.86,
+            "delta": -0.01,
+            "wasCorrect": false
+          },
+          {
+            "model": "nGram",
+            "before": 0.21,
+            "after": 0.2,
+            "delta": -0.01,
+            "wasCorrect": false
+          }
+        ],
+        "recentAccuracy": 38,
+        "learningRounds": 2264,
+        "timestamp": 1796784975719
+      },
+      {
+        "issueNumber": "20261209100050348",
+        "targetType": "oddEven",
+        "predicted": "EVEN",
+        "predictedNumber": 4,
+        "actual": "EVEN",
+        "actualNumber": 2,
+        "isWin": true,
+        "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
+        "regimeDetected": "MARKOV_PATTERN_LEAN",
+        "matrixUpdate": null,
+        "weightChanges": [
+          {
+            "model": "ewma",
+            "before": 0.86,
+            "after": 0.88,
+            "delta": 0.02,
+            "wasCorrect": true
+          },
+          {
+            "model": "bayesianTrans",
+            "before": 1.32,
+            "after": 1.33,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "rollingTrend",
+            "before": 1,
+            "after": 1.01,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "markov2",
+            "before": 0.88,
+            "after": 0.87,
+            "delta": -0.01,
+            "wasCorrect": false
+          },
+          {
+            "model": "poissonWait",
+            "before": 0.44,
+            "after": 0.44,
+            "delta": 0,
+            "wasCorrect": true
+          },
+          {
+            "model": "omissionRev",
+            "before": 0.35,
+            "after": 0.35,
+            "delta": 0,
+            "wasCorrect": false
+          }
+        ],
+        "recentAccuracy": 36,
+        "learningRounds": 2263,
+        "timestamp": 1796784975715
+      },
+      {
+        "issueNumber": "20261209100050347",
+        "targetType": "oddEven",
+        "predicted": "EVEN",
+        "predictedNumber": 2,
+        "actual": "EVEN",
+        "actualNumber": 4,
+        "isWin": true,
+        "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
+        "regimeDetected": "STREAK_PERSISTENCE",
+        "matrixUpdate": null,
+        "weightChanges": [
+          {
+            "model": "rollingTrend",
+            "before": 0.98,
+            "after": 1,
+            "delta": 0.02,
+            "wasCorrect": true
+          },
+          {
+            "model": "bayesianTrans",
+            "before": 1.31,
+            "after": 1.32,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "ewma",
+            "before": 0.85,
+            "after": 0.86,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "poissonWait",
+            "before": 0.43,
+            "after": 0.44,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "markov2",
+            "before": 0.89,
+            "after": 0.88,
+            "delta": -0.01,
+            "wasCorrect": false
+          },
+          {
+            "model": "dragonTrend",
+            "before": 0.81,
+            "after": 0.82,
+            "delta": 0.01,
+            "wasCorrect": true
+          }
+        ],
+        "recentAccuracy": 36,
+        "learningRounds": 2262,
+        "timestamp": 1796784975711
+      },
+      {
+        "issueNumber": "20261209100050346",
+        "targetType": "oddEven",
+        "predicted": "ODD",
+        "predictedNumber": 1,
+        "actual": "EVEN",
+        "actualNumber": 4,
+        "isWin": false,
+        "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
+        "regimeDetected": "MARKOV_PATTERN_LEAN",
+        "matrixUpdate": null,
+        "weightChanges": [
+          {
+            "model": "bayesianTrans",
+            "before": 1.3,
+            "after": 1.31,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "poissonWait",
+            "before": 0.44,
+            "after": 0.43,
+            "delta": -0.01,
+            "wasCorrect": false
+          },
+          {
+            "model": "markov2",
+            "before": 0.9,
+            "after": 0.89,
+            "delta": -0.01,
+            "wasCorrect": false
+          },
+          {
+            "model": "clusterParity",
+            "before": 0.6,
+            "after": 0.61,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "ewma",
+            "before": 0.85,
+            "after": 0.85,
+            "delta": 0,
+            "wasCorrect": false
+          },
+          {
+            "model": "omissionRev",
+            "before": 0.35,
+            "after": 0.35,
+            "delta": 0,
+            "wasCorrect": false
+          }
+        ],
+        "recentAccuracy": 36,
+        "learningRounds": 2261,
+        "timestamp": 1796784975707
+      },
+      {
+        "issueNumber": "20261209100050345",
+        "targetType": "oddEven",
+        "predicted": "ODD",
+        "predictedNumber": 9,
+        "actual": "ODD",
+        "actualNumber": 5,
+        "isWin": true,
+        "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
+        "regimeDetected": "MARKOV_PATTERN_LEAN",
+        "matrixUpdate": null,
+        "weightChanges": [
+          {
+            "model": "markov2",
+            "before": 0.88,
+            "after": 0.9,
+            "delta": 0.02,
+            "wasCorrect": true
+          },
+          {
+            "model": "poissonWait",
+            "before": 0.43,
+            "after": 0.44,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "nGram",
+            "before": 0.2,
+            "after": 0.21,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "logisticML",
+            "before": 0.09,
+            "after": 0.1,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "ewma",
+            "before": 0.85,
+            "after": 0.85,
+            "delta": 0,
+            "wasCorrect": false
+          },
+          {
+            "model": "omissionRev",
+            "before": 0.35,
+            "after": 0.35,
+            "delta": 0,
+            "wasCorrect": true
+          }
+        ],
+        "recentAccuracy": 40,
+        "learningRounds": 2260,
+        "timestamp": 1796784975703
+      },
+      {
+        "issueNumber": "20261209100050344",
+        "targetType": "oddEven",
+        "predicted": "EVEN",
+        "predictedNumber": 0,
+        "actual": "ODD",
+        "actualNumber": 7,
+        "isWin": false,
+        "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
+        "regimeDetected": "MARKOV_PATTERN_LEAN",
+        "matrixUpdate": null,
+        "weightChanges": [
+          {
+            "model": "ewma",
+            "before": 0.87,
+            "after": 0.85,
+            "delta": -0.02,
+            "wasCorrect": false
+          },
+          {
+            "model": "rollingTrend",
+            "before": 0.99,
+            "after": 0.98,
+            "delta": -0.01,
+            "wasCorrect": false
+          },
+          {
+            "model": "markov2",
+            "before": 0.87,
+            "after": 0.88,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "bayesianTrans",
+            "before": 1.3,
+            "after": 1.3,
+            "delta": 0,
+            "wasCorrect": false
+          },
+          {
+            "model": "poissonWait",
+            "before": 0.43,
+            "after": 0.43,
+            "delta": 0,
+            "wasCorrect": true
+          },
+          {
+            "model": "omissionRev",
+            "before": 0.35,
+            "after": 0.35,
+            "delta": 0,
+            "wasCorrect": true
+          }
+        ],
+        "recentAccuracy": 36,
+        "learningRounds": 2259,
+        "timestamp": 1796784975699
+      },
+      {
+        "issueNumber": "20261209100050343",
+        "targetType": "oddEven",
+        "predicted": "EVEN",
+        "predictedNumber": 0,
+        "actual": "EVEN",
+        "actualNumber": 2,
+        "isWin": true,
+        "diagnosis": "HIGH_ENTROPY_NOISE: Outcome occurred in near-maximal entropy (50/50) equilibrium regime.",
+        "regimeDetected": "MARKOV_PATTERN_LEAN",
+        "matrixUpdate": null,
+        "weightChanges": [
+          {
+            "model": "ewma",
+            "before": 0.85,
+            "after": 0.87,
+            "delta": 0.02,
+            "wasCorrect": true
+          },
+          {
+            "model": "dragonTrend",
+            "before": 0.8,
+            "after": 0.81,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "decisionTree",
+            "before": 0.14,
+            "after": 0.15,
+            "delta": 0.01,
+            "wasCorrect": true
+          },
+          {
+            "model": "bayesianTrans",
+            "before": 1.3,
+            "after": 1.3,
+            "delta": 0,
+            "wasCorrect": false
+          },
+          {
+            "model": "poissonWait",
+            "before": 0.43,
+            "after": 0.43,
+            "delta": 0,
+            "wasCorrect": false
+          },
+          {
+            "model": "markov2",
+            "before": 0.87,
+            "after": 0.87,
+            "delta": 0,
+            "wasCorrect": false
+          }
+        ],
+        "recentAccuracy": 38,
+        "learningRounds": 2258,
+        "timestamp": 1796784975694
       }
     ],
-    "dailyRoundsTrained": 2197,
-    "trainedDate": "2026-12-08",
+    "dailyRoundsTrained": 2269,
+    "trainedDate": "2026-12-09",
     "modelStats": {
       "crowdLiquidity": {
         "wins": 0,
         "total": 0
       },
       "rollingTrend": {
-        "wins": 5,
-        "total": 10
+        "wins": 1774,
+        "total": 3594
       },
       "ewma": {
-        "wins": 5,
-        "total": 12
+        "wins": 2219,
+        "total": 4486
       },
       "markov2": {
-        "wins": 6,
-        "total": 13
+        "wins": 2215,
+        "total": 4347
       },
       "dragonTrend": {
-        "wins": 8,
-        "total": 13
+        "wins": 2204,
+        "total": 4369
       },
       "bayesianTrans": {
-        "wins": 6,
-        "total": 12
+        "wins": 2233,
+        "total": 4454
       },
       "nGram": {
-        "wins": 6,
-        "total": 13
+        "wins": 2218,
+        "total": 4371
       },
       "omissionRev": {
-        "wins": 6,
-        "total": 13
+        "wins": 1536,
+        "total": 3067
       },
       "clusterParity": {
-        "wins": 6,
-        "total": 13
+        "wins": 1456,
+        "total": 2892
       },
       "logisticML": {
-        "wins": 7,
-        "total": 13
+        "wins": 2239,
+        "total": 4476
       },
       "decisionTree": {
-        "wins": 7,
-        "total": 13
+        "wins": 2230,
+        "total": 4459
       },
       "poissonWait": {
-        "wins": 7,
-        "total": 13
+        "wins": 2242,
+        "total": 4485
       },
       "fourierCycle": {
         "wins": 0,
         "total": 0
       }
     },
-    "lastUpdated": 1796756757979
+    "lastUpdated": 1796785021400
   },
   "matrix": [
     [
       22,
       28,
-      18,
+      19,
       30,
       29,
-      18,
-      25,
+      19,
+      26,
       13,
       28,
+      31
+    ],
+    [
+      27,
+      18,
+      28,
+      18,
+      21,
+      21,
+      22,
+      23,
+      18,
+      20
+    ],
+    [
+      25,
+      21,
+      25,
+      26,
+      25,
+      24,
+      27,
+      31,
+      21,
+      25
+    ],
+    [
+      22,
+      18,
+      20,
+      22,
+      19,
+      30,
+      22,
+      26,
+      17,
+      25
+    ],
+    [
+      23,
+      19,
+      27,
+      21,
+      25,
+      19,
+      20,
+      29,
+      25,
       30
     ],
     [
       25,
-      18,
-      27,
-      18,
-      21,
-      20,
-      21,
-      21,
-      18,
-      19
-    ],
-    [
-      23,
-      21,
-      24,
-      26,
-      25,
-      23,
-      27,
-      30,
-      20,
-      21
-    ],
-    [
-      23,
-      18,
-      20,
       22,
-      19,
-      28,
-      21,
-      25,
-      18,
-      24
-    ],
-    [
       23,
-      19,
-      25,
-      21,
-      22,
-      19,
-      19,
-      28,
       26,
-      28
-    ],
-    [
-      25,
       20,
-      24,
-      28,
-      18,
       14,
-      31,
+      32,
       25,
-      20,
-      18
+      21,
+      17
     ],
     [
       23,
       23,
-      26,
-      22,
       27,
-      26,
+      24,
+      27,
+      27,
       23,
-      21,
-      18,
+      23,
+      15,
       26
     ],
     [
-      28,
-      23,
+      29,
       24,
       23,
+      23,
+      21,
+      25,
+      27,
       21,
       23,
-      25,
-      21,
-      22,
-      25
+      23
     ],
     [
-      24,
+      23,
       19,
-      26,
-      16,
-      19,
+      25,
+      17,
+      21,
       29,
       19,
       24,
@@ -915,18 +1083,18 @@
       21
     ],
     [
-      25,
-      20,
-      26,
-      14,
-      30,
+      24,
+      21,
+      28,
+      15,
+      31,
       22,
-      23,
+      24,
+      25,
       26,
-      26,
-      34
+      36
     ]
   ],
-  "lastUpdated": 1796756758013,
-  "dateStr": "2026-12-08"
+  "lastUpdated": 1796785021400,
+  "dateStr": "2026-12-09"
 }

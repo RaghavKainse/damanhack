@@ -70,7 +70,8 @@ function PredictionHero({
     strategySummary
   } = predictionData;
 
-  const hasShieldAlert = Boolean(shields?.isStreakExhausted || shields?.isPingPongTrap || shields?.shieldAlert);
+  const hasShieldAlert = Boolean(shields?.isStreakExhausted || shields?.isChopRegime || shields?.isPingPongTrap || shields?.shieldAlert);
+  const isLowEdgeCoinflip = Boolean(shields?.isLowDeltaNoise || predictionData?.algorithmInsight?.isEquilibriumCoinflip || predictionData?.evidenceLevel === 'EQUILIBRIUM');
   const isBig = prediction === 'BIG';
   const isOdd = prediction === 'ODD';
 
@@ -243,7 +244,7 @@ function PredictionHero({
             }}
           >
             <Crosshair size={12} />
-            <span>{isHi ? '🎯 संतुलित (6/8 सहमति)' : 'Balanced (6/8)'}</span>
+            <span>{isHi ? '🎯 संतुलित (7/11 सहमति)' : 'Balanced (7/11)'}</span>
           </button>
 
           {/* 3. Strict High-Edge Filter Mode */}
@@ -279,11 +280,13 @@ function PredictionHero({
           <span style={{
             background: badge === 'ULTRA_SNIPER' 
               ? 'linear-gradient(135deg, rgba(0, 245, 155, 0.25), rgba(255, 183, 3, 0.25))' 
+              : isLowEdgeCoinflip
+              ? 'rgba(255, 183, 3, 0.16)'
               : hasShieldAlert
               ? 'rgba(251, 133, 0, 0.2)'
               : 'rgba(0, 242, 254, 0.15)',
-            color: badge === 'ULTRA_SNIPER' ? 'var(--neon-green)' : (hasShieldAlert ? 'var(--neon-amber)' : 'var(--neon-cyan)'),
-            border: `1px solid ${badge === 'ULTRA_SNIPER' ? 'rgba(0, 245, 155, 0.7)' : (hasShieldAlert ? 'rgba(251, 133, 0, 0.6)' : 'rgba(0, 242, 254, 0.4)')}`,
+            color: badge === 'ULTRA_SNIPER' ? 'var(--neon-green)' : (isLowEdgeCoinflip ? 'var(--neon-gold)' : (hasShieldAlert ? 'var(--neon-amber)' : 'var(--neon-cyan)')),
+            border: `1px solid ${badge === 'ULTRA_SNIPER' ? 'rgba(0, 245, 155, 0.7)' : (isLowEdgeCoinflip ? 'rgba(255, 183, 3, 0.5)' : (hasShieldAlert ? 'rgba(251, 133, 0, 0.6)' : 'rgba(0, 242, 254, 0.4)'))}`,
             padding: '5px 12px',
             borderRadius: '8px',
             fontSize: '0.76rem',
@@ -292,12 +295,14 @@ function PredictionHero({
             alignItems: 'center',
             gap: '5px'
           }}>
-            {hasShieldAlert ? <ShieldCheck size={14} color="var(--neon-gold)" /> : <Sparkles size={14} color="var(--neon-gold)" />}
+            {hasShieldAlert ? <ShieldCheck size={14} color="var(--neon-gold)" /> : (isLowEdgeCoinflip ? <AlertTriangle size={14} color="var(--neon-gold)" /> : <Sparkles size={14} color="var(--neon-gold)" />)}
             {badge === 'ULTRA_SNIPER' 
               ? (isHi ? '💎 उच्च सर्वसम्मति पुष्ट' : '💎 HIGH CONSENSUS') 
               : hasShieldAlert
               ? (isHi ? '🛡️ सुरक्षा शील्ड सक्रिय' : '🛡️ SHIELD ACTIVE')
-              : (isHi ? 'पुष्टि' : 'CONFIRMED')}
+              : isLowEdgeCoinflip
+              ? (isHi ? '⚖️ 50/50 कम-एज (कम जोखिम)' : '⚖️ LOW-EDGE COINFLIP')
+              : (isHi ? 'पुष्ट एज' : 'CONFIRMED EDGE')}
           </span>
         </div>
 
@@ -361,6 +366,24 @@ function PredictionHero({
               <ShieldCheck size={14} color="var(--neon-gold)" />
               <span>{shields?.shieldAlert || (isHi ? '🛡️ सुरक्षा शील्ड: सतर्क रहकर खेलें' : '🛡️ Safety Guard Active')}</span>
             </div>
+          ) : isLowEdgeCoinflip ? (
+            <div style={{
+              background: 'rgba(255, 183, 3, 0.15)',
+              border: '1px solid rgba(255, 183, 3, 0.45)',
+              borderRadius: '10px',
+              padding: '6px 12px',
+              marginBottom: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              fontSize: '0.75rem',
+              color: 'var(--neon-gold)',
+              fontWeight: 800
+            }}>
+              <AlertTriangle size={14} color="var(--neon-gold)" />
+              <span>{isHi ? '⚖️ 50/50 कॉइनफ्लिप ज़ोन (<1.2% एज) — भारी दांव न लगाएं (Watch / Min Stake)' : '⚖️ Low-Edge Coinflip (<1.2% Edge) — Watch Only, Skip Heavy Bets'}</span>
+            </div>
           ) : (
             <div style={{
               background: 'rgba(0, 245, 155, 0.15)',
@@ -377,7 +400,7 @@ function PredictionHero({
               fontWeight: 800
             }}>
               <Sparkles size={14} color="var(--neon-gold)" />
-              <span>{badge === 'ULTRA_SNIPER' ? (isHi ? '💎 उच्च मॉडल सर्वसम्मति पुष्ट राउंड' : '💎 High Consensus Bet Confirmed') : (isHi ? 'पुष्ट राउंड' : 'Confirmed Bet')}</span>
+              <span>{badge === 'ULTRA_SNIPER' ? (isHi ? '💎 उच्च मॉडल सर्वसम्मति पुष्ट राउंड' : '💎 High Consensus Bet Confirmed') : (isHi ? '✅ पुष्ट एज राउंड' : '✅ Confirmed Edge Signal')}</span>
             </div>
           )}
 
@@ -736,6 +759,23 @@ function PredictionHero({
                   </div>
                 )}
 
+                {predictionData.algorithmInsight.chopShieldActive && (
+                  <div style={{
+                    marginTop: '6px',
+                    padding: '5px 9px',
+                    borderRadius: '6px',
+                    background: 'rgba(0, 242, 254, 0.14)',
+                    border: '1px solid rgba(0, 242, 254, 0.35)',
+                    color: 'var(--neon-cyan)',
+                    fontSize: '0.69rem',
+                    fontWeight: 800
+                  }}>
+                    {isHi
+                      ? '🏓 पिंग-पोंग चॉप शील्ड सक्रिय: तेज़ अदला-बदली तरंग में स्लो ट्रेंड मॉडल्स शांत किए गए हैं (ML + मार्कोव प्राथमिकता)।'
+                      : '🏓 Ping-Pong Chop Shield Active: Trend-chasing models damped (0.35x-0.50x) while ML, Markov, and 2-Gram lead alternation.'}
+                  </div>
+                )}
+
                 {predictionData.algorithmInsight.isEquilibriumCoinflip && (
                   <div style={{
                     marginTop: '6px',
@@ -1016,6 +1056,17 @@ function PredictionHero({
                 {signals?.nGram?.choice ? `${signals.nGram.choice}: ${signals.nGram.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.nGram.a : signals.nGram.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
               </div>
               <span style={{ fontSize: '0.62rem', color: '#4facfe' }}>wt: {signals?.nGram?.weight ?? 0.20}x</span>
+            </div>
+
+            {/* 10. Online Logistic ML */}
+            <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '8px' }}>
+              <div style={{ fontSize: '0.65rem', color: '#e040fb', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
+                <Cpu size={11} /> {isHi ? 'L2 लॉजिस्टिक ML' : 'Logistic ML'}
+              </div>
+              <div className="font-mono" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>
+                {signals?.logisticML?.choice ? `${signals.logisticML.choice}: ${signals.logisticML.choice === (targetType === 'bigSmall' ? 'BIG' : 'ODD') ? signals.logisticML.a : signals.logisticML.b}%` : (isHi ? 'तटस्थ (50%)' : 'Neutral (50%)')}
+              </div>
+              <span style={{ fontSize: '0.62rem', color: '#e040fb' }}>wt: {signals?.logisticML?.weight ?? 0.10}x</span>
             </div>
           </div>
 

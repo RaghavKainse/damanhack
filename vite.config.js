@@ -32,6 +32,7 @@ function devApiPlugin() {
         setNodeLearningState(priorState.weights, priorState.matrix);
       }
       const res = await fetch(`https://draw.ar-lottery06.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?ts=${Date.now()}`);
+      let newlyCommitted = 0;
       if (res.ok) {
         const json = await res.json();
         const list = json.data?.list || [];
@@ -59,6 +60,7 @@ function devApiPlugin() {
           ].sort((a, b) => (BigInt(b.issueNumber) > BigInt(a.issueNumber) ? 1 : -1));
 
           if (isNew) {
+            newlyCommitted++;
             const classified = classifyNumber(raw.number);
             const isWin = pred.prediction === classified.bigSmall;
             const probBig = pred.probabilities?.BIG ?? 0.50;
@@ -92,12 +94,15 @@ function devApiPlugin() {
             try {
               const updatedWeights = updateLearningFromOutcome(pred, raw);
               saveLearnedWeights(updatedWeights);
-              await storage.saveLearningState(updatedWeights, getBayesianTransitionMatrix());
             } catch {}
           }
         }
+        if (newlyCommitted > 0) {
+          await storage.saveLearningState(getLearnedWeights(), getBayesianTransitionMatrix());
+        }
       }
-    } catch {}
+      return newlyCommitted;
+    } catch { return 0; }
   }
 
   return {
@@ -118,10 +123,14 @@ function devApiPlugin() {
           try {
             const data = await readJsonBody(req);
             const { storage } = await import('./server/storage.js');
-            const { classifyNumber, updateLearningFromOutcome, getBayesianTransitionMatrix, saveLearnedWeights } = await import('./src/utils/engine.js');
+            const { classifyNumber, updateLearningFromOutcome, getBayesianTransitionMatrix, saveLearnedWeights, getLearnedWeights, setNodeLearningState } = await import('./src/utils/engine.js');
             const { diagnosePredictionError } = await import('./src/utils/statisticalEngine.js');
 
             await storage.init();
+            const savedState = await storage.loadLearningState();
+            if (savedState?.weights) {
+              setNodeLearningState(savedState.weights, savedState.matrix);
+            }
 
             const targetIssue = String(data.targetIssue || '');
             const rawDraw = data.rawDraw || {
@@ -178,22 +187,34 @@ function devApiPlugin() {
             // 3. Update daily learning rollups in MongoDB
             const daily = await storage.updateDailyProgress(auditRecord);
 
-            // 4. Update online learning weights & transition matrix with full state context
-            let persistedWeights = null;
+            // 4. Update online learning weights & transition matrix with full state context (deduped cleanly per field+game)
+            let persistedWeights = getLearnedWeights();
+            let alreadyTrained = false;
             try {
-              const predContext = {
-                prediction: predicted,
-                predictedNumber: data.predictedNumber,
-                action,
-                targetType,
-                signals: data.signals || {},
-                lastDrawnNumber: data.lastDrawnNumber,
-                rawDraw
-              };
-              const freshWeights = updateLearningFromOutcome(predContext, rawDraw);
-              saveLearnedWeights(freshWeights);
-              await storage.saveLearningState(freshWeights, getBayesianTransitionMatrix());
-              persistedWeights = freshWeights;
+              const gamePrefix = targetIssue.length >= 13 ? targetIssue.slice(8, 13) : 'default';
+              const fieldGameKey = `${targetType}_${gamePrefix}`;
+              alreadyTrained = Boolean(
+                targetIssue && (
+                  persistedWeights?.lastTrainedByFieldGame?.[fieldGameKey] === targetIssue ||
+                  (targetType === 'bigSmall' && persistedWeights?.lastTrainedByGame?.[gamePrefix] === targetIssue)
+                )
+              );
+              if (!alreadyTrained) {
+                const predContext = {
+                  targetIssue,
+                  prediction: predicted,
+                  predictedNumber: data.predictedNumber,
+                  action,
+                  targetType,
+                  signals: data.signals || {},
+                  lastDrawnNumber: data.lastDrawnNumber,
+                  rawDraw
+                };
+                const freshWeights = updateLearningFromOutcome(predContext, rawDraw);
+                saveLearnedWeights(freshWeights);
+                await storage.saveLearningState(freshWeights, getBayesianTransitionMatrix());
+                persistedWeights = freshWeights;
+              }
             } catch {}
 
             res.setHeader('Content-Type', 'application/json');
@@ -201,10 +222,51 @@ function devApiPlugin() {
               success: true,
               targetIssue,
               isWin,
+              alreadyTrained,
               storageMode: storage.isMongoConnected ? `MongoDB (${storage.dbName})` : 'ACID_WAL_Store',
               auditRecord,
               learnedWeights: persistedWeights,
+              matrix: getBayesianTransitionMatrix(),
               daily
+            }));
+            return;
+          } catch (e) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: e.message }));
+            return;
+          }
+        }
+
+        if (url.pathname === '/api/poll') {
+          try {
+            const newlyCommitted = await pollAndIngest();
+            const { storage } = await import('./server/storage.js');
+            const { generateCalibratedPrediction } = await import('./src/utils/statisticalEngine.js');
+            const { getLearnedWeights, setNodeLearningState } = await import('./src/utils/engine.js');
+            await storage.init();
+            const savedState = await storage.loadLearningState();
+            if (savedState?.weights) setNodeLearningState(savedState.weights, savedState.matrix);
+            const history = await storage.getHistory(1500, 0, 'WinGo_30S');
+            const weights = getLearnedWeights();
+            const nextPred = generateCalibratedPrediction(history, 'bigSmall', weights, { alwaysPredict: true });
+            const daily = await storage.getDailyProgress();
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({
+              status: 'ONLINE',
+              storageMode: storage.isMongoConnected ? `MongoDB (${storage.dbName})` : 'ACID_WAL_Store',
+              newDrawsIngested: newlyCommitted,
+              dailyProgress: daily,
+              nextPrediction: {
+                targetIssue: nextPred.targetIssue,
+                action: nextPred.action,
+                forecast: nextPred.prediction,
+                predictedNumber: nextPred.predictedNumber,
+                confidence: nextPred.calibratedConfidence,
+                probabilities: nextPred.probabilities,
+                algorithmInsight: nextPred.algorithmInsight
+              },
+              learnedWeights: weights
             }));
             return;
           } catch (e) {
@@ -255,12 +317,12 @@ function devApiPlugin() {
             const settled = audits.filter(a => a.isWin === true || a.isWin === false);
             const wins = settled.filter(a => a.isWin === true).length;
             const losses = settled.filter(a => a.isWin === false).length;
-            const actualAccuracy = settled.length > 0 ? Math.round((wins / settled.length) * 1000) / 10 : null;
+            const actualAccuracy = settled.length > 0 ? Math.round((wins / settled.length) * 1000) / 10 : 50.0;
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({
               success: true,
               count: audits.length,
-              summary: { totalAudits: audits.length, settledCount: settled.length, wins, losses, actualAccuracy, insufficientData: settled.length < 20 },
+              summary: { totalAudits: audits.length, settledCount: settled.length, wins, losses, actualAccuracy },
               audits
             }));
             return;

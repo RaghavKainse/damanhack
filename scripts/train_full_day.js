@@ -20,12 +20,11 @@ import {
   classifyNumber,
   generatePrediction,
   getLearnedWeights,
+  resetLearnedWeights,
   saveLearnedWeights,
-  updateLearningFromOutcome,
-  getBayesianTransitionMatrix,
-  saveBayesianTransitionMatrix,
   setNodeLearningState,
-  getNodeLearningState
+  updateLearningFromOutcome,
+  getBayesianTransitionMatrix
 } from '../src/utils/engine.js';
 
 async function fetchLiveOfficialDraws(gameCode = 'WinGo_30S') {
@@ -119,7 +118,8 @@ async function runTraining() {
     setNodeLearningState(previousState.weights, previousState.matrix);
     console.log(`🧠 Loaded prior learning weights from ${previousState.source}`);
   } else {
-    console.log('🌱 Initializing clean balanced prior weights and fresh Bayesian transition matrix.');
+    resetLearnedWeights();
+    console.log('🌱 Initializing clean balanced v8 priors and fresh Bayesian transition matrix.');
   }
 
   let weights = getLearnedWeights();
@@ -196,8 +196,15 @@ async function runTraining() {
       dailyRollup.brierScoresSum += brier;
     }
 
-    // Update weights online via regularized exponentiated gradient
+    // Update BIG/SMALL Empirical-Bayes weights & matrix
     weights = updateLearningFromOutcome(pred, currentDraw);
+    // Also train ODD/EVEN independently so weightsByField.oddEven learns cleanly without double-counting rounds
+    const oePred = generatePrediction(pastSlice, 'all', 'oddEven', weights);
+    weights = updateLearningFromOutcome(oePred, currentDraw);
+    // Switch activeField back to bigSmall top-level summary
+    if (weights.weightsByField?.bigSmall) {
+      Object.assign(weights, weights.weightsByField.bigSmall, { activeField: 'bigSmall' });
+    }
     trainedCount++;
 
     auditsToSave.push({
@@ -228,12 +235,12 @@ async function runTraining() {
     : 50.0;
   dailyRollup.completionPercent = Math.min(100.0, Math.round((dailyRollup.totalDrawsProcessed / 2880) * 1000) / 10);
 
-  // 5. Persist to storage
+  // 5. Persist to storage (preserve live today daily rollup on --weights-only catch-up runs)
   if (!weightsOnly) {
     console.log(`💾 Committing ${auditsToSave.length} audited rounds to storage...`);
     await storage.savePredictionAuditsBatch(auditsToSave);
+    await storage.saveDailyRollup(dailyRollup);
   }
-  await storage.saveDailyRollup(dailyRollup);
 
   saveLearnedWeights(weights);
   const bayesianMatrix = getBayesianTransitionMatrix();

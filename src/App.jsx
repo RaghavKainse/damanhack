@@ -267,13 +267,26 @@ export default function App() {
 
           const activeCleanList = sortHistoryDesc(combined);
 
-          // 24/7 Continuous Self-Training Catch-Up (Offline/Missed Rounds Experience Replay on deep history)
-          try {
-            const freshWeights = replayUntrainedHistory(activeCleanList, predictionModeRef.current, targetTypeRef.current);
-            setLearnedWeights({ ...freshWeights });
-          } catch (e) {
-            console.warn('Continuous self-training replay error:', e);
+      // 24/7 Continuous Self-Training Catch-Up (Offline/Missed Rounds Experience Replay on deep history)
+      try {
+        const freshWeights = replayUntrainedHistory(activeCleanList, predictionModeRef.current, targetTypeRef.current);
+        setLearnedWeights({ ...freshWeights });
+      } catch (e) {
+        console.warn('Continuous self-training replay error:', e);
+      }
+
+      if (isManualRefresh) {
+        fetchServerLearningState().then(res => {
+          if (res?.success && res.weights && res.weights.engineVersion === 'v8-adaptive-bayes') {
+            const localW = getLearnedWeights();
+            if ((res.weights.learningRounds || 0) >= (localW?.learningRounds || 0)) {
+              saveLearnedWeights(res.weights);
+              if (Array.isArray(res.matrix)) saveBayesianTransitionMatrix(res.matrix);
+              setLearnedWeights({ ...getLearnedWeights() });
+            }
           }
+        }).catch(() => {});
+      }
 
           try {
             localStorage.setItem(getAccumStorageKey(activeGame), JSON.stringify(activeCleanList.slice(0, 1000)));
@@ -393,8 +406,9 @@ export default function App() {
           setLearnedWeights(prev => {
             const prevRounds = prev?.learningRounds || 0;
             const srvRounds = settleRes.learnedWeights.learningRounds || 0;
-            if (srvRounds > prevRounds && settleRes.learnedWeights.engineVersion === 'v7-dragon-shield') {
+            if (settleRes.learnedWeights.engineVersion === 'v8-adaptive-bayes' && (srvRounds >= prevRounds || settleRes.alreadyTrained)) {
               saveLearnedWeights(settleRes.learnedWeights);
+              if (Array.isArray(settleRes.matrix)) saveBayesianTransitionMatrix(settleRes.matrix);
               return { ...settleRes.learnedWeights };
             }
             return prev;
@@ -425,16 +439,11 @@ export default function App() {
       const localW = getLearnedWeights();
       const srvRounds = res.weights.learningRounds || 0;
       const locRounds = localW?.learningRounds || 0;
-      if (srvRounds >= locRounds || !(localW?.recentLearningReceipts?.length)) {
-        const isV7Server = res.weights.engineVersion === 'v7-dragon-shield';
+      const isV8Server = res.weights.engineVersion === 'v8-adaptive-bayes';
+      if (isV8Server && (srvRounds >= locRounds || localW?.engineVersion !== 'v8-adaptive-bayes' || !(localW?.recentLearningReceipts?.length))) {
         const mergedWeights = {
           ...localW,
-          ...(isV7Server ? res.weights : {
-            learningRounds: Math.max(srvRounds, locRounds),
-            dailyRoundsTrained: res.weights.dailyRoundsTrained || localW?.dailyRoundsTrained || 0,
-            lastTrainedIssue: res.weights.lastTrainedIssue || localW?.lastTrainedIssue || '',
-            lastTrainedByGame: res.weights.lastTrainedByGame || localW?.lastTrainedByGame || {}
-          }),
+          ...res.weights,
           recentLearningReceipts: (res.weights.recentLearningReceipts?.length ? res.weights.recentLearningReceipts : localW?.recentLearningReceipts) || []
         };
         saveLearnedWeights(mergedWeights);
@@ -443,6 +452,18 @@ export default function App() {
           saveBayesianTransitionMatrix(res.matrix);
         }
         setLearnedWeights({ ...cleanReloaded });
+      } else if (!isV8Server && srvRounds >= locRounds) {
+        const mergedWeights = {
+          ...localW,
+          learningRounds: Math.max(srvRounds, locRounds),
+          dailyRoundsTrained: res.weights.dailyRoundsTrained || localW?.dailyRoundsTrained || 0,
+          lastTrainedIssue: res.weights.lastTrainedIssue || localW?.lastTrainedIssue || '',
+          lastTrainedByGame: res.weights.lastTrainedByGame || localW?.lastTrainedByGame || {},
+          recentLearningReceipts: (res.weights.recentLearningReceipts?.length ? res.weights.recentLearningReceipts : localW?.recentLearningReceipts) || []
+        };
+        saveLearnedWeights(mergedWeights);
+        if (Array.isArray(res.matrix)) saveBayesianTransitionMatrix(res.matrix);
+        setLearnedWeights({ ...getLearnedWeights() });
       }
     }).catch(() => {});
     return () => { isMounted = false; };

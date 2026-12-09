@@ -30,16 +30,16 @@ function SelfLearningMatrix({
 
   const models = [
     { key: 'bayesianTrans', name: isHi ? 'निरंतर डिकेड 10x10 बायेस' : 'Contiguous Decayed 10x10 Bayes', weight: bayesianTrans, color: '#ffb703' },
-    { key: 'rollingTrend', name: isHi ? 'फास्ट 16-ड्रा रोलिंग ट्रेंड' : 'Fast 16-Draw Rolling Trend', weight: rollingTrend, color: '#00f59b' },
-    { key: 'ewma', name: isHi ? 'EWMA-0.10 सेशन वेग' : 'EWMA-0.10 Session Velocity', weight: ewma, color: '#38bdf8' },
     { key: 'markov2', name: isHi ? 'श्रिंकेज निरंतर मार्कोव' : 'Contiguous Shrinkage Markov', weight: markov2, color: '#00f2fe' },
+    { key: 'rollingTrend', name: isHi ? 'फास्ट-16 रोलिंग (चॉप-शील्डेड)' : 'Fast-16 Rolling (Chop-Shielded)', weight: rollingTrend, color: '#00f59b' },
+    { key: 'ewma', name: isHi ? 'EWMA-0.10 सेशन वेग' : 'EWMA-0.10 Session Velocity', weight: ewma, color: '#38bdf8' },
     { key: 'dragonTrend', name: isHi ? 'मल्टी-सेगमेंट ड्रैगन हैज़र्ड' : 'Multi-Segment Dragon Hazard', weight: dragonTrend, color: '#fb923c' },
     { key: 'clusterParity', name: isHi ? '30-ड्रा मीन रिवर्शन (ड्रैगन-शील्डेड)' : '30-Draw Reversion (Dragon-Shielded)', weight: clusterParity, color: '#a3e635' },
     { key: 'poissonWait', name: isHi ? 'ड्रैगन-सेफ प्वासों हैज़र्ड' : 'Dragon-Safe Poisson Hazard', weight: poissonWait, color: '#06d6a0' },
-    { key: 'omissionRev', name: isHi ? 'ओमिशन Z-रिवर्शन (ड्रैगन-शील्डेड)' : 'Omission Z (Dragon-Shielded)', weight: omissionRev, color: '#ff3366' },
     { key: 'nGram', name: isHi ? 'निरंतर N-ग्राम अनुक्रम' : 'Contiguous 2-Gram Pattern', weight: nGram, color: '#4facfe' },
-    { key: 'decisionTree', name: isHi ? 'डिसीजन ट्री एन्सेम्बल' : 'Decision Tree Stumps', weight: decisionTree, color: '#c084fc' },
-    { key: 'logisticML', name: isHi ? 'L2 लॉजिस्टिक ML' : 'Regularized Logistic ML', weight: logisticML, color: '#e040fb' },
+    { key: 'omissionRev', name: isHi ? 'ओमिशन Z-रिवर्शन (ड्रैगन-शील्डेड)' : 'Omission Z (Dragon-Shielded)', weight: omissionRev, color: '#ff3366' },
+    { key: 'logisticML', name: isHi ? 'L2 लॉजिस्टिक ML (चॉप-सक्रिय)' : 'Regularized Logistic ML', weight: logisticML, color: '#e040fb' },
+    { key: 'decisionTree', name: isHi ? 'डिसीजन ट्री एन्सेम्बल v2' : 'Weighted Decision Tree v2', weight: decisionTree, color: '#c084fc' },
     { key: 'fourierCycle', name: isHi ? 'हार्मोनिक वेव (निष्क्रिय)' : 'Fourier Harmonic (Disabled)', weight: fourierCycle, color: '#64748b' },
     { key: 'crowdLiquidity', name: isHi ? 'पूल मॉनिटर (निष्क्रिय)' : 'Pool Monitor (Disabled)', weight: crowdLiquidity, color: '#64748b' }
   ];
@@ -103,8 +103,8 @@ function SelfLearningMatrix({
             </div>
             <p style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
               {isHi 
-                ? 'यह एल्गोरिदम हर सत्यापित ड्रा से बायेसियन स्टेट्स सीखता है। यदि डेटा में कोई प्रमाणित बढ़त नहीं मिलती, तो सिस्टम NO CLEAR SIGNAL देता है।'
-                : 'Second-order online gradient & 10x10 Bayesian transition engine adapts after verified rounds without lookahead bias.'}
+                ? 'एम्पिरिकल-बायेस स्किल लर्निंग (v8) बिना शोर के हर राउंड से BS और OE वेट्स अलग-अलग अपडेट करता है, और कम एज (<1.2%) पर चेतावनी देता है।'
+                : 'Empirical-Bayes decayed skill engine (v8) separates BS/OE learning without coinflip whipsaw and shields against Dragon & Chop waves.'}
             </p>
           </div>
         </div>
