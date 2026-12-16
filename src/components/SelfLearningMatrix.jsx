@@ -28,12 +28,17 @@ function SelfLearningMatrix({
     dailyRoundsTrained = 0,
     fullHistoryWarmupCount = 0,
     causalMlByField = {},
+    driftStateByField = {},
     regimePerformanceByField = {},
     recentLearningReceipts = []
   } = learnedWeights || {};
   const activeField = targetType === 'oddEven' ? 'oddEven' : 'bigSmall';
   const activeRegimePerf = regimePerformanceByField?.[activeField] || {};
   const mlUpdatesCount = causalMlByField?.[activeField]?.updates || 0;
+  const activeDrift = driftStateByField?.[activeField] || {};
+  const driftTrail = Array.isArray(activeDrift.trail8) ? activeDrift.trail8 : [];
+  const driftRate = driftTrail.length >= 6 ? (driftTrail.reduce((a, b) => a + b, 0) / driftTrail.length) : 0.50;
+  const isDriftBoostActive = Boolean((activeDrift.consecLoss || 0) >= 2 || (driftTrail.length >= 6 && driftRate <= 0.375));
 
   const models = [
     { key: 'bayesianTrans', name: isHi ? 'निरंतर डिकेड 10x10 बायेस' : 'Contiguous Decayed 10x10 Bayes', weight: bayesianTrans, color: '#ffb703' },
@@ -107,11 +112,24 @@ function SelfLearningMatrix({
               }}>
                 IN-MEMORY SELF-LEARNING (ZERO DB)
               </span>
+              {isDriftBoostActive && (
+                <span style={{
+                  background: 'rgba(245, 158, 11, 0.16)',
+                  color: '#fbbf24',
+                  padding: '2px 8px',
+                  borderRadius: '6px',
+                  fontSize: '0.7rem',
+                  fontWeight: 800,
+                  border: '1px solid rgba(245, 158, 11, 0.35)'
+                }}>
+                  ⚡ DRIFT-BOOST RECOVERY ({activeDrift.consecLoss || 0}L)
+                </span>
+              )}
             </div>
             <p style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
               {isHi 
-                ? 'डीप इन-मेमोरी एम्पिरिकल-बायेस (v9) बिना डेटाबेस के ऐतिहासिक डेटा से Causal7 ML व नॉर्मल/ड्रैगन/चॉप पर अलग वेट्स सीधे RAM में सीखता है।'
-                : 'Zero-DB Deep Regime-EB engine (v9) learns Causal7 Logistic ML & separate NORMAL/DRAGON/CHOP skill weights directly in RAM across full history.'}
+                ? 'ड्रिफ्ट-एडेप्टिव इन-मेमोरी इंजन (v9.1) बिना डेटाबेस के 2,300+ राउंड्स से Causal7 ML, नॉर्मल/ड्रैगन/चॉप व लॉस-ड्रिफ्ट रिकवरी RAM में सीखता है।'
+                : 'Zero-DB Drift-Adaptive Deep Regime-EB (v9.1) learns Causal7 ML, per-regime weights, and fast error-recovery directly in RAM.'}
             </p>
           </div>
         </div>

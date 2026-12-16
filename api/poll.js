@@ -65,9 +65,15 @@ export default async function handler(req, res) {
     }
 
     let newlyCommitted = 0;
+    let runningHistory = await storage.getHistory(3000, 0, gameCode);
+    const bootWeights = getLearnedWeights();
+    if (runningHistory.length >= 20 && needsInMemoryWarmup(bootWeights, runningHistory.length)) {
+      const warmed = warmupInMemoryLearning(runningHistory, 'all');
+      await storage.saveLearningState(warmed, getBayesianTransitionMatrix());
+    }
+
     if (rawList && rawList.length > 0) {
-      // Load prior history ONCE and grow chronologically in memory (eliminates 10x redundant Mongo queries)
-      let runningHistory = await storage.getHistory(1500, 0, gameCode);
+      // Reuse 3,000-round history in RAM and grow chronologically
       const knownIssues = new Set(runningHistory.map(r => String(r.issueNumber)));
       const chrono = [...rawList].reverse();
       for (const raw of chrono) {
@@ -83,6 +89,7 @@ export default async function handler(req, res) {
         });
         const currentWeights = getLearnedWeights();
         const pred = generateCalibratedPrediction(priorSlice, 'bigSmall', currentWeights, { alwaysPredict: true });
+        const oePred = generateCalibratedPrediction(priorSlice, 'oddEven', currentWeights, { alwaysPredict: true });
 
         const isNew = await storage.saveRound(raw);
         knownIssues.add(issueStr);
@@ -93,8 +100,9 @@ export default async function handler(req, res) {
 
         if (isNew) {
           newlyCommitted++;
-          // Settle & online learn
-          const updatedWeights = updateLearningFromOutcome(pred, raw);
+          // Settle & online learn for BOTH bigSmall and oddEven in RAM
+          updateLearningFromOutcome(pred, raw);
+          const updatedWeights = updateLearningFromOutcome(oePred, raw);
           saveLearnedWeights(updatedWeights);
 
           const classified = classifyNumber(raw.number);
@@ -136,9 +144,9 @@ export default async function handler(req, res) {
     }
 
     // 4. Generate next upcoming prediction (every round, zero skips)
-    const history = await storage.getHistory(3000, 0, gameCode);
+    const history = runningHistory;
     let weights = getLearnedWeights();
-    if (history.length >= 20 && needsInMemoryWarmup(weights)) {
+    if (history.length >= 20 && needsInMemoryWarmup(weights, history.length)) {
       weights = warmupInMemoryLearning(history, 'all');
       await storage.saveLearningState(weights, getBayesianTransitionMatrix());
     }

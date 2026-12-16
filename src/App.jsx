@@ -268,37 +268,24 @@ export default function App() {
           }
 
           const activeCleanList = sortHistoryDesc(combined);
-
-      // 24/7 Continuous Self-Training Catch-Up & Zero-DB RAM Warmup
-      try {
-        const curWeights = getLearnedWeights();
-        const needsWarmup = needsInMemoryWarmup(curWeights);
-        const freshWeights = needsWarmup
-          ? warmupInMemoryLearning(activeCleanList, 'all')
-          : replayUntrainedHistory(activeCleanList, predictionModeRef.current, targetTypeRef.current);
-        setLearnedWeights({ ...freshWeights });
-      } catch (e) {
-        console.warn('Continuous self-training replay error:', e);
-      }
-
-      if (isManualRefresh) {
-        fetchServerLearningState().then(res => {
-          if (res?.success && res.weights && res.weights.engineVersion === 'v9-deep-regime-eb') {
-            const localW = getLearnedWeights();
-            if ((res.weights.learningRounds || 0) >= (localW?.learningRounds || 0)) {
-              saveLearnedWeights(res.weights);
-              if (Array.isArray(res.matrix)) saveBayesianTransitionMatrix(res.matrix);
-              setLearnedWeights({ ...getLearnedWeights() });
-            }
-          }
-        }).catch(() => {});
-      }
-
           try {
             localStorage.setItem(getAccumStorageKey(activeGame), JSON.stringify(activeCleanList.slice(0, 1000)));
           } catch {}
           return activeCleanList;
         });
+
+        if (isManualRefresh) {
+          fetchServerLearningState().then(res => {
+            if (res?.success && res.weights && res.weights.engineVersion === 'v9.1-drift-selfopt') {
+              const localW = getLearnedWeights();
+              if ((res.weights.learningRounds || 0) >= (localW?.learningRounds || 0)) {
+                saveLearnedWeights(res.weights);
+                if (Array.isArray(res.matrix)) saveBayesianTransitionMatrix(res.matrix);
+                setLearnedWeights({ ...getLearnedWeights() });
+              }
+            }
+          }).catch(() => {});
+        }
       }
     } catch (err) {
       console.error('Failed to load official Daman data:', err);
@@ -320,21 +307,29 @@ export default function App() {
     // Strictly match prediction generated FOR this exact settled issue (never mis-grade with stale prediction!)
     let activePred = predictionByIssueRef.current.get(settledIssue)
       || (predictionRef.current?.targetIssue === settledIssue ? predictionRef.current : null);
-    if (!activePred && Array.isArray(currentHist) && currentHist.length >= 3) {
-      const priorOnly = currentHist.filter(h => {
+    let priorOnlySlice = null;
+    if (Array.isArray(currentHist) && currentHist.length >= 3) {
+      priorOnlySlice = currentHist.filter(h => {
         try { return BigInt(h.issueNumber) < BigInt(settledIssue); }
         catch { return String(h.issueNumber) < settledIssue; }
       });
-      if (priorOnly.length >= 3) {
-        activePred = generatePrediction(priorOnly, currentMode, currentTarget, currentWeights);
-      }
+    }
+    if (!activePred && priorOnlySlice && priorOnlySlice.length >= 3) {
+      activePred = generatePrediction(priorOnlySlice, currentMode, currentTarget, currentWeights);
     }
     const classified = classifyNumber(newDraw.number);
 
-    // 1. Online reinforcement learning: update weights & Bayesian matrix dynamically from exact matched prediction
+    // 1. Online reinforcement learning: update BOTH active field & secondary field cleanly in RAM
     let freshWeights = currentWeights;
     if (activePred) {
       freshWeights = updateLearningFromOutcome(activePred, newDraw);
+      const otherField = currentTarget === 'bigSmall' ? 'oddEven' : 'bigSmall';
+      if (priorOnlySlice && priorOnlySlice.length >= 3) {
+        try {
+          const otherPred = generatePrediction(priorOnlySlice, currentMode, otherField, freshWeights);
+          freshWeights = updateLearningFromOutcome(otherPred, newDraw);
+        } catch {}
+      }
       setLearnedWeights({ ...freshWeights });
     }
 
@@ -396,6 +391,8 @@ export default function App() {
         predictionMode: currentMode,
         targetType: currentTarget,
         signals: activePred?.signals || null,
+        causal7Feat: activePred?.causal7Feat || null,
+        algorithmInsight: activePred?.algorithmInsight || null,
         lastDrawnNumber: activePred?.lastDrawnNumber ?? currentHist?.[0]?.number ?? null,
         rawDraw: newDraw
       };
@@ -412,7 +409,7 @@ export default function App() {
           setLearnedWeights(prev => {
             const prevRounds = prev?.learningRounds || 0;
             const srvRounds = settleRes.learnedWeights.learningRounds || 0;
-            if (settleRes.learnedWeights.engineVersion === 'v9-deep-regime-eb' && (srvRounds >= prevRounds || settleRes.alreadyTrained)) {
+            if (settleRes.learnedWeights.engineVersion === 'v9.1-drift-selfopt' && (srvRounds >= prevRounds || settleRes.alreadyTrained)) {
               saveLearnedWeights(settleRes.learnedWeights);
               if (Array.isArray(settleRes.matrix)) saveBayesianTransitionMatrix(settleRes.matrix);
               return { ...settleRes.learnedWeights };
@@ -445,8 +442,8 @@ export default function App() {
       const localW = getLearnedWeights();
       const srvRounds = res.weights.learningRounds || 0;
       const locRounds = localW?.learningRounds || 0;
-      const isV8Server = res.weights.engineVersion === 'v9-deep-regime-eb';
-      if (isV8Server && (srvRounds >= locRounds || localW?.engineVersion !== 'v9-deep-regime-eb' || !(localW?.recentLearningReceipts?.length))) {
+      const isV8Server = res.weights.engineVersion === 'v9.1-drift-selfopt';
+      if (isV8Server && (srvRounds >= locRounds || localW?.engineVersion !== 'v9.1-drift-selfopt' || !(localW?.recentLearningReceipts?.length))) {
         const mergedWeights = {
           ...localW,
           ...res.weights,
@@ -474,6 +471,28 @@ export default function App() {
     }).catch(() => {});
     return () => { isMounted = false; };
   }, []);
+
+  // Pure reactive in-memory catch-up & history-growth warmup across BOTH BIG/SMALL and ODD/EVEN
+  useEffect(() => {
+    if (!historyList || historyList.length < 15) return;
+    try {
+      const curW = getLearnedWeights();
+      const updated = needsInMemoryWarmup(curW, historyList.length)
+        ? warmupInMemoryLearning(historyList, 'all')
+        : (replayUntrainedHistory(historyList, predictionModeRef.current, 'bigSmall'),
+           replayUntrainedHistory(historyList, predictionModeRef.current, 'oddEven'));
+      if (
+        updated &&
+        (updated.learningRounds !== curW?.learningRounds ||
+         updated.fullHistoryWarmupCount !== curW?.fullHistoryWarmupCount ||
+         updated.engineVersion !== curW?.engineVersion)
+      ) {
+        setLearnedWeights({ ...updated });
+      }
+    } catch (e) {
+      console.warn('Continuous self-training sync error:', e);
+    }
+  }, [historyList]);
 
   // Re-calculate predictions & walk-forward performance whenever historyList, mode, targetType, OR weights change
   useEffect(() => {

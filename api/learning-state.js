@@ -17,12 +17,10 @@ export default async function handler(req, res) {
       setNodeLearningState(state.weights, state.matrix);
     }
     let normalizedWeights = getLearnedWeights();
-    if (needsInMemoryWarmup(normalizedWeights)) {
-      const history = await storage.getHistory(3000, 0, 'WinGo_30S');
-      if (history.length >= 20) {
-        normalizedWeights = warmupInMemoryLearning(history, 'all');
-        await storage.saveLearningState(normalizedWeights, getBayesianTransitionMatrix());
-      }
+    const history = await storage.getHistory(3000, 0, 'WinGo_30S');
+    if (history.length >= 20 && needsInMemoryWarmup(normalizedWeights, history.length)) {
+      normalizedWeights = warmupInMemoryLearning(history, 'all');
+      await storage.saveLearningState(normalizedWeights, getBayesianTransitionMatrix());
     }
     const daily = await storage.getDailyProgress();
     return res.status(200).json({

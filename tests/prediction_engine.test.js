@@ -55,7 +55,8 @@ import {
   splitContiguousSegments,
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward,
-  warmupInMemoryLearning
+  warmupInMemoryLearning,
+  needsInMemoryWarmup
 } from '../src/utils/engine.js';
 
 import { DualStorageAdapter } from '../server/storage.js';
@@ -1147,7 +1148,7 @@ async function runTestSuite() {
       timestamp: 1797400000000 - idx * 30000
     }));
     const warmed = warmupInMemoryLearning(warmHist, 'all');
-    assert.strictEqual(warmed.engineVersion, 'v9-deep-regime-eb');
+    assert.strictEqual(warmed.engineVersion, 'v9.1-drift-selfopt');
     assert(warmed.learningRounds > 0, 'RAM warmup must calibrate learningRounds > 0');
     assert(warmed.recentLearningReceipts.length > 0, 'RAM warmup must produce in-memory receipts');
     assert(
@@ -1167,7 +1168,7 @@ async function runTestSuite() {
       number: String(num)
     }));
     const resOeAlt4 = generateCalibratedPrediction(oeAlt4Hist, 'oddEven', warmed, { alwaysPredict: true });
-    assert.strictEqual(resOeAlt4.selectedModel, 'DeepContiguousEnsemble_EveryRound_v9');
+    assert.strictEqual(resOeAlt4.selectedModel, 'DeepContiguousEnsemble_EveryRound_v9_1');
     assert.strictEqual(resOeAlt4.algorithmInsight.chopShieldActive, true, 'OE StrictAlt34 must activate ChopShield on pingPongLen === 4');
 
     // 6-step OE alternation at head: [7(O), 2(E), 9(O), 4(E), 5(O), 0(E), 2(E), ...] => pingPongLen === 6 (>4)
@@ -1251,6 +1252,60 @@ async function runTestSuite() {
     assert(fastAfterGap < fastBeforeGap * 0.7 + 1.5, 'Fast regime accumulator must decay across multi-round gap');
     assert(slowAfterGap >= slowBeforeGap, 'Slow long-term regime accumulator must be preserved across multi-round gap');
     assert.strictEqual(wAfterGap.causalMlByField.bigSmall.updates, updatesBefore + 2, 'Causal7 ML updates must persist across session gaps');
+  });
+
+  // =========================================================================
+  // TEST GROUP 32: DRIFT-BOOSTED ERROR RECOVERY, GROWTH RE-WARMUP & DIGIT CALIBRATION
+  // =========================================================================
+  console.log('\n📌 GROUP 32: Drift-Boosted Self-Recovery, History-Growth Re-Warmup & Digit Basket Calibration');
+
+  await itAsync('Engages Drift-Boost after >=2 consecutive losses, resets cleanly on win, detects history growth, and calibrates digits without omission spikes', async () => {
+    resetLearnedWeights();
+    // 1. Seed 50 draws and test history-growth detection
+    const smallHist = [];
+    for (let i = 0; i < 60; i++) {
+      smallHist.push({ issueNumber: (20261216100050100n - BigInt(i)).toString(), number: String((i * 3) % 10) });
+    }
+    const wSmall = warmupInMemoryLearning(smallHist, 'all');
+    assert.strictEqual(needsInMemoryWarmup(wSmall, 60), false, 'Should be warmed for 60 draws');
+    assert.strictEqual(needsInMemoryWarmup(wSmall, 600), true, 'Must detect asynchronous history growth from 60 -> 600 draws and trigger full re-warmup');
+
+    // 2. Simulate 2 consecutive prediction losses -> Drift-Boost must engage
+    const baseHist = [];
+    for (let i = 0; i < 40; i++) {
+      baseHist.push({ issueNumber: (20261216100050800n - BigInt(i)).toString(), number: String((i % 2 === 0 ? 7 : 2)) });
+    }
+    let w = warmupInMemoryLearning(baseHist, 'all');
+    const p1 = generateCalibratedPrediction(baseHist, 'bigSmall', w, { alwaysPredict: true });
+    const lossDigit1 = p1.prediction === 'BIG' ? '2' : '7';
+    w = updateLearningFromOutcome(p1, { issueNumber: '20261216100050801', number: lossDigit1 });
+    assert.strictEqual(w.driftStateByField.bigSmall.consecLoss, 1);
+
+    const h2 = [{ issueNumber: '20261216100050801', number: lossDigit1 }, ...baseHist];
+    const p2 = generateCalibratedPrediction(h2, 'bigSmall', w, { alwaysPredict: true });
+    const lossDigit2 = p2.prediction === 'BIG' ? '2' : '7';
+    w = updateLearningFromOutcome(p2, { issueNumber: '20261216100050802', number: lossDigit2 });
+    assert.strictEqual(w.driftStateByField.bigSmall.consecLoss, 2);
+
+    const h3 = [{ issueNumber: '20261216100050802', number: lossDigit2 }, ...h2];
+    const p3 = generateCalibratedPrediction(h3, 'bigSmall', w, { alwaysPredict: true });
+    assert.strictEqual(p3.algorithmInsight.driftRecoveryActive, true, 'Drift-Boost must activate immediately upon 2 consecutive losses');
+    assert.strictEqual(p3.algorithmInsight.consecLossBefore, 2);
+    assert(w.recentLearningReceipts[0].selfCorrectionNote.includes('Drift-Boost'), 'Receipt must log Drift-Boost adaptation');
+
+    // Winning resets consecutive loss streak cleanly
+    const winDigit = p3.prediction === 'BIG' ? '8' : '1';
+    w = updateLearningFromOutcome(p3, { issueNumber: '20261216100050803', number: winDigit });
+    assert.strictEqual(w.driftStateByField.bigSmall.consecLoss, 0, 'Consecutive loss streak must reset on win');
+
+    // 3. Digit basket calibration avoids gambler-fallacy extreme spikes on an omitted digit
+    const digitHist = Array.from({ length: 120 }, (_, i) => ({
+      issueNumber: (20261216100050920n - BigInt(i)).toString(),
+      number: String((i % 9) + 1) // digit 0 omitted 120 times!
+    }));
+    const dPred = generateCalibratedPrediction(digitHist, 'bigSmall', w, { alwaysPredict: true });
+    const digitZero = dPred.digitForecast.numberProbabilities.find(d => d.number === 0);
+    assert(digitZero.prob < 12.0, `Omitted digit 0 must NOT suffer extreme gambler-fallacy spike (got ${digitZero.prob}%)`);
   });
 
   console.log('\n======================================================');

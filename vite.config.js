@@ -31,19 +31,17 @@ function devApiPlugin() {
         setNodeLearningState(priorState.weights, priorState.matrix);
       }
       const curW = getLearnedWeights();
-      if (needsInMemoryWarmup(curW)) {
-        const warmupSlice = await storage.getHistory(3000, 0, 'WinGo_30S');
-        if (warmupSlice.length >= 20) {
-          const warmed = warmupInMemoryLearning(warmupSlice, 'all');
-          await storage.saveLearningState(warmed, getBayesianTransitionMatrix());
-        }
+      let warmupSlice = await storage.getHistory(3000, 0, 'WinGo_30S');
+      if (warmupSlice.length >= 20 && needsInMemoryWarmup(curW, warmupSlice.length)) {
+        const warmed = warmupInMemoryLearning(warmupSlice, 'all');
+        await storage.saveLearningState(warmed, getBayesianTransitionMatrix());
       }
       const res = await fetch(`https://draw.ar-lottery06.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?ts=${Date.now()}`);
       let newlyCommitted = 0;
       if (res.ok) {
         const json = await res.json();
         const list = json.data?.list || [];
-        let runningHistory = await storage.getHistory(1500, 0, 'WinGo_30S');
+        let runningHistory = warmupSlice;
         const knownIssues = new Set(runningHistory.map(r => String(r.issueNumber)));
         const chrono = [...list].reverse();
         for (const raw of chrono) {
@@ -58,6 +56,7 @@ function devApiPlugin() {
           });
           const currentWeights = getLearnedWeights();
           const pred = generateCalibratedPrediction(priorSlice, 'bigSmall', currentWeights, { alwaysPredict: true });
+          const oePred = generateCalibratedPrediction(priorSlice, 'oddEven', currentWeights, { alwaysPredict: true });
 
           const isNew = await storage.saveRound(raw);
           knownIssues.add(issueStr);
@@ -99,7 +98,8 @@ function devApiPlugin() {
             await storage.updateDailyProgress(auditRec);
 
             try {
-              const updatedWeights = updateLearningFromOutcome(pred, raw);
+              updateLearningFromOutcome(pred, raw);
+              const updatedWeights = updateLearningFromOutcome(oePred, raw);
               saveLearnedWeights(updatedWeights);
             } catch {}
           }
@@ -214,6 +214,8 @@ function devApiPlugin() {
                   action,
                   targetType,
                   signals: data.signals || {},
+                  causal7Feat: Array.isArray(data.causal7Feat) ? data.causal7Feat : null,
+                  algorithmInsight: data.algorithmInsight || null,
                   lastDrawnNumber: data.lastDrawnNumber,
                   rawDraw
                 };
@@ -256,7 +258,7 @@ function devApiPlugin() {
             if (savedState?.weights) setNodeLearningState(savedState.weights, savedState.matrix);
             const history = await storage.getHistory(3000, 0, 'WinGo_30S');
             let weights = getLearnedWeights();
-            if (history.length >= 20 && needsInMemoryWarmup(weights)) {
+            if (history.length >= 20 && needsInMemoryWarmup(weights, history.length)) {
               weights = warmupInMemoryLearning(history, 'all');
               await storage.saveLearningState(weights, getBayesianTransitionMatrix());
             }
@@ -298,12 +300,10 @@ function devApiPlugin() {
               setNodeLearningState(savedState.weights, savedState.matrix);
             }
             let normalizedWeights = getLearnedWeights();
-            if (needsInMemoryWarmup(normalizedWeights)) {
-              const warmupSlice = await storage.getHistory(3000, 0, 'WinGo_30S');
-              if (warmupSlice.length >= 20) {
-                normalizedWeights = warmupInMemoryLearning(warmupSlice, 'all');
-                await storage.saveLearningState(normalizedWeights, getBayesianTransitionMatrix());
-              }
+            const warmupSlice = await storage.getHistory(3000, 0, 'WinGo_30S');
+            if (warmupSlice.length >= 20 && needsInMemoryWarmup(normalizedWeights, warmupSlice.length)) {
+              normalizedWeights = warmupInMemoryLearning(warmupSlice, 'all');
+              await storage.saveLearningState(normalizedWeights, getBayesianTransitionMatrix());
             }
             const latestRound = await storage.getLatestRound();
             const daily = await storage.getDailyProgress();

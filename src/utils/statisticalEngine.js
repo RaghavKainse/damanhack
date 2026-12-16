@@ -586,21 +586,21 @@ export function calculateDiscreteDigitProbabilities(historyList, sideHints = nul
     };
   }
 
-  const ordered = normalizeHistoryDesc(historyList, 400);
-  const runsDesc = splitContiguousSegments(ordered, 400);
+  const ordered = normalizeHistoryDesc(historyList, 1200);
+  const runsDesc = splitContiguousSegments(ordered, 1200);
   const N = ordered.length;
   const items = ordered.map(h => parseInt(h.number, 10));
   const lastNum = items[0];
 
-  // 1. Dirichlet-smoothed empirical frequency (last 300 draws, strong prior avoids rare-digit overfitting)
+  // 1. Dirichlet-smoothed empirical frequency (strong prior prevents chasing rare-digit noise)
   const digitCounts = Array(10).fill(0);
-  const freqSlice = items.slice(0, 300);
+  const freqSlice = items.slice(0, 1200);
   for (const n of freqSlice) {
     if (!isNaN(n) && n >= 0 && n <= 9) digitCounts[n]++;
   }
-  const pFreq = digitCounts.map(c => (c + 3) / (freqSlice.length + 30));
+  const pFreq = digitCounts.map(c => (c + 18) / (freqSlice.length + 180));
 
-  // 2. Contiguous exponentially decayed 10x10 Markov transitions (never crosses gaps)
+  // 2. Contiguous exponentially decayed 10x10 Markov transitions across full session depth
   const transRow = Array(10).fill(0);
   if (!isNaN(lastNum) && lastNum >= 0 && lastNum <= 9) {
     let w = 1.0;
@@ -611,27 +611,25 @@ export function calculateDiscreteDigitProbabilities(historyList, sideHints = nul
         if (fromD === lastNum && !isNaN(toD) && toD >= 0 && toD <= 9) {
           transRow[toD] += w;
         }
-        w *= 0.992;
+        w *= 0.996;
       }
-      w *= 0.60; // Decay across historical gaps
+      w *= 0.85; // Gentle weight preservation across multi-session gaps
     }
   }
   const transSum = transRow.reduce((a, b) => a + b, 0);
-  const pMarkov = transRow.map(c => (c + 3) / (transSum + 30));
+  const pMarkov = transRow.map(c => (c + 12) / (transSum + 120));
 
-  // 3. Omission Index
+  // 3. Omission Index (for diagnostic badges only — avoids gambler's fallacy probability spikes)
   const omissions = Array(10).fill(0);
   for (let d = 0; d < 10; d++) {
     const idx = items.indexOf(d);
     omissions[d] = idx === -1 ? N : idx;
   }
-  const totalOm = omissions.reduce((a, b) => a + b, 0) || 1;
-  const pOmission = omissions.map(om => (om + 5) / (totalOm + 50));
 
-  // 4. Contiguous EWMA recency decay (lambda = 0.05)
+  // 4. Contiguous EWMA recency decay (lambda = 0.03)
   const pEwma = Array(10).fill(0.10);
   const curChron = [...(runsDesc[0] || ordered)].reverse();
-  const lambda = 0.05;
+  const lambda = 0.03;
   for (const row of curChron) {
     const d = parseInt(row.number, 10);
     if (d >= 0 && d <= 9) {
@@ -641,19 +639,19 @@ export function calculateDiscreteDigitProbabilities(historyList, sideHints = nul
     }
   }
 
-  // 5. Normalized Ensemble of Digit Probabilities + proportional Bayesian side conditioning (if requested)
+  // 5. Normalized Ensemble of Digit Probabilities + gentle proportional side conditioning
   const pEnsemble = Array(10).fill(0);
   const condStrength = sideHints?.strength ?? 0.0;
   const probBig = sideHints?.probBig ?? 0.5;
   const probOdd = sideHints?.probOdd ?? 0.5;
 
   for (let d = 0; d < 10; d++) {
-    let base = (pMarkov[d] * 0.40) + (pFreq[d] * 0.30) + (pOmission[d] * 0.15) + (pEwma[d] * 0.15);
+    let base = (pMarkov[d] * 0.50) + (pFreq[d] * 0.40) + (pEwma[d] * 0.10);
     if (condStrength > 0) {
       const sideBS = d >= 5 ? probBig : (1 - probBig);
       const sideOE = d % 2 !== 0 ? probOdd : (1 - probOdd);
-      const factorBS = Math.max(0.75, 1 + (sideBS - 0.5) * 2 * condStrength);
-      const factorOE = Math.max(0.82, 1 + (sideOE - 0.5) * 2 * (condStrength * 0.55));
+      const factorBS = Math.max(0.82, Math.min(1.18, 1 + (sideBS - 0.5) * 2 * condStrength));
+      const factorOE = Math.max(0.88, Math.min(1.12, 1 + (sideOE - 0.5) * 2 * (condStrength * 0.55)));
       base *= factorBS * factorOE;
     }
     pEnsemble[d] = base;
@@ -1835,6 +1833,31 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
     ensembleProbA = 0.88 * ensembleProbA + 0.12 * effectiveML.probA;
   }
 
+  // Drift-Boosted Fast Error-Recovery Adapter: pivots rapidly toward current live winning specialists after 2+ losses or <37.5% trailing hit rate
+  const dState = rawW?.driftStateByField?.[field];
+  const dTrail = Array.isArray(dState?.trail8) ? dState.trail8 : [];
+  const dTrailRate = dTrail.length >= 6 ? (dTrail.reduce((a, b) => a + b, 0) / dTrail.length) : 0.50;
+  const inDrift = Boolean((dState?.consecLoss || 0) >= 2 || (dTrail.length >= 6 && dTrailRate <= 0.375));
+  if (hasDeepRegimeEb && dState?.fastSkill && Object.keys(dState.fastSkill).length > 0) {
+    let fastSumA = 0, fastW = 0;
+    const priorN = isBS ? 5.0 : 6.0;
+    const expScale = inDrift ? (isBS ? 7.0 : 5.5) : (isBS ? 3.0 : 2.5);
+    const loM = isBS ? 0.15 : 0.25;
+    const hiM = isBS ? 4.0 : 3.0;
+    for (const sm of activeSubModels) {
+      const fSt = (sm.sigKey && dState.fastSkill[sm.sigKey]) ? dState.fastSkill[sm.sigKey] : { s: 0, n: 0 };
+      const fastMult = Math.max(loM, Math.min(hiM, Math.exp((fSt.s / (fSt.n + priorN)) * expScale)));
+      const wF = sm.weight * fastMult;
+      fastSumA += sm.res.probA * wF;
+      fastW += wF;
+    }
+    if (fastW > 0) {
+      const pFastDrift = fastSumA / fastW;
+      const alphaDrift = inDrift ? (isBS ? 0.45 : 0.35) : (isBS ? 0.15 : 0.12);
+      ensembleProbA = (1 - alphaDrift) * ensembleProbA + alphaDrift * pFastDrift;
+    }
+  }
+
   // Empirical Anti-Dragon-Fade Guard:
   // On BIG/SMALL, k=3 continues 51.8-53.3% and k>=5 continues 52.7-54.0%; on ODD/EVEN only k>=5 shows persistence (k=3 breaks >51%).
   let dragonAligned = false;
@@ -1857,6 +1880,8 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
   algorithmInsight.dragonShieldActive = isDragonActive;
   algorithmInsight.dragonAligned = dragonAligned;
   algorithmInsight.chopShieldActive = isChopRegime;
+  algorithmInsight.driftRecoveryActive = inDrift;
+  algorithmInsight.consecLossBefore = dState?.consecLoss || 0;
 
   let prediction;
   if (rawDelta < 1e-9 && historyList && historyList.length > 0) {
@@ -1983,7 +2008,7 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     rawDelta: Math.round(rawDelta * 10000) / 100,
     entropy,
     evidenceLevel,
-    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v9' : 'DeepContiguousEnsemble_v9',
+    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v9_1' : 'DeepContiguousEnsemble_v9_1',
     modelAgreement: `${agreementCount}/${numActive}`,
     observationsUsed: historyList?.length || 0,
     digitForecast,
