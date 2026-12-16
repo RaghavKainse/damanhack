@@ -18,7 +18,7 @@ export default async function handler(req, res) {
     }
     let normalizedWeights = getLearnedWeights();
     if (needsInMemoryWarmup(normalizedWeights)) {
-      const history = await storage.getHistory(500, 0, 'WinGo_30S');
+      const history = await storage.getHistory(3000, 0, 'WinGo_30S');
       if (history.length >= 20) {
         normalizedWeights = warmupInMemoryLearning(history, 'all');
         await storage.saveLearningState(normalizedWeights, getBayesianTransitionMatrix());

@@ -32,7 +32,7 @@ function devApiPlugin() {
       }
       const curW = getLearnedWeights();
       if (needsInMemoryWarmup(curW)) {
-        const warmupSlice = await storage.getHistory(500, 0, 'WinGo_30S');
+        const warmupSlice = await storage.getHistory(3000, 0, 'WinGo_30S');
         if (warmupSlice.length >= 20) {
           const warmed = warmupInMemoryLearning(warmupSlice, 'all');
           await storage.saveLearningState(warmed, getBayesianTransitionMatrix());
@@ -254,7 +254,7 @@ function devApiPlugin() {
             await storage.init();
             const savedState = await storage.loadLearningState();
             if (savedState?.weights) setNodeLearningState(savedState.weights, savedState.matrix);
-            const history = await storage.getHistory(1500, 0, 'WinGo_30S');
+            const history = await storage.getHistory(3000, 0, 'WinGo_30S');
             let weights = getLearnedWeights();
             if (history.length >= 20 && needsInMemoryWarmup(weights)) {
               weights = warmupInMemoryLearning(history, 'all');
@@ -299,7 +299,7 @@ function devApiPlugin() {
             }
             let normalizedWeights = getLearnedWeights();
             if (needsInMemoryWarmup(normalizedWeights)) {
-              const warmupSlice = await storage.getHistory(500, 0, 'WinGo_30S');
+              const warmupSlice = await storage.getHistory(3000, 0, 'WinGo_30S');
               if (warmupSlice.length >= 20) {
                 normalizedWeights = warmupInMemoryLearning(warmupSlice, 'all');
                 await storage.saveLearningState(normalizedWeights, getBayesianTransitionMatrix());

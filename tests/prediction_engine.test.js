@@ -1147,13 +1147,13 @@ async function runTestSuite() {
       timestamp: 1797400000000 - idx * 30000
     }));
     const warmed = warmupInMemoryLearning(warmHist, 'all');
-    assert.strictEqual(warmed.engineVersion, 'v8.1-inmemory-selfopt');
+    assert.strictEqual(warmed.engineVersion, 'v9-deep-regime-eb');
     assert(warmed.learningRounds > 0, 'RAM warmup must calibrate learningRounds > 0');
     assert(warmed.recentLearningReceipts.length > 0, 'RAM warmup must produce in-memory receipts');
     assert(
       typeof warmed.recentLearningReceipts[0].selfCorrectionNote === 'string' &&
-      warmed.recentLearningReceipts[0].selfCorrectionNote.includes('In-Memory Self-Calibration'),
-      'Receipt must contain In-Memory Self-Calibration note'
+      warmed.recentLearningReceipts[0].selfCorrectionNote.includes('In-Memory Deep Self-Calibration'),
+      'Receipt must contain In-Memory Deep Self-Calibration note'
     );
     const bsRegTotal = Object.values(warmed.regimePerformanceByField?.bigSmall || {}).reduce((s, x) => s + (x?.total || 0), 0);
     const oeRegTotal = Object.values(warmed.regimePerformanceByField?.oddEven || {}).reduce((s, x) => s + (x?.total || 0), 0);
@@ -1167,7 +1167,7 @@ async function runTestSuite() {
       number: String(num)
     }));
     const resOeAlt4 = generateCalibratedPrediction(oeAlt4Hist, 'oddEven', warmed, { alwaysPredict: true });
-    assert.strictEqual(resOeAlt4.selectedModel, 'DeepContiguousEnsemble_EveryRound_v8_1');
+    assert.strictEqual(resOeAlt4.selectedModel, 'DeepContiguousEnsemble_EveryRound_v9');
     assert.strictEqual(resOeAlt4.algorithmInsight.chopShieldActive, true, 'OE StrictAlt34 must activate ChopShield on pingPongLen === 4');
 
     // 6-step OE alternation at head: [7(O), 2(E), 9(O), 4(E), 5(O), 0(E), 2(E), ...] => pingPongLen === 6 (>4)
@@ -1201,6 +1201,56 @@ async function runTestSuite() {
     const resOeK5 = generateCalibratedPrediction(streak5Hist, 'oddEven', {}, { alwaysPredict: true });
     assert(resOeK5.probabilities.ODD >= 0.525, `OE k>=5 Dragon clamp must hold ODD >= 0.525, got ${resOeK5.probabilities.ODD}`);
     assert.strictEqual(resOeK5.algorithmInsight.dragonAligned, true, 'OE k>=5 streak must engage Anti-Dragon-Fade clamp');
+  });
+
+  // =========================================================================
+  // TEST GROUP 31: DEEP FULL-HISTORY O(N) WARMUP & PERSISTENT CAUSAL7 / REGIME-EB
+  // =========================================================================
+  console.log('\n📌 GROUP 31: Full-History O(N) Deep Warmup, Persistent Causal7 ML & Regime-EB Memory');
+
+  await itAsync('Trains Causal7 ML + Dual-Timescale Regime-EB across 600+ draws cleanly in RAM and preserves long memory across gaps', async () => {
+    resetLearnedWeights();
+    // Create 600 chronological draws spanning 2 sessions separated by an explicit gap, including Dragon & Chop segments
+    const bigHist = [];
+    for (let i = 0; i < 600; i++) {
+      const iss = i < 300 ? (20261216100050600n - BigInt(i)) : (20261215100050900n - BigInt(i - 300));
+      let d;
+      if (i < 10) d = 8; // Dragon head
+      else if (i < 24) d = (i % 2 === 0 ? 7 : 2); // Chop alternation
+      else d = ((i * 7 + (i % 5)) % 10);
+      bigHist.push({ issueNumber: iss.toString(), number: String(d), colour: d % 2 === 0 ? 'red' : 'green', timestamp: 1797400000000 - i * 30000 });
+    }
+
+    const t0 = Date.now();
+    const wDeep = warmupInMemoryLearning(bigHist, 'all');
+    const elapsedMs = Date.now() - t0;
+
+    assert(wDeep.fullHistoryWarmupCount >= 450, `Expected fullHistoryWarmupCount >= 450, got ${wDeep.fullHistoryWarmupCount}`);
+    assert(wDeep.learningRounds >= 500, `Expected learningRounds >= 500 across full warmup+tail, got ${wDeep.learningRounds}`);
+    assert(elapsedMs < 3000, `O(N) deep warmup should complete quickly in RAM, took ${elapsedMs}ms`);
+    assert(wDeep.causalMlByField.bigSmall.updates >= 450, 'Causal7 ML BS updates must span full history');
+    assert(wDeep.causalMlByField.oddEven.updates >= 450, 'Causal7 ML OE updates must span full history');
+    assert((wDeep.regimeEbByField.bigSmall.NORMAL?.poissonWait?.slowAccN || 0) > 5, 'Slow regime memory for NORMAL must populate');
+    assert((wDeep.regimeEbByField.bigSmall.DRAGON?.dragonTrend?.slowAccN || 0) > 1, 'Slow regime memory for DRAGON must populate');
+    assert(!wDeep.regimeEbByField.bigSmall.DRAGON?.clusterParity, 'Muted 0x clusterParity must never enter DRAGON regime memory');
+
+    // Verify predict + live update increments Causal7 ML + regimeEb, and preserves slow memory across gap (>1n)
+    const livePred = generateCalibratedPrediction(bigHist, 'bigSmall', wDeep, { alwaysPredict: true });
+    assert(Array.isArray(livePred.causal7Feat) && livePred.causal7Feat.length === 7, 'Prediction must carry 7-element causal7Feat vector');
+    const updatesBefore = wDeep.causalMlByField.bigSmall.updates;
+    const wNext = updateLearningFromOutcome(livePred, { issueNumber: '20261216100050601', number: '9' });
+    assert.strictEqual(wNext.causalMlByField.bigSmall.updates, updatesBefore + 1, 'Single live draw must increment Causal7 ML updates by +1');
+
+    // Cross multi-round session gap -> fastAccN decays, while Causal7 ML & slow memory remain intact
+    const fastBeforeGap = wNext.regimeEbByField.bigSmall.DRAGON?.dragonTrend?.fastAccN || 0;
+    const slowBeforeGap = wNext.regimeEbByField.bigSmall.DRAGON?.dragonTrend?.slowAccN || 0;
+    const gapPred = generateCalibratedPrediction(bigHist, 'bigSmall', wNext, { alwaysPredict: true });
+    const wAfterGap = updateLearningFromOutcome(gapPred, { issueNumber: '20261216100050610', number: '8' });
+    const fastAfterGap = wAfterGap.regimeEbByField.bigSmall.DRAGON?.dragonTrend?.fastAccN || 0;
+    const slowAfterGap = wAfterGap.regimeEbByField.bigSmall.DRAGON?.dragonTrend?.slowAccN || 0;
+    assert(fastAfterGap < fastBeforeGap * 0.7 + 1.5, 'Fast regime accumulator must decay across multi-round gap');
+    assert(slowAfterGap >= slowBeforeGap, 'Slow long-term regime accumulator must be preserved across multi-round gap');
+    assert.strictEqual(wAfterGap.causalMlByField.bigSmall.updates, updatesBefore + 2, 'Causal7 ML updates must persist across session gaps');
   });
 
   console.log('\n======================================================');

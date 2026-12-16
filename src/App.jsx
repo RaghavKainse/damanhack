@@ -283,7 +283,7 @@ export default function App() {
 
       if (isManualRefresh) {
         fetchServerLearningState().then(res => {
-          if (res?.success && res.weights && res.weights.engineVersion === 'v8.1-inmemory-selfopt') {
+          if (res?.success && res.weights && res.weights.engineVersion === 'v9-deep-regime-eb') {
             const localW = getLearnedWeights();
             if ((res.weights.learningRounds || 0) >= (localW?.learningRounds || 0)) {
               saveLearnedWeights(res.weights);
@@ -412,7 +412,7 @@ export default function App() {
           setLearnedWeights(prev => {
             const prevRounds = prev?.learningRounds || 0;
             const srvRounds = settleRes.learnedWeights.learningRounds || 0;
-            if (settleRes.learnedWeights.engineVersion === 'v8.1-inmemory-selfopt' && (srvRounds >= prevRounds || settleRes.alreadyTrained)) {
+            if (settleRes.learnedWeights.engineVersion === 'v9-deep-regime-eb' && (srvRounds >= prevRounds || settleRes.alreadyTrained)) {
               saveLearnedWeights(settleRes.learnedWeights);
               if (Array.isArray(settleRes.matrix)) saveBayesianTransitionMatrix(settleRes.matrix);
               return { ...settleRes.learnedWeights };
@@ -445,8 +445,8 @@ export default function App() {
       const localW = getLearnedWeights();
       const srvRounds = res.weights.learningRounds || 0;
       const locRounds = localW?.learningRounds || 0;
-      const isV8Server = res.weights.engineVersion === 'v8.1-inmemory-selfopt';
-      if (isV8Server && (srvRounds >= locRounds || localW?.engineVersion !== 'v8.1-inmemory-selfopt' || !(localW?.recentLearningReceipts?.length))) {
+      const isV8Server = res.weights.engineVersion === 'v9-deep-regime-eb';
+      if (isV8Server && (srvRounds >= locRounds || localW?.engineVersion !== 'v9-deep-regime-eb' || !(localW?.recentLearningReceipts?.length))) {
         const mergedWeights = {
           ...localW,
           ...res.weights,

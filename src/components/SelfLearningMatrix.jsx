@@ -26,11 +26,14 @@ function SelfLearningMatrix({
     learningRounds = 0,
     recentAccuracy = 50.0,
     dailyRoundsTrained = 0,
+    fullHistoryWarmupCount = 0,
+    causalMlByField = {},
     regimePerformanceByField = {},
     recentLearningReceipts = []
   } = learnedWeights || {};
   const activeField = targetType === 'oddEven' ? 'oddEven' : 'bigSmall';
   const activeRegimePerf = regimePerformanceByField?.[activeField] || {};
+  const mlUpdatesCount = causalMlByField?.[activeField]?.updates || 0;
 
   const models = [
     { key: 'bayesianTrans', name: isHi ? 'निरंतर डिकेड 10x10 बायेस' : 'Contiguous Decayed 10x10 Bayes', weight: bayesianTrans, color: '#ffb703' },
@@ -107,8 +110,8 @@ function SelfLearningMatrix({
             </div>
             <p style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
               {isHi 
-                ? 'इन-मेमोरी एम्पिरिकल-बायेस इंजन (v8.1) बिना डेटाबेस स्टोरेज के हर राउंड से BS और OE वेट्स सीधे RAM में अपडेट करता है, और ड्रैगन/चॉप पर खुद को ठीक करता है।'
-                : 'Zero-DB In-Memory Empirical-Bayes engine (v8.1) separates BS/OE calibration directly in RAM on every round without storing to a database.'}
+                ? 'डीप इन-मेमोरी एम्पिरिकल-बायेस (v9) बिना डेटाबेस के ऐतिहासिक डेटा से Causal7 ML व नॉर्मल/ड्रैगन/चॉप पर अलग वेट्स सीधे RAM में सीखता है।'
+                : 'Zero-DB Deep Regime-EB engine (v9) learns Causal7 Logistic ML & separate NORMAL/DRAGON/CHOP skill weights directly in RAM across full history.'}
             </p>
           </div>
         </div>
@@ -323,8 +326,22 @@ function SelfLearningMatrix({
                     {latest.selfCorrectionNote}
                   </div>
                 )}
-                {(['NORMAL', 'DRAGON', 'CHOP'].some(k => (activeRegimePerf?.[k]?.total || 0) > 0)) && (
+                {(['NORMAL', 'DRAGON', 'CHOP'].some(k => (activeRegimePerf?.[k]?.total || 0) > 0) || mlUpdatesCount > 0) && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                    {mlUpdatesCount > 0 && (
+                      <span
+                        style={{
+                          fontSize: '0.67rem',
+                          padding: '2px 7px',
+                          borderRadius: '4px',
+                          background: 'rgba(56, 189, 248, 0.12)',
+                          color: '#7dd3fc',
+                          border: '1px solid rgba(56, 189, 248, 0.25)'
+                        }}
+                      >
+                        Causal7 ML: {mlUpdatesCount}u{fullHistoryWarmupCount > 0 ? ` · DeepWarmup: ${fullHistoryWarmupCount}r` : ''}
+                      </span>
+                    )}
                     {['NORMAL', 'DRAGON', 'CHOP'].map(bucket => {
                       const st = activeRegimePerf?.[bucket];
                       if (!st || !st.total) return null;

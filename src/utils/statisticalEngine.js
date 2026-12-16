@@ -240,7 +240,7 @@ export function modelMarkovTransition(historyList, field = 'bigSmall') {
   const valA = isBS ? 'BIG' : 'ODD';
   const valB = isBS ? 'SMALL' : 'EVEN';
 
-  const segs = splitContiguousSegments(historyList, 300);
+  const segs = splitContiguousSegments(historyList, 800);
   const curSegDesc = segs[0] || [];
   if (curSegDesc.length < 3) {
     return { model: 'MarkovTransition', probA: 0.5, probB: 0.5, choice: valA, confidence: 50.0, trans1Total: 0, trans2Total: 0 };
@@ -318,7 +318,7 @@ export function modelPatternSequence(historyList, field = 'bigSmall') {
   const valA = isBS ? 'BIG' : 'ODD';
   const valB = isBS ? 'SMALL' : 'EVEN';
 
-  const segs = splitContiguousSegments(historyList, 250);
+  const segs = splitContiguousSegments(historyList, 800);
   const curSeg = segs[0] || [];
   if (curSeg.length < 3) {
     return { model: 'PatternSequence', probA: 0.5, probB: 0.5, choice: valA, confidence: 50.0, currentStreak: 0 };
@@ -474,6 +474,72 @@ export function modelRegularizedLogisticML(historyList, field = 'bigSmall') {
   const confidence = Math.round(Math.max(boundedP, probB) * 1000) / 10;
 
   return { model: 'RegularizedLogisticML', probA: boundedP, probB, choice, confidence };
+}
+
+const SIGNAL_SHRINK_ALPHA = {
+  ewma: 0.25,
+  rollingTrend: 0.35,
+  bayesianTrans: 0.65,
+  poissonWait: 0.70,
+  nGram: 0.85,
+  decisionTree: 0.85,
+  logisticML: 0.90,
+  markov2: 1.0,
+  dragonTrend: 1.0,
+  clusterParity: 1.0,
+  omissionRev: 1.0
+};
+
+export function shrinkSignalProbA(sigKey, rawProbA) {
+  const alpha = SIGNAL_SHRINK_ALPHA[sigKey] ?? 1.0;
+  return 0.50 + ((rawProbA ?? 0.50) - 0.50) * alpha;
+}
+
+export function extractCausal7Features(historyList, field = 'bigSmall') {
+  if (!historyList || historyList.length === 0) return [1.0, 0, 0, 0, 0, 0, 0];
+  const segDesc = splitContiguousSegments(historyList, 120)[0] || normalizeHistoryDesc(historyList, 60);
+  const valA = field === 'bigSmall' ? 'BIG' : 'ODD';
+  const n = segDesc.length;
+  const A = segDesc.map(h => (classifyNumber(h.number)[field] === valA ? 1 : 0)); // [0] newest -> [n-1] oldest
+  const l1 = A[0] ? 1 : -1;
+  const l2 = n >= 2 ? (A[1] ? 1 : -1) : 0;
+  const l3 = n >= 3 ? (A[2] ? 1 : -1) : 0;
+  let st = 1;
+  for (let i = 1; i < n && A[i] === A[0]; i++) st++;
+  const rLen15 = Math.min(15, n);
+  let rSum15 = 0;
+  for (let i = 0; i < rLen15; i++) rSum15 += A[i];
+  const imb15 = (rSum15 / Math.max(1, rLen15)) - 0.50;
+  let mSame = 0, mTot = 0;
+  const limitLag = Math.min(20, n - 1);
+  for (let i = 0; i < limitLag; i++) {
+    mTot++;
+    if (A[i] === A[i + 1]) mSame++;
+  }
+  const mBias = mTot >= 4 ? (mSame / mTot) - 0.50 : 0;
+  return [1.0, l1, l2, l3, (l1 * Math.min(st, 5)) / 5.0, imb15, mBias * l1];
+}
+
+export function predictCausal7Probability(mlWeights, historyList, field = 'bigSmall') {
+  const isBS = field === 'bigSmall';
+  const valA = isBS ? 'BIG' : 'ODD';
+  const valB = isBS ? 'SMALL' : 'EVEN';
+  const x = extractCausal7Features(historyList, field);
+  const w = Array.isArray(mlWeights) && mlWeights.length === 7 ? mlWeights : [0, 0, 0, 0, 0, 0, 0];
+  let z = 0;
+  for (let j = 0; j < 7; j++) z += (w[j] || 0) * x[j];
+  const pRaw = 1 / (1 + Math.exp(-Math.max(-5, Math.min(5, z))));
+  const probA = Math.max(0.40, Math.min(0.60, pRaw));
+  const probB = 1 - probA;
+  return {
+    model: 'Causal7DeepLogisticML',
+    probA,
+    probB,
+    pRaw,
+    x,
+    choice: probA >= 0.50 ? valA : valB,
+    confidence: Math.round(Math.max(probA, probB) * 1000) / 10
+  };
 }
 
 /**
@@ -1631,6 +1697,11 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
   const mBase = modelStatisticalBaseline(historyList, field);
   const aux = computeAuxiliaryContiguousSignals(historyList, field);
 
+  const mlStateForField = rawW?.causalMlByField?.[field];
+  const hasDeepML = Array.isArray(mlStateForField?.w) && (mlStateForField.updates || 0) >= 15;
+  const causal7Eval = predictCausal7Probability(mlStateForField?.w, historyList, field);
+  const effectiveML = hasDeepML ? { ...mML, ...causal7Eval } : mML;
+
   const algorithmInsight = analyzeAlgorithmState(historyList, field, customWeights);
   const regMult = algorithmInsight.regimeMultipliers || {};
   const mult = (k) => (typeof regMult[k] === 'number' ? regMult[k] : 1.0);
@@ -1658,29 +1729,86 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
       ? (pingPongLen >= 4 || (lag1Tot20 >= 12 && lag1Rate20 <= 0.38))
       : (pingPongLen === 3 || pingPongLen === 4)
   );
+  const regBucket = isDragonActive ? 'DRAGON' : (isChopRegime ? 'CHOP' : 'NORMAL');
+  const regEbMap = rawW?.regimeEbByField?.[field]?.[regBucket] || {};
+  const globEbMap = rawW?.globalDeepEbByField?.[field] || {};
+  const hasDeepRegimeEb = Object.keys(regEbMap).some(k => ((regEbMap[k]?.slowAccN || 0) + (regEbMap[k]?.slowBrierN || 0)) >= 12);
 
-  const revRegimeMult = isDragonActive ? 0.0 : (isChopRegime ? 1.25 : 1.0);
-  const rollRegimeMult = isChopRegime ? 0.35 : 1.0;
-  const ewmaRegimeMult = isDragonActive ? 1.25 : (isChopRegime ? 0.50 : 1.0);
-  const poisRegimeMult = isDragonActive ? 0.50 : (isChopRegime ? 0.55 : 1.0);
-  const dragonSignalMult = isDragonActive ? 1.65 : (isChopRegime ? 1.15 : 1.0);
-  const markovChopMult = isChopRegime ? 1.25 : 1.0;
-  const ngramChopMult = isChopRegime ? 1.25 : 1.0;
-  const mlChopMult = (isChopRegime && isBS) ? 1.35 : 1.0;
+  const BS_DEEP_PRIORS = {
+    bayesianTrans: 0.85,
+    rollingTrend: 0.60,
+    ewma: 0.45,
+    poissonWait: 1.05,
+    markov2: 1.00,
+    dragonTrend: 1.00,
+    clusterParity: 0.95,
+    omissionRev: 0.95,
+    nGram: 0.90,
+    decisionTree: 1.05,
+    logisticML: 1.15
+  };
 
-  // Calibrated empirical priors + ALL-11 trailing leaderboard multipliers + symmetric regime shields
+  const shieldMap = {
+    clusterParity: isDragonActive ? 0.0 : (isChopRegime ? 1.25 : 1.0),
+    omissionRev: isDragonActive ? 0.0 : (isChopRegime ? 1.25 : 1.0),
+    rollingTrend: isChopRegime ? 0.35 : 1.0,
+    ewma: isDragonActive ? 1.25 : (isChopRegime ? 0.50 : 1.0),
+    poissonWait: isDragonActive ? 0.50 : (isChopRegime ? 0.55 : 1.0),
+    dragonTrend: isDragonActive ? 1.65 : (isChopRegime ? 1.15 : 1.0),
+    markov2: isChopRegime ? 1.25 : 1.0,
+    nGram: isChopRegime ? 1.25 : 1.0,
+    logisticML: (isChopRegime && isBS) ? 1.35 : 1.0
+  };
+
+  const computeEffectiveW = (sigKey, legacyKey, fallback) => {
+    const sm = shieldMap[sigKey] ?? 1.0;
+    if (sm === 0.0) return 0.0;
+    if (!hasDeepRegimeEb) {
+      return resolveW(sigKey, legacyKey, fallback) * mult(sigKey) * sm;
+    }
+    const rSt = regEbMap[sigKey] || {};
+    const gSt = globEbMap[sigKey] || {};
+    if (isBS) {
+      const prior = BS_DEEP_PRIORS[sigKey] ?? fallback;
+      const skill = 0.45 * ((rSt.slowAccS || 0) / ((rSt.slowAccN || 0) + 35))
+        + 0.30 * ((rSt.fastAccS || 0) / ((rSt.fastAccN || 0) + 16))
+        + 0.25 * ((gSt.accS || 0) / ((gSt.accN || 0) + 50));
+      const brierBonus = ((gSt.calBrierG || 0) / ((gSt.calBrierN || 0) + 40)) * 8.0;
+      const deepMult = Math.max(0.25, Math.min(2.50, Math.exp(skill * 8.5 + brierBonus)));
+      return prior * sm * deepMult;
+    }
+    const baseOeW = fallback * mult(sigKey) * sm;
+    const oeSkill = 0.50 * ((rSt.slowBrierG || 0) / ((rSt.slowBrierN || 0) + 30))
+      + 0.50 * ((rSt.fastBrierG || 0) / ((rSt.fastBrierN || 0) + 12));
+    const deepOeMult = Math.max(0.45, Math.min(2.00, Math.exp(oeSkill * 14.0)));
+    return baseOeW * deepOeMult;
+  };
+
+  const wBayes = computeEffectiveW('bayesianTrans', 'DecayedBayesDigit', 1.35);
+  const wRoll = computeEffectiveW('rollingTrend', 'RollingWindow', 1.05);
+  const wEwma = computeEffectiveW('ewma', 'ExponentiallyWeighted', 0.95);
+  const wPoiss = computeEffectiveW('poissonWait', 'PoissonWaitingTimes', 0.45);
+  const wMarkov = computeEffectiveW('markov2', 'MarkovTransition', 0.90);
+  const wDrag = computeEffectiveW('dragonTrend', null, 0.80);
+  const wClust = computeEffectiveW('clusterParity', 'WindowReversion30', 0.60);
+  const wOmis = computeEffectiveW('omissionRev', 'OmissionZReversion', 0.35);
+  const wNgram = computeEffectiveW('nGram', 'PatternSequence', 0.20);
+  const wDT = computeEffectiveW('decisionTree', 'DecisionTreeEnsemble', 0.15);
+  const wML = computeEffectiveW('logisticML', 'RegularizedLogisticML', 0.10);
+
+  // Calibrated Dual-Timescale Regime-EB priors + trailing walk-forward + symmetric regime shields
   const subModels = [
-    { key: 'DecayedBayesDigit', sigKey: 'bayesianTrans', res: mDecayedBayes, weight: resolveW('bayesianTrans', 'DecayedBayesDigit', 1.35) * mult('bayesianTrans') },
-    { key: 'RollingWindow', sigKey: 'rollingTrend', res: mRoll, weight: resolveW('rollingTrend', 'RollingWindow', 1.05) * mult('rollingTrend') * rollRegimeMult },
-    { key: 'ExponentiallyWeighted', sigKey: 'ewma', res: mEWMA, weight: resolveW('ewma', 'ExponentiallyWeighted', 0.95) * mult('ewma') * ewmaRegimeMult },
-    { key: 'PoissonWaitingTimes', sigKey: 'poissonWait', res: mPoiss, weight: resolveW('poissonWait', 'PoissonWaitingTimes', 0.45) * mult('poissonWait') * poisRegimeMult },
-    { key: 'MarkovTransition', sigKey: 'markov2', res: mMarkov, weight: resolveW('markov2', 'MarkovTransition', 0.90) * mult('markov2') * markovChopMult },
-    { key: 'StreakSurvivalHazard', sigKey: 'dragonTrend', res: aux.dragonTrend, weight: resolveW('dragonTrend', null, 0.80) * mult('dragonTrend') * dragonSignalMult },
-    { key: 'WindowReversion30', sigKey: 'clusterParity', res: mRev30, weight: resolveW('clusterParity', 'WindowReversion30', 0.60) * mult('clusterParity') * revRegimeMult },
-    { key: 'OmissionZReversion', sigKey: 'omissionRev', res: aux.omissionRev, weight: resolveW('omissionRev', 'OmissionZReversion', 0.35) * mult('omissionRev') * revRegimeMult },
-    { key: 'PatternSequence', sigKey: 'nGram', res: mPat, weight: resolveW('nGram', 'PatternSequence', 0.20) * mult('nGram') * ngramChopMult },
-    { key: 'DecisionTreeEnsemble', sigKey: 'decisionTree', res: mDT, weight: resolveW('decisionTree', 'DecisionTreeEnsemble', 0.15) * mult('decisionTree') },
-    { key: 'RegularizedLogisticML', sigKey: 'logisticML', res: mML, weight: resolveW('logisticML', 'RegularizedLogisticML', 0.10) * mult('logisticML') * mlChopMult },
+    { key: 'DecayedBayesDigit', sigKey: 'bayesianTrans', res: mDecayedBayes, weight: wBayes },
+    { key: 'RollingWindow', sigKey: 'rollingTrend', res: mRoll, weight: wRoll },
+    { key: 'ExponentiallyWeighted', sigKey: 'ewma', res: mEWMA, weight: wEwma },
+    { key: 'PoissonWaitingTimes', sigKey: 'poissonWait', res: mPoiss, weight: wPoiss },
+    { key: 'MarkovTransition', sigKey: 'markov2', res: mMarkov, weight: wMarkov },
+    { key: 'StreakSurvivalHazard', sigKey: 'dragonTrend', res: aux.dragonTrend, weight: wDrag },
+    { key: 'WindowReversion30', sigKey: 'clusterParity', res: mRev30, weight: wClust },
+    { key: 'OmissionZReversion', sigKey: 'omissionRev', res: aux.omissionRev, weight: wOmis },
+    { key: 'PatternSequence', sigKey: 'nGram', res: mPat, weight: wNgram },
+    { key: 'DecisionTreeEnsemble', sigKey: 'decisionTree', res: mDT, weight: wDT },
+    { key: 'RegularizedLogisticML', sigKey: 'logisticML', res: effectiveML, weight: wML },
     { key: 'HistoricalFrequency', sigKey: null, res: mHist, weight: resolveW('HistoricalFrequency', 'omissionBaseline', 0.0) },
     { key: 'BayesianBetaBinomial', sigKey: null, res: mBayes, weight: resolveW('BayesianBetaBinomial', 'bayesianBeta', 0.0) },
     { key: 'StatisticalBaseline', sigKey: null, res: mBase, weight: resolveW('StatisticalBaseline', 'baseline', 0.0) }
@@ -1695,13 +1823,17 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
   let votesB = 0;
 
   for (const sm of activeSubModels) {
-    weightedSumA += sm.res.probA * sm.weight;
+    const usedP = (isBS && hasDeepRegimeEb && sm.sigKey) ? shrinkSignalProbA(sm.sigKey, sm.res.probA) : sm.res.probA;
+    weightedSumA += usedP * sm.weight;
     totalW += sm.weight;
     if (sm.res.probA >= 0.502) votesA++;
     else if (sm.res.probA <= 0.498) votesB++;
   }
 
   let ensembleProbA = totalW > 0 ? (weightedSumA / totalW) : 0.50;
+  if (isBS && hasDeepML && hasDeepRegimeEb) {
+    ensembleProbA = 0.88 * ensembleProbA + 0.12 * effectiveML.probA;
+  }
 
   // Empirical Anti-Dragon-Fade Guard:
   // On BIG/SMALL, k=3 continues 51.8-53.3% and k>=5 continues 52.7-54.0%; on ODD/EVEN only k>=5 shows persistence (k=3 breaks >51%).
@@ -1747,17 +1879,17 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
   });
 
   const signals = {
-    bayesianTrans: toSig(mDecayedBayes, resolveW('bayesianTrans', 'DecayedBayesDigit', 1.35) * mult('bayesianTrans')),
-    rollingTrend: toSig(mRoll, resolveW('rollingTrend', 'RollingWindow', 1.05) * mult('rollingTrend') * rollRegimeMult),
-    ewma: toSig(mEWMA, resolveW('ewma', 'ExponentiallyWeighted', 0.95) * mult('ewma') * ewmaRegimeMult),
-    poissonWait: toSig(mPoiss, resolveW('poissonWait', 'PoissonWaitingTimes', 0.45) * mult('poissonWait') * poisRegimeMult),
-    markov2: toSig(mMarkov, resolveW('markov2', 'MarkovTransition', 0.90) * mult('markov2') * markovChopMult),
-    dragonTrend: toSig(aux.dragonTrend, resolveW('dragonTrend', null, 0.80) * mult('dragonTrend') * dragonSignalMult),
-    clusterParity: toSig(mRev30, resolveW('clusterParity', 'WindowReversion30', 0.60) * mult('clusterParity') * revRegimeMult),
-    omissionRev: toSig(aux.omissionRev, resolveW('omissionRev', 'OmissionZReversion', 0.35) * mult('omissionRev') * revRegimeMult),
-    nGram: toSig(mPat, resolveW('nGram', 'PatternSequence', 0.20) * mult('nGram') * ngramChopMult),
-    decisionTree: toSig(mDT, resolveW('decisionTree', 'DecisionTreeEnsemble', 0.15) * mult('decisionTree')),
-    logisticML: toSig(mML, resolveW('logisticML', 'RegularizedLogisticML', 0.10) * mult('logisticML') * mlChopMult)
+    bayesianTrans: toSig(mDecayedBayes, wBayes),
+    rollingTrend: toSig(mRoll, wRoll),
+    ewma: toSig(mEWMA, wEwma),
+    poissonWait: toSig(mPoiss, wPoiss),
+    markov2: toSig(mMarkov, wMarkov),
+    dragonTrend: toSig(aux.dragonTrend, wDrag),
+    clusterParity: toSig(mRev30, wClust),
+    omissionRev: toSig(aux.omissionRev, wOmis),
+    nGram: toSig(mPat, wNgram),
+    decisionTree: toSig(mDT, wDT),
+    logisticML: toSig(effectiveML, wML)
   };
 
   return {
@@ -1772,8 +1904,11 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
     agreementCount,
     numActive,
     signals,
+    causal7Feat: causal7Eval.x,
+    deepRegimeEbActive: hasDeepRegimeEb,
+    deepMlActive: hasDeepML,
     algorithmInsight,
-    models: { mHist, mRoll, mBayes, mMarkov, mRev30, mDecayedBayes, mEWMA, mPat, mML, mDT, mPoiss, mBase, aux }
+    models: { mHist, mRoll, mBayes, mMarkov, mRev30, mDecayedBayes, mEWMA, mPat, mML: effectiveML, mDT, mPoiss, mBase, aux }
   };
 }
 
@@ -1848,13 +1983,14 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     rawDelta: Math.round(rawDelta * 10000) / 100,
     entropy,
     evidenceLevel,
-    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v8_1' : 'DeepContiguousEnsemble_v8_1',
+    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v9' : 'DeepContiguousEnsemble_v9',
     modelAgreement: `${agreementCount}/${numActive}`,
     observationsUsed: historyList?.length || 0,
     digitForecast,
     lastDrawnNumber: historyList?.[0]?.number,
     algorithmInsight,
     signals,
+    causal7Feat: deep.causal7Feat,
     subModels: {
       historicalFrequency: { probA: Math.round(models.mHist.probA * 1000) / 10, choice: models.mHist.choice },
       rollingWindow: { probA: Math.round(models.mRoll.probA * 1000) / 10, choice: models.mRoll.choice },

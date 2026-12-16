@@ -41,7 +41,10 @@ export {
   splitContiguousSegments,
   runDeepPrePredictionAnalysis,
   analyzeFullHistoricalDataset,
-  optimizeEnsembleWalkForward
+  optimizeEnsembleWalkForward,
+  shrinkSignalProbA,
+  extractCausal7Features,
+  predictCausal7Probability
 } from './statisticalEngine.js';
 
 import {
@@ -61,6 +64,7 @@ import {
   analyzeAlgorithmState,
   splitContiguousSegments,
   runDeepPrePredictionAnalysis,
+  shrinkSignalProbA,
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward
 } from './statisticalEngine.js';
@@ -160,8 +164,20 @@ function createEmptyRegimePerf() {
   };
 }
 
+function createEmptyDeepRegimeEb() {
+  return {
+    DRAGON: {},
+    CHOP: {},
+    NORMAL: {}
+  };
+}
+
+function createEmptyCausalMlState() {
+  return { w: [0, 0, 0, 0, 0, 0, 0], updates: 0 };
+}
+
 const DEFAULT_LEARNED_WEIGHTS = {
-  engineVersion: 'v8.1-inmemory-selfopt',
+  engineVersion: 'v9-deep-regime-eb',
   activeField: 'bigSmall',
   ...MODEL_BASE_PRIORS,
   weightsByField: {
@@ -176,6 +192,19 @@ const DEFAULT_LEARNED_WEIGHTS = {
     bigSmall: createEmptyRegimePerf(),
     oddEven: createEmptyRegimePerf()
   },
+  regimeEbByField: {
+    bigSmall: createEmptyDeepRegimeEb(),
+    oddEven: createEmptyDeepRegimeEb()
+  },
+  globalDeepEbByField: {
+    bigSmall: {},
+    oddEven: {}
+  },
+  causalMlByField: {
+    bigSmall: createEmptyCausalMlState(),
+    oddEven: createEmptyCausalMlState()
+  },
+  fullHistoryWarmupCount: 0,
   learningRounds: 0,
   winScore: 0,
   lossScore: 0,
@@ -191,10 +220,38 @@ const DEFAULT_LEARNED_WEIGHTS = {
   lastUpdated: Date.now()
 };
 
+function cloneDeepRegimeEb(src) {
+  const out = createEmptyDeepRegimeEb();
+  for (const reg of ['DRAGON', 'CHOP', 'NORMAL']) {
+    const bucket = src?.[reg];
+    if (bucket && typeof bucket === 'object') {
+      for (const [k, v] of Object.entries(bucket)) {
+        if (v && typeof v === 'object') out[reg][k] = { ...v };
+      }
+    }
+  }
+  return out;
+}
+
+function cloneGlobalDeepEb(src) {
+  const out = {};
+  if (src && typeof src === 'object') {
+    for (const [k, v] of Object.entries(src)) {
+      if (v && typeof v === 'object') out[k] = { ...v };
+    }
+  }
+  return out;
+}
+
+function cloneCausalMl(src) {
+  const arr = Array.isArray(src?.w) && src.w.length === 7 ? src.w.map(Number) : [0, 0, 0, 0, 0, 0, 0];
+  return { w: arr, updates: Number(src?.updates) || 0 };
+}
+
 function normalizeLoadedWeights(raw) {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_LEARNED_WEIGHTS };
-  // Migrate pre-v8.1 stale/whipsaw weights onto calibrated v8.1 priors cleanly in RAM
-  if (raw.engineVersion !== 'v8.1-inmemory-selfopt') {
+  // Migrate pre-v9 weights onto clean v9 deep regime-EB priors in RAM
+  if (raw.engineVersion !== 'v9-deep-regime-eb') {
     return {
       ...DEFAULT_LEARNED_WEIGHTS,
       weightsByField: {
@@ -209,6 +266,19 @@ function normalizeLoadedWeights(raw) {
         bigSmall: createEmptyRegimePerf(),
         oddEven: createEmptyRegimePerf()
       },
+      regimeEbByField: {
+        bigSmall: createEmptyDeepRegimeEb(),
+        oddEven: createEmptyDeepRegimeEb()
+      },
+      globalDeepEbByField: {
+        bigSmall: {},
+        oddEven: {}
+      },
+      causalMlByField: {
+        bigSmall: createEmptyCausalMlState(),
+        oddEven: createEmptyCausalMlState()
+      },
+      fullHistoryWarmupCount: 0,
       learningRounds: raw.learningRounds || 0,
       dailyRoundsTrained: raw.dailyRoundsTrained || 0,
       trainedDate: raw.trainedDate || DEFAULT_LEARNED_WEIGHTS.trainedDate,
@@ -234,6 +304,18 @@ function normalizeLoadedWeights(raw) {
     regimePerformanceByField: {
       bigSmall: { ...createEmptyRegimePerf(), ...(raw.regimePerformanceByField?.bigSmall || {}) },
       oddEven: { ...createEmptyRegimePerf(), ...(raw.regimePerformanceByField?.oddEven || {}) }
+    },
+    regimeEbByField: {
+      bigSmall: cloneDeepRegimeEb(raw.regimeEbByField?.bigSmall),
+      oddEven: cloneDeepRegimeEb(raw.regimeEbByField?.oddEven)
+    },
+    globalDeepEbByField: {
+      bigSmall: cloneGlobalDeepEb(raw.globalDeepEbByField?.bigSmall),
+      oddEven: cloneGlobalDeepEb(raw.globalDeepEbByField?.oddEven)
+    },
+    causalMlByField: {
+      bigSmall: cloneCausalMl(raw.causalMlByField?.bigSmall),
+      oddEven: cloneCausalMl(raw.causalMlByField?.oddEven)
     },
     lastTrainedByFieldGame: (raw.lastTrainedByFieldGame && typeof raw.lastTrainedByFieldGame === 'object') ? { ...raw.lastTrainedByFieldGame } : {},
     modelStats: { ...createEmptyModelStats(), ...(raw.modelStats || {}) }
@@ -390,8 +472,26 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
 
   const fieldWeights = weights.weightsByField[resolvedTargetType];
   const fieldEbStats = weights.ebStatsByField[resolvedTargetType];
+  if (!weights.regimeEbByField || typeof weights.regimeEbByField !== 'object') {
+    weights.regimeEbByField = { bigSmall: createEmptyDeepRegimeEb(), oddEven: createEmptyDeepRegimeEb() };
+  }
+  if (!weights.regimeEbByField[resolvedTargetType]) weights.regimeEbByField[resolvedTargetType] = createEmptyDeepRegimeEb();
+  if (!weights.globalDeepEbByField || typeof weights.globalDeepEbByField !== 'object') {
+    weights.globalDeepEbByField = { bigSmall: {}, oddEven: {} };
+  }
+  if (!weights.globalDeepEbByField[resolvedTargetType]) weights.globalDeepEbByField[resolvedTargetType] = {};
+  if (!weights.causalMlByField || typeof weights.causalMlByField !== 'object') {
+    weights.causalMlByField = { bigSmall: createEmptyCausalMlState(), oddEven: createEmptyCausalMlState() };
+  }
+  if (!weights.causalMlByField[resolvedTargetType]) weights.causalMlByField[resolvedTargetType] = createEmptyCausalMlState();
 
-  // Soft-decay stale EB memory on multi-draw session gaps so yesterday's regime doesn't poison fresh Chop/Dragon sessions
+  const regEbField = weights.regimeEbByField[resolvedTargetType];
+  const globEbField = weights.globalDeepEbByField[resolvedTargetType];
+  const regimeKey = lastPredictions.algorithmInsight?.dragonShieldActive
+    ? 'DRAGON'
+    : (lastPredictions.algorithmInsight?.chopShieldActive ? 'CHOP' : 'NORMAL');
+
+  // Soft-decay ONLY fast intraday session memory on gaps (>1 draw), keeping deep structural regime memory & Causal7ML intact
   if (issueStr && prevIssueForFieldGame) {
     try {
       const gapDiff = BigInt(issueStr) - BigInt(prevIssueForFieldGame);
@@ -400,6 +500,18 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
           if (fieldEbStats[mk]) {
             fieldEbStats[mk].gainSum = Math.round((fieldEbStats[mk].gainSum || 0) * 0.25 * 100000) / 100000;
             fieldEbStats[mk].nEff = Math.round((fieldEbStats[mk].nEff || 0) * 0.25 * 10000) / 10000;
+          }
+        }
+        for (const rk of ['DRAGON', 'CHOP', 'NORMAL']) {
+          const b = regEbField[rk];
+          if (!b) continue;
+          for (const mk of Object.keys(b)) {
+            if (b[mk]) {
+              b[mk].fastAccS = (b[mk].fastAccS || 0) * 0.35;
+              b[mk].fastAccN = (b[mk].fastAccN || 0) * 0.35;
+              b[mk].fastBrierG = (b[mk].fastBrierG || 0) * 0.35;
+              b[mk].fastBrierN = (b[mk].fastBrierN || 0) * 0.35;
+            }
           }
         }
       }
@@ -411,7 +523,7 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   const signals = lastPredictions.signals || {};
   const weightChanges = [];
 
-  // 1. Update Predictive Models via Empirical-Bayes Decayed Brier-Skill (isolating BS vs OE, skipping 0x muted models)
+  // 1. Update Predictive Models via Dual-Timescale Regime Empirical-Bayes + Field-Isolated Stats (skipping 0x muted models)
   const evaluate = (modelKey, sigObjOrChoice) => {
     if (!sigObjOrChoice) return;
     const predVal = typeof sigObjOrChoice === 'string' ? sigObjOrChoice : sigObjOrChoice.choice;
@@ -430,6 +542,7 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     }
 
     const isCorrect = predVal === targetField;
+    const winSign = isCorrect ? 1.0 : -1.0;
     const currentW = fieldWeights[modelKey] !== undefined ? fieldWeights[modelKey] : baseW;
 
     const pModelA = (typeof sigObjOrChoice === 'object' && typeof sigObjOrChoice.a === 'number')
@@ -443,10 +556,52 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     st.gainSum = Math.round(((st.gainSum || 0) * ebDecay + brierGain) * 100000) / 100000;
     st.nEff = Math.round(((st.nEff || 0) * ebDecay + 1.0) * 10000) / 10000;
 
-    // Empirical Bayes shrinkage (+15 pseudo-observations): bounded [0.75, 1.35] prevents erratic whipsaw
+    // Deep Dual-Timescale Regime-EB tracking
+    if (!regEbField[regimeKey]) regEbField[regimeKey] = {};
+    if (!regEbField[regimeKey][modelKey]) {
+      regEbField[regimeKey][modelKey] = {
+        slowAccS: 0, slowAccN: 0, fastAccS: 0, fastAccN: 0,
+        slowBrierG: 0, slowBrierN: 0, fastBrierG: 0, fastBrierN: 0
+      };
+    }
+    const rSt = regEbField[regimeKey][modelKey];
+    rSt.slowAccS = Math.round((rSt.slowAccS * 0.994 + winSign) * 10000) / 10000;
+    rSt.slowAccN = Math.round((rSt.slowAccN * 0.994 + 1.0) * 10000) / 10000;
+    rSt.fastAccS = Math.round((rSt.fastAccS * 0.945 + winSign) * 10000) / 10000;
+    rSt.fastAccN = Math.round((rSt.fastAccN * 0.945 + 1.0) * 10000) / 10000;
+    rSt.slowBrierG = Math.round((rSt.slowBrierG * 0.995 + brierGain) * 100000) / 100000;
+    rSt.slowBrierN = Math.round((rSt.slowBrierN * 0.995 + 1.0) * 10000) / 10000;
+    rSt.fastBrierG = Math.round((rSt.fastBrierG * 0.94 + brierGain) * 100000) / 100000;
+    rSt.fastBrierN = Math.round((rSt.fastBrierN * 0.94 + 1.0) * 10000) / 10000;
+
+    const calP = shrinkSignalProbA(modelKey, pModelA);
+    const calGain = 0.25 - Math.pow(calP - actualBinary, 2);
+    if (!globEbField[modelKey]) globEbField[modelKey] = { accS: 0, accN: 0, calBrierG: 0, calBrierN: 0 };
+    const gSt = globEbField[modelKey];
+    gSt.accS = Math.round((gSt.accS * 0.996 + winSign) * 10000) / 10000;
+    gSt.accN = Math.round((gSt.accN * 0.996 + 1.0) * 10000) / 10000;
+    gSt.calBrierG = Math.round((gSt.calBrierG * 0.990 + calGain) * 100000) / 100000;
+    gSt.calBrierN = Math.round((gSt.calBrierN * 0.990 + 1.0) * 10000) / 10000;
+
+    // Empirical Bayes shrinkage (+15 pseudo-observations) + deep regime display multiplier
     const ebSkill = st.gainSum / (st.nEff + 15.0);
     const ebMult = Math.max(0.75, Math.min(1.35, Math.exp(ebSkill * ebEta)));
-    const boundedW = Math.max(0.08, Math.min(2.50, Math.round(baseW * ebMult * 100) / 100));
+    let boundedW;
+    if (rSt.slowAccN >= 12) {
+      if (resolvedTargetType === 'bigSmall') {
+        const BS_PRIOR = { bayesianTrans: 0.85, rollingTrend: 0.60, ewma: 0.45, poissonWait: 1.05, markov2: 1.00, dragonTrend: 1.00, clusterParity: 0.95, omissionRev: 0.95, nGram: 0.90, decisionTree: 1.05, logisticML: 1.15 }[modelKey] ?? baseW;
+        const dSkill = 0.45 * (rSt.slowAccS / (rSt.slowAccN + 35)) + 0.30 * (rSt.fastAccS / (rSt.fastAccN + 16)) + 0.25 * (gSt.accS / (gSt.accN + 50));
+        const brBonus = (gSt.calBrierG / (gSt.calBrierN + 40)) * 8.0;
+        const dMult = Math.max(0.25, Math.min(2.50, Math.exp(dSkill * 8.5 + brBonus)));
+        boundedW = Math.max(0.08, Math.min(2.80, Math.round(BS_PRIOR * dMult * 100) / 100));
+      } else {
+        const oeSk = 0.50 * (rSt.slowBrierG / (rSt.slowBrierN + 30)) + 0.50 * (rSt.fastBrierG / (rSt.fastBrierN + 12));
+        const oeMult = Math.max(0.45, Math.min(2.00, Math.exp(oeSk * 14.0)));
+        boundedW = Math.max(0.08, Math.min(2.80, Math.round(baseW * oeMult * 100) / 100));
+      }
+    } else {
+      boundedW = Math.max(0.08, Math.min(2.50, Math.round(baseW * ebMult * 100) / 100));
+    }
 
     if (isCorrect) weights.winScore++;
     else weights.lossScore++;
@@ -481,6 +636,23 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   if (signals.logisticML) evaluate('logisticML', signals.logisticML);
   if (signals.fourierCycle) evaluate('fourierCycle', signals.fourierCycle);
   weights.activeField = resolvedTargetType;
+
+  // Update persistent Causal7 Deep Logistic Regression incrementally across live stream
+  const mlFeat = Array.isArray(lastPredictions.causal7Feat) && lastPredictions.causal7Feat.length === 7
+    ? lastPredictions.causal7Feat
+    : null;
+  if (mlFeat) {
+    const mlSt = weights.causalMlByField[resolvedTargetType];
+    let zML = 0;
+    for (let j = 0; j < 7; j++) zML += (mlSt.w[j] || 0) * mlFeat[j];
+    const pRawML = 1 / (1 + Math.exp(-Math.max(-5, Math.min(5, zML))));
+    const errML = actualBinary - pRawML;
+    for (let j = 0; j < 7; j++) {
+      const nw = (mlSt.w[j] || 0) + 0.035 * (errML * mlFeat[j] - 0.02 * (mlSt.w[j] || 0));
+      mlSt.w[j] = Math.round(Math.max(-1.0, Math.min(1.0, nw)) * 100000) / 100000;
+    }
+    mlSt.updates = (mlSt.updates || 0) + 1;
+  }
 
   // 2. Rolling Accuracy Tracking (Only for Confirmed Settled Bets, NEVER for Skips/Abstentions)
   const isSkip = lastPredictions.action === 'NO_CLEAR_SIGNAL' ||
@@ -563,10 +735,8 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   weights.lastUpdated = Date.now();
 
   // 5. Record Post-Round Algorithm Learning Receipt (transparent feedback of what changed in memory after each draw)
+  const mlUpdates = weights.causalMlByField?.[resolvedTargetType]?.updates || 0;
   const sortedChanges = [...weightChanges].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
-  const regimeKey = lastPredictions.algorithmInsight?.dragonShieldActive
-    ? 'DRAGON'
-    : (lastPredictions.algorithmInsight?.chopShieldActive ? 'CHOP' : 'NORMAL');
   const receipt = {
     issueNumber: issueStr || 'Unknown',
     targetType: resolvedTargetType,
@@ -579,7 +749,7 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     regimeDetected: lastPredictions.algorithmInsight?.regimeTag || lastPredictions.regime || 'EQUILIBRIUM',
     matrixUpdate,
     weightChanges: sortedChanges.slice(0, 6),
-    selfCorrectionNote: `In-Memory Self-Calibration (${regimeKey}): ${sortedChanges.length} models updated${matrixUpdate ? ` + Markov[${matrixUpdate}]` : ''}, Acc: ${weights.recentAccuracy}%`,
+    selfCorrectionNote: `In-Memory Deep Self-Calibration (${regimeKey}, ML=${mlUpdates}u): ${sortedChanges.length} models updated${matrixUpdate ? ` + Markov[${matrixUpdate}]` : ''}, Acc: ${weights.recentAccuracy}%`,
     recentAccuracy: weights.recentAccuracy,
     learningRounds: weights.learningRounds,
     timestamp: Date.now()
@@ -598,16 +768,266 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
 }
 
 export function needsInMemoryWarmup(w) {
-  if (!w || w.engineVersion !== 'v8.1-inmemory-selfopt' || !(w.learningRounds > 0)) return true;
+  if (!w || w.engineVersion !== 'v9-deep-regime-eb' || !(w.learningRounds > 0)) return true;
   const bsTot = Object.values(w.regimePerformanceByField?.bigSmall || {}).reduce((s, x) => s + (x?.total || 0), 0);
   const oeTot = Object.values(w.regimePerformanceByField?.oddEven || {}).reduce((s, x) => s + (x?.total || 0), 0);
-  return bsTot === 0 || oeTot === 0;
+  if (bsTot === 0 || oeTot === 0) return true;
+  const bsMlU = w.causalMlByField?.bigSmall?.updates || 0;
+  const oeMlU = w.causalMlByField?.oddEven?.updates || 0;
+  return bsMlU < 10 || oeMlU < 10;
+}
+
+/**
+ * Fast O(N) Deep Chronological Pre-Training Across ALL Contiguous History (Zero Lookahead):
+ * Learns persistent Causal7 Logistic ML weights, Dual-Timescale Per-Regime (NORMAL/DRAGON/CHOP) EB skills,
+ * and global Brier skill across thousands of historical draws in ~25ms inside RAM.
+ */
+function deepChronologicalPretrain(chronological, weights, endIdxExclusive) {
+  if (!Array.isArray(chronological) || endIdxExclusive < 12) return;
+  const totalLen = Math.min(chronological.length, endIdxExclusive);
+  const nums = new Int8Array(totalLen);
+  for (let i = 0; i < totalLen; i++) {
+    const d = parseInt(chronological[i].number, 10);
+    nums[i] = isNaN(d) ? 0 : d;
+  }
+
+  let pretrainTrainedCount = 0;
+
+  for (const field of ['bigSmall', 'oddEven']) {
+    const isBS = field === 'bigSmall';
+    const valA = isBS ? 'BIG' : 'ODD';
+    const isAVec = new Uint8Array(totalLen);
+    const prefixA = new Int32Array(totalLen + 1);
+    for (let i = 0; i < totalLen; i++) {
+      const a = classifyNumber(nums[i])[field] === valA ? 1 : 0;
+      isAVec[i] = a;
+      prefixA[i + 1] = prefixA[i] + a;
+    }
+
+    const regEb = weights.regimeEbByField[field];
+    const globEb = weights.globalDeepEbByField[field];
+    const mlSt = weights.causalMlByField[field];
+    const mlW = mlSt.w;
+
+    const digitWinA = Array(10).fill(6.0);
+    const digitWinTot = Array(10).fill(12.0);
+    let ewmaVal = 0.50;
+    let runLen = 1;
+    let altLen = 1;
+    let mkSameA = 0, mkSameT = 0, mkDiffA = 0, mkDiffT = 0;
+    const dragCont = Array(6).fill(0);
+    const dragTot = Array(6).fill(0);
+    const ngA = Array(4).fill(0);
+    const ngT = Array(4).fill(0);
+    let dtSame = 0, dtSameT = 0, dtStrC = 0, dtStrT = 0, dtAltC = 0, dtAltT = 0;
+    let segStart = 0;
+
+    for (let t = 0; t < totalLen; t++) {
+      let isContig = t > 0;
+      if (t > 0) {
+        try {
+          if (BigInt(chronological[t].issueNumber) - BigInt(chronological[t - 1].issueNumber) !== 1n) {
+            isContig = false;
+          }
+        } catch { isContig = false; }
+      }
+
+      if (t > 0 && !isContig) {
+        // Session break: isolate contiguous run stats & soft-decay fast intraday memory, keep deep ML + slow regime memory!
+        segStart = t;
+        ewmaVal = 0.50;
+        runLen = 1;
+        altLen = 1;
+        for (const rk of ['DRAGON', 'CHOP', 'NORMAL']) {
+          const b = regEb[rk];
+          if (!b) continue;
+          for (const mk of Object.keys(b)) {
+            if (b[mk]) {
+              b[mk].fastAccS *= 0.35;
+              b[mk].fastAccN *= 0.35;
+              b[mk].fastBrierG *= 0.35;
+              b[mk].fastBrierN *= 0.35;
+            }
+          }
+        }
+      }
+
+      const contigLen = t - segStart;
+      if (isContig && contigLen >= 8 && t >= 4) {
+        const y = isAVec[t];
+        const prevA = isAVec[t - 1];
+        const prev2A = t - 2 >= segStart ? isAVec[t - 2] : prevA;
+        const prev3A = t - 3 >= segStart ? isAVec[t - 3] : prev2A;
+        const prevNum = nums[t - 1];
+
+        // Sub-model zero-lookahead probabilities strictly from [0..t-1]
+        const rStart = Math.max(segStart, t - 16);
+        const pRoll = ((prefixA[t] - prefixA[rStart]) + 2) / ((t - rStart) + 4);
+        const pEwma = Math.max(0.15, Math.min(0.85, ewmaVal));
+
+        const mStart = Math.max(segStart, t - 30);
+        const mLen = Math.max(1, t - mStart);
+        const mCnt = prefixA[t] - prefixA[mStart];
+        const pRev30 = Math.max(0.42, Math.min(0.58, 0.50 - ((mCnt / mLen) - 0.50) * 0.25));
+
+        const oStart = Math.max(segStart, t - 50);
+        const oLen = Math.max(1, t - oStart);
+        const oCnt = prefixA[t] - prefixA[oStart];
+        const oZ = (oCnt - oLen * 0.5) / Math.sqrt(Math.max(1, oLen * 0.25));
+        const pOm50 = Math.max(0.43, Math.min(0.57, 0.50 - oZ * 0.02));
+
+        const pEmp30 = (mCnt + 2) / (mLen + 4);
+        const dragonHold = runLen >= 3 ? (prevA ? 0.015 : -0.015) : 0;
+        const pPoiss = Math.max(0.44, Math.min(0.56, pEmp30 + dragonHold));
+
+        const pMk = prevA ? ((mkSameA + 10) / (mkSameT + 20)) : ((mkDiffA + 10) / (mkDiffT + 20));
+        const pDigit = prevNum >= 0 && prevNum <= 9 ? (digitWinA[prevNum] / digitWinTot[prevNum]) : 0.50;
+
+        const bIdx = Math.min(5, runLen);
+        const pDragCont = (dragCont[bIdx] + 8) / (dragTot[bIdx] + 16);
+        const pDrag = Math.max(0.42, Math.min(0.58, prevA ? pDragCont : (1 - pDragCont)));
+
+        const ngKey = prev2A * 2 + prevA;
+        const pNg = (ngA[ngKey] + 6) / (ngT[ngKey] + 12);
+        const pPatStCont = (dragCont[bIdx] + 6) / (dragTot[bIdx] + 12);
+        const pNgram = Math.max(0.10, Math.min(0.90, pNg * 0.55 + (prevA ? pPatStCont : (1 - pPatStCont)) * 0.45));
+
+        const pDtSame = (dtSame + 8) / (dtSameT + 16);
+        const pDtStr = (dtStrC + 6) / (dtStrT + 12);
+        const pDtAlt = (dtAltC + 6) / (dtAltT + 12);
+        const dtScore = (prevA === prev2A) ? (prevA ? pDtStr : (1 - pDtStr)) : (prevA ? (1 - pDtAlt) : pDtAlt);
+        const pDt = Math.max(0.40, Math.min(0.60, dtScore * 0.65 + (prevA ? pDtSame : (1 - pDtSame)) * 0.35));
+
+        // Causal7 ML features strictly from contiguous segment [segStart .. t-1]
+        const l1 = prevA ? 1 : -1;
+        const l2 = prev2A ? 1 : -1;
+        const l3 = prev3A ? 1 : -1;
+        const r15S = Math.max(segStart, t - 15);
+        const imb15 = ((prefixA[t] - prefixA[r15S]) / Math.max(1, t - r15S)) - 0.50;
+        let lagSame = 0, lagTot = 0;
+        for (let k = Math.max(segStart + 1, t - 20); k < t; k++) {
+          lagTot++;
+          if (isAVec[k] === isAVec[k - 1]) lagSame++;
+        }
+        const mBias = lagTot >= 4 ? (lagSame / lagTot) - 0.50 : 0;
+        const lagRate20 = lagTot > 0 ? lagSame / lagTot : 0.50;
+        const x7 = [1.0, l1, l2, l3, (l1 * Math.min(runLen, 5)) / 5.0, imb15, mBias * l1];
+
+        let zML = 0;
+        for (let j = 0; j < 7; j++) zML += mlW[j] * x7[j];
+        const pRawML = 1 / (1 + Math.exp(-Math.max(-5, Math.min(5, zML))));
+        const pML = Math.max(0.40, Math.min(0.60, pRawML));
+
+        // Exact v9 regime classification (matches runDeepPrePredictionAnalysis!)
+        const isDrag = runLen >= 3;
+        const isChop = !isDrag && (isBS ? (altLen >= 4 || (lagTot >= 12 && lagRate20 <= 0.38)) : (altLen === 3 || altLen === 4));
+        const regKey = isDrag ? 'DRAGON' : (isChop ? 'CHOP' : 'NORMAL');
+        if (!regEb[regKey]) regEb[regKey] = {};
+
+        const modelProbs = {
+          bayesianTrans: pDigit,
+          rollingTrend: pRoll,
+          ewma: pEwma,
+          poissonWait: pPoiss,
+          markov2: pMk,
+          dragonTrend: pDrag,
+          clusterParity: pRev30,
+          omissionRev: pOm50,
+          nGram: pNgram,
+          decisionTree: pDt,
+          logisticML: pML
+        };
+
+        for (const [mk, rawP] of Object.entries(modelProbs)) {
+          if (isDrag && (mk === 'clusterParity' || mk === 'omissionRev')) continue;
+          const predClass = rawP >= 0.50 ? 1 : 0;
+          const winSign = predClass === y ? 1.0 : -1.0;
+          const bGain = 0.25 - Math.pow(Math.max(0.05, Math.min(0.95, rawP)) - y, 2);
+          const calGain = 0.25 - Math.pow(shrinkSignalProbA(mk, rawP) - y, 2);
+
+          if (!regEb[regKey][mk]) {
+            regEb[regKey][mk] = {
+              slowAccS: 0, slowAccN: 0, fastAccS: 0, fastAccN: 0,
+              slowBrierG: 0, slowBrierN: 0, fastBrierG: 0, fastBrierN: 0
+            };
+          }
+          const rSt = regEb[regKey][mk];
+          rSt.slowAccS = rSt.slowAccS * 0.994 + winSign;
+          rSt.slowAccN = rSt.slowAccN * 0.994 + 1.0;
+          rSt.fastAccS = rSt.fastAccS * 0.945 + winSign;
+          rSt.fastAccN = rSt.fastAccN * 0.945 + 1.0;
+          rSt.slowBrierG = rSt.slowBrierG * 0.995 + bGain;
+          rSt.slowBrierN = rSt.slowBrierN * 0.995 + 1.0;
+          rSt.fastBrierG = rSt.fastBrierG * 0.94 + bGain;
+          rSt.fastBrierN = rSt.fastBrierN * 0.94 + 1.0;
+
+          if (!globEb[mk]) globEb[mk] = { accS: 0, accN: 0, calBrierG: 0, calBrierN: 0 };
+          const gSt = globEb[mk];
+          gSt.accS = gSt.accS * 0.996 + winSign;
+          gSt.accN = gSt.accN * 0.996 + 1.0;
+          gSt.calBrierG = gSt.calBrierG * 0.990 + calGain;
+          gSt.calBrierN = gSt.calBrierN * 0.990 + 1.0;
+        }
+
+        // Update Causal7 ML weights sequentially
+        const errML = y - pRawML;
+        for (let j = 0; j < 7; j++) {
+          mlW[j] = Math.max(-1.0, Math.min(1.0, mlW[j] + 0.035 * (errML * x7[j] - 0.02 * mlW[j])));
+        }
+        mlSt.updates++;
+        if (field === 'bigSmall') pretrainTrainedCount++;
+      }
+
+      // Advance incremental state strictly AFTER evaluating draw t
+      ewmaVal = 0.10 * isAVec[t] + 0.90 * ewmaVal;
+      if (t > 0 && isContig) {
+        const pA = isAVec[t - 1];
+        if (pA) { mkSameT++; if (isAVec[t]) mkSameA++; }
+        else { mkDiffT++; if (isAVec[t]) mkDiffA++; }
+        const bIdx = Math.min(5, runLen);
+        dragTot[bIdx]++;
+        if (isAVec[t] === pA) dragCont[bIdx]++;
+        if (t - segStart >= 2) {
+          const ngK = isAVec[t - 2] * 2 + pA;
+          ngT[ngK]++;
+          if (isAVec[t]) ngA[ngK]++;
+          const rw = 0.985;
+          dtSame = dtSame * rw + (isAVec[t] === pA ? 1 : 0);
+          dtSameT = dtSameT * rw + 1;
+          if (pA === isAVec[t - 2]) {
+            dtStrC = dtStrC * rw + (isAVec[t] === pA ? 1 : 0);
+            dtStrT = dtStrT * rw + 1;
+          } else {
+            dtAltC = dtAltC * rw + (isAVec[t] !== pA ? 1 : 0);
+            dtAltT = dtAltT * rw + 1;
+          }
+        }
+        const pD = nums[t - 1];
+        if (pD >= 0 && pD <= 9) {
+          digitWinTot[pD] = digitWinTot[pD] * 0.992 + 1.0;
+          digitWinA[pD] = digitWinA[pD] * 0.992 + isAVec[t];
+        }
+        if (isAVec[t] === pA) {
+          runLen++;
+          altLen = 1;
+        } else {
+          altLen++;
+          runLen = 1;
+        }
+      }
+    }
+
+    // Round stored weights cleanly
+    for (let j = 0; j < 7; j++) mlW[j] = Math.round(mlW[j] * 100000) / 100000;
+  }
+
+  weights.fullHistoryWarmupCount = pretrainTrainedCount;
 }
 
 /**
  * Pure In-Memory Self-Calibration Warmup (Zero Database Required):
- * Replays contiguous history chronologically for BOTH BIG/SMALL and ODD/EVEN in RAM (~10ms)
- * whenever memory starts fresh (e.g. cold boot or after server restart without DB).
+ * Pre-trains across ALL available chronological history in O(N) (~25ms) for deep Regime-EB & Causal7 ML,
+ * then replays recent tail draws with full prediction receipts for BOTH BIG/SMALL and ODD/EVEN in RAM.
  */
 export function warmupInMemoryLearning(historyList, mode = 'all') {
   if (!historyList || historyList.length < 15) return getLearnedWeights();
@@ -615,7 +1035,51 @@ export function warmupInMemoryLearning(historyList, mode = 'all') {
   if (!needsInMemoryWarmup(current)) {
     return replayUntrainedHistory(historyList, mode, current.activeField || 'bigSmall');
   }
-  resetLearnedWeights();
+  const fresh = resetLearnedWeights();
+
+  // Sort chronological oldest [0] -> newest [N-1]
+  const chronological = [...historyList].sort((a, b) => {
+    try {
+      const aBig = BigInt(a.issueNumber);
+      const bBig = BigInt(b.issueNumber);
+      return aBig > bBig ? 1 : (aBig < bBig ? -1 : 0);
+    } catch {
+      return String(a.issueNumber || '').localeCompare(String(b.issueNumber || ''));
+    }
+  });
+
+  // 1. Pre-warm full 10x10 Bayesian Matrix across all contiguous transitions
+  const matrix = Array.from({ length: 10 }, () => Array(10).fill(1));
+  for (let i = 0; i < chronological.length - 1; i++) {
+    try {
+      if (BigInt(chronological[i + 1].issueNumber) - BigInt(chronological[i].issueNumber) !== 1n) continue;
+    } catch { continue; }
+    const from = parseInt(chronological[i].number, 10);
+    const to = parseInt(chronological[i + 1].number, 10);
+    if (!isNaN(from) && !isNaN(to) && from >= 0 && from <= 9 && to >= 0 && to <= 9) {
+      matrix[from][to] = (matrix[from][to] || 0) + 1;
+    }
+  }
+  saveBayesianTransitionMatrix(matrix);
+
+  // 2. Pre-train deep Regime-EB & Causal7 ML across ALL earlier contiguous history up to the live tail boundary
+  const tailReplayCount = Math.min(80, Math.max(15, Math.floor(chronological.length * 0.4)));
+  const pretrainCutoff = Math.max(0, chronological.length - tailReplayCount);
+  if (pretrainCutoff >= 15) {
+    deepChronologicalPretrain(chronological, fresh, pretrainCutoff);
+    fresh.learningRounds = (fresh.learningRounds || 0) + (fresh.fullHistoryWarmupCount || 0);
+    const cutoffIssue = String(chronological[pretrainCutoff - 1]?.issueNumber || '');
+    if (cutoffIssue) {
+      const gp = cutoffIssue.length >= 13 ? cutoffIssue.slice(8, 13) : 'default';
+      fresh.lastTrainedIssue = cutoffIssue;
+      fresh.lastTrainedByGame[gp] = cutoffIssue;
+      fresh.lastTrainedByFieldGame[`bigSmall_${gp}`] = cutoffIssue;
+      fresh.lastTrainedByFieldGame[`oddEven_${gp}`] = cutoffIssue;
+    }
+    saveLearnedWeights(fresh);
+  }
+
+  // 3. Full live prediction + self-audit replay over trailing window for receipts & regime accuracy
   replayUntrainedHistory(historyList, mode, 'bigSmall');
   replayUntrainedHistory(historyList, mode, 'oddEven');
   const updated = getLearnedWeights();
@@ -1259,6 +1723,7 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     badge,
     regime: algorithmInsight.regimeTag || analysis.regime,
     algorithmInsight,
+    causal7Feat: deep.causal7Feat,
     learnedWeights: learnedW,
     isBettingAligned: false,
     crowdExposure

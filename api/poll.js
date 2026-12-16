@@ -136,7 +136,7 @@ export default async function handler(req, res) {
     }
 
     // 4. Generate next upcoming prediction (every round, zero skips)
-    const history = await storage.getHistory(1500, 0, gameCode);
+    const history = await storage.getHistory(3000, 0, gameCode);
     let weights = getLearnedWeights();
     if (history.length >= 20 && needsInMemoryWarmup(weights)) {
       weights = warmupInMemoryLearning(history, 'all');
