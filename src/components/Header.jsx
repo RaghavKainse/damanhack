@@ -38,27 +38,27 @@ function Header({
             width: '44px',
             height: '44px',
             borderRadius: '12px',
-            background: 'linear-gradient(135deg, #00f2fe 0%, #9d4edd 100%)',
+            background: 'linear-gradient(135deg, #38bdf8 0%, #10b981 100%)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            boxShadow: '0 0 20px rgba(0, 242, 254, 0.4)'
+            boxShadow: '0 6px 20px rgba(56, 189, 248, 0.28)'
           }}>
-            <Sparkles size={24} color="#051424" />
+            <Sparkles size={22} color="#061421" />
           </div>
 
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h1 className="font-heading" style={{ fontSize: '1.35rem', fontWeight: 800, letterSpacing: '-0.5px' }}>
-                DAMAN <span style={{ color: 'var(--neon-cyan)' }}>WinGo</span> <span className="glow-text-gold">AI PREDICTOR</span>
+              <h1 className="font-heading" style={{ fontSize: '1.3rem', fontWeight: 800, letterSpacing: '-0.4px', color: '#f8fafc' }}>
+                DAMAN <span style={{ color: 'var(--neon-cyan)' }}>WinGo</span> <span className="glow-text-green">AI</span>
               </h1>
               <span style={{
-                background: isLive ? 'rgba(0, 245, 155, 0.15)' : 'rgba(255, 183, 3, 0.15)',
+                background: isLive ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.14)',
                 color: isLive ? 'var(--neon-green)' : 'var(--neon-gold)',
-                border: `1px solid ${isLive ? 'rgba(0, 245, 155, 0.4)' : 'rgba(255, 183, 3, 0.4)'}`,
+                border: `1px solid ${isLive ? 'rgba(52, 211, 153, 0.35)' : 'rgba(251, 191, 36, 0.35)'}`,
                 padding: '2px 8px',
                 borderRadius: '6px',
-                fontSize: '0.72rem',
+                fontSize: '0.7rem',
                 fontWeight: 700,
                 display: 'flex',
                 alignItems: 'center',
@@ -69,13 +69,13 @@ function Header({
                   height: '6px',
                   borderRadius: '50%',
                   background: isLive ? 'var(--neon-green)' : 'var(--neon-gold)',
-                  boxShadow: `0 0 8px ${isLive ? 'var(--neon-green)' : 'var(--neon-gold)'}`
+                  boxShadow: `0 0 8px ${isLive ? 'rgba(52, 211, 153, 0.65)' : 'rgba(251, 191, 36, 0.65)'}`
                 }} />
                 {isLive ? 'LIVE FEED' : 'SIMULATION'}
               </span>
             </div>
 
-            <p style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '2px' }}>
+            <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '2px' }}>
               {isHi ? 'BIG / SMALL एवं 0–9 संख्या प्रेडिक्शन (फुल-डेटा स्व-लर्निंग)' : 'BIG / SMALL & 0–9 Numbers Quantitative Predictor'}
             </p>
           </div>
@@ -84,7 +84,7 @@ function Header({
         {/* Middle: Game Selector Tabs */}
         <div style={{
           display: 'flex',
-          background: 'rgba(0, 0, 0, 0.35)',
+          background: 'rgba(10, 15, 28, 0.72)',
           padding: '4px',
           borderRadius: '12px',
           border: '1px solid var(--border-subtle)',
@@ -97,9 +97,9 @@ function Header({
                 key={g.id}
                 onClick={() => onSelectGame(g.id)}
                 style={{
-                  background: isSelected ? 'linear-gradient(135deg, rgba(0, 242, 254, 0.25), rgba(79, 172, 254, 0.25))' : 'transparent',
-                  color: isSelected ? 'var(--neon-cyan)' : '#94a3b8',
-                  border: isSelected ? '1px solid rgba(0, 242, 254, 0.5)' : '1px solid transparent',
+                  background: isSelected ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(59, 130, 246, 0.22))' : 'transparent',
+                  color: isSelected ? '#7dd3fc' : '#94a3b8',
+                  border: isSelected ? '1px solid rgba(56, 189, 248, 0.42)' : '1px solid transparent',
                   padding: '7px 14px',
                   borderRadius: '8px',
                   cursor: 'pointer',

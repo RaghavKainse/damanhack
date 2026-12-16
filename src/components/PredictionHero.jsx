@@ -56,10 +56,12 @@ function PredictionHero({
   const isLowEdgeCoinflip = Boolean(shields?.isLowDeltaNoise || algorithmInsight?.isEquilibriumCoinflip || predictionData?.evidenceLevel === 'EQUILIBRIUM');
   const isBig = prediction === 'BIG';
 
-  const primaryGlow = isBig ? '0 0 35px rgba(0, 245, 155, 0.45)' : '0 0 35px rgba(79, 172, 254, 0.45)';
-  const primaryColor = isBig ? 'var(--neon-green)' : 'var(--neon-blue)';
-  const primaryBg = isBig ? 'rgba(0, 245, 155, 0.14)' : 'rgba(79, 172, 254, 0.14)';
-  const primaryBorder = isBig ? 'rgba(0, 245, 155, 0.55)' : 'rgba(79, 172, 254, 0.55)';
+  const primaryGlow = isBig ? '0 10px 36px rgba(16, 185, 129, 0.14)' : '0 10px 36px rgba(56, 189, 248, 0.14)';
+  const primaryColor = isBig ? '#34d399' : '#60a5fa';
+  const primaryBg = isBig
+    ? 'linear-gradient(165deg, rgba(16, 185, 129, 0.12) 0%, rgba(15, 23, 42, 0.72) 100%)'
+    : 'linear-gradient(165deg, rgba(56, 189, 248, 0.12) 0%, rgba(15, 23, 42, 0.72) 100%)';
+  const primaryBorder = isBig ? 'rgba(52, 211, 153, 0.38)' : 'rgba(96, 165, 250, 0.38)';
   const activeModelsCount = signals ? Object.values(signals).filter(s => s && s.weight > 0).length : 8;
 
   const fmtP = (val) => {
@@ -80,17 +82,17 @@ function PredictionHero({
         boxShadow: `${primaryGlow}, var(--glass-shadow)`
       }}
     >
-      {/* Decorative ambient rays */}
+      {/* Subtle Top Accent Wash */}
       <div
         style={{
           position: 'absolute',
-          top: '-90px',
+          top: '-80px',
           left: '50%',
           transform: 'translateX(-50%)',
-          width: '480px',
-          height: '240px',
-          background: `radial-gradient(circle, ${isBig ? 'rgba(0,245,155,0.22)' : 'rgba(79,172,254,0.22)'} 0%, transparent 70%)`,
-          filter: 'blur(55px)',
+          width: '440px',
+          height: '200px',
+          background: `radial-gradient(circle, ${isBig ? 'rgba(16,185,129,0.14)' : 'rgba(56,189,248,0.14)'} 0%, transparent 72%)`,
+          filter: 'blur(50px)',
           pointerEvents: 'none'
         }}
       />
@@ -111,9 +113,9 @@ function PredictionHero({
         {/* Active Market Pill */}
         <div
           style={{
-            background: 'linear-gradient(135deg, rgba(0, 245, 155, 0.18), rgba(79, 172, 254, 0.18))',
-            color: 'var(--neon-green)',
-            border: '1px solid rgba(0, 245, 155, 0.45)',
+            background: 'rgba(16, 185, 129, 0.12)',
+            color: '#6ee7b7',
+            border: '1px solid rgba(52, 211, 153, 0.35)',
             padding: '6px 12px',
             borderRadius: '10px',
             fontSize: '0.8rem',
@@ -131,7 +133,7 @@ function PredictionHero({
         <div
           style={{
             display: 'flex',
-            background: 'rgba(0, 0, 0, 0.5)',
+            background: 'rgba(10, 15, 28, 0.72)',
             padding: '4px',
             borderRadius: '12px',
             border: '1px solid var(--border-subtle)',
@@ -142,10 +144,10 @@ function PredictionHero({
             onClick={() => onTogglePredictionMode('all')}
             style={{
               background: predictionMode === 'all'
-                ? 'linear-gradient(135deg, rgba(255, 183, 3, 0.3), rgba(251, 133, 0, 0.3))'
+                ? 'rgba(245, 158, 11, 0.2)'
                 : 'transparent',
-              color: predictionMode === 'all' ? 'var(--neon-gold)' : '#94a3b8',
-              border: predictionMode === 'all' ? '1px solid rgba(255, 183, 3, 0.6)' : '1px solid transparent',
+              color: predictionMode === 'all' ? '#fbbf24' : '#94a3b8',
+              border: predictionMode === 'all' ? '1px solid rgba(251, 191, 36, 0.45)' : '1px solid transparent',
               padding: '5px 10px',
               borderRadius: '8px',
               fontSize: '0.74rem',
@@ -156,16 +158,16 @@ function PredictionHero({
               gap: '4px'
             }}
           >
-            <Zap size={12} color="var(--neon-gold)" />
+            <Zap size={12} color="#fbbf24" />
             <span>{isHi ? 'हर राउंड (All)' : 'All Rounds'}</span>
           </button>
 
           <button
             onClick={() => onTogglePredictionMode('sniper')}
             style={{
-              background: predictionMode === 'sniper' ? 'rgba(0, 242, 254, 0.25)' : 'transparent',
-              color: predictionMode === 'sniper' ? 'var(--neon-cyan)' : '#94a3b8',
-              border: predictionMode === 'sniper' ? '1px solid rgba(0, 242, 254, 0.5)' : '1px solid transparent',
+              background: predictionMode === 'sniper' ? 'rgba(56, 189, 248, 0.18)' : 'transparent',
+              color: predictionMode === 'sniper' ? '#7dd3fc' : '#94a3b8',
+              border: predictionMode === 'sniper' ? '1px solid rgba(56, 189, 248, 0.42)' : '1px solid transparent',
               padding: '5px 9px',
               borderRadius: '8px',
               fontSize: '0.72rem',
@@ -184,10 +186,10 @@ function PredictionHero({
             onClick={() => onTogglePredictionMode('ultra_sniper')}
             style={{
               background: predictionMode === 'ultra_sniper'
-                ? 'linear-gradient(135deg, rgba(0, 245, 155, 0.3), rgba(0, 242, 254, 0.3))'
+                ? 'rgba(16, 185, 129, 0.2)'
                 : 'transparent',
-              color: predictionMode === 'ultra_sniper' ? 'var(--neon-green)' : '#94a3b8',
-              border: predictionMode === 'ultra_sniper' ? '1px solid rgba(0, 245, 155, 0.6)' : '1px solid transparent',
+              color: predictionMode === 'ultra_sniper' ? '#6ee7b7' : '#94a3b8',
+              border: predictionMode === 'ultra_sniper' ? '1px solid rgba(52, 211, 153, 0.45)' : '1px solid transparent',
               padding: '5px 9px',
               borderRadius: '8px',
               fontSize: '0.72rem',
@@ -198,7 +200,7 @@ function PredictionHero({
               gap: '4px'
             }}
           >
-            <ShieldCheck size={12} color="var(--neon-green)" />
+            <ShieldCheck size={12} color="#34d399" />
             <span>{isHi ? 'हाई-एज' : 'Strict Edge'}</span>
           </button>
         </div>
@@ -212,14 +214,14 @@ function PredictionHero({
           <span
             style={{
               background: badge === 'ULTRA_SNIPER'
-                ? 'linear-gradient(135deg, rgba(0, 245, 155, 0.25), rgba(255, 183, 3, 0.25))'
+                ? 'rgba(16, 185, 129, 0.16)'
                 : isLowEdgeCoinflip
-                ? 'rgba(255, 183, 3, 0.16)'
+                ? 'rgba(245, 158, 11, 0.14)'
                 : hasShieldAlert
-                ? 'rgba(251, 133, 0, 0.2)'
-                : 'rgba(0, 242, 254, 0.15)',
-              color: badge === 'ULTRA_SNIPER' ? 'var(--neon-green)' : (isLowEdgeCoinflip ? 'var(--neon-gold)' : (hasShieldAlert ? 'var(--neon-amber)' : 'var(--neon-cyan)')),
-              border: `1px solid ${badge === 'ULTRA_SNIPER' ? 'rgba(0, 245, 155, 0.7)' : (isLowEdgeCoinflip ? 'rgba(255, 183, 3, 0.5)' : (hasShieldAlert ? 'rgba(251, 133, 0, 0.6)' : 'rgba(0, 242, 254, 0.4)'))}`,
+                ? 'rgba(245, 158, 11, 0.16)'
+                : 'rgba(56, 189, 248, 0.14)',
+              color: badge === 'ULTRA_SNIPER' ? '#6ee7b7' : (isLowEdgeCoinflip || hasShieldAlert ? '#fbbf24' : '#7dd3fc'),
+              border: `1px solid ${badge === 'ULTRA_SNIPER' ? 'rgba(52, 211, 153, 0.42)' : (isLowEdgeCoinflip || hasShieldAlert ? 'rgba(251, 191, 36, 0.4)' : 'rgba(56, 189, 248, 0.35)')}`,
               padding: '4px 10px',
               borderRadius: '8px',
               fontSize: '0.72rem',
@@ -256,11 +258,11 @@ function PredictionHero({
         <div
           style={{
             background: primaryBg,
-            border: `2px solid ${primaryBorder}`,
+            border: `1.5px solid ${primaryBorder}`,
             borderRadius: '18px',
             padding: '20px 18px',
             textAlign: 'center',
-            boxShadow: `0 8px 30px ${isBig ? 'rgba(0,245,155,0.22)' : 'rgba(79,172,254,0.22)'}`
+            boxShadow: `0 10px 28px ${isBig ? 'rgba(16, 185, 129, 0.14)' : 'rgba(56, 189, 248, 0.14)'}`
           }}
         >
           {/* Status Alert Banner */}
@@ -369,7 +371,7 @@ function PredictionHero({
                 color: (action === 'NO_CLEAR_SIGNAL' || prediction === 'NO CLEAR SIGNAL') ? 'var(--neon-gold)' : primaryColor,
                 lineHeight: 1.1,
                 letterSpacing: '-1px',
-                textShadow: `0 0 30px ${(action === 'NO_CLEAR_SIGNAL' || prediction === 'NO CLEAR SIGNAL') ? 'rgba(255,183,3,0.4)' : primaryColor}`
+                textShadow: `0 4px 22px ${(action === 'NO_CLEAR_SIGNAL' || prediction === 'NO CLEAR SIGNAL') ? 'rgba(251,191,36,0.22)' : (isBig ? 'rgba(52,211,153,0.25)' : 'rgba(96,165,250,0.25)')}`
               }}
             >
               {(action === 'NO_CLEAR_SIGNAL' || prediction === 'NO CLEAR SIGNAL') ? 'NO RELIABLE EDGE' : prediction}
@@ -388,8 +390,8 @@ function PredictionHero({
               style={{
                 marginTop: '14px',
                 padding: '12px 14px',
-                background: 'rgba(0, 0, 0, 0.55)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
+                background: 'rgba(10, 15, 28, 0.76)',
+                border: '1px solid var(--border-subtle)',
                 borderRadius: '14px'
               }}
             >
@@ -499,7 +501,7 @@ function PredictionHero({
             <div
               style={{
                 marginTop: '10px',
-                background: 'rgba(0, 0, 0, 0.6)',
+                background: 'rgba(10, 15, 28, 0.76)',
                 borderRadius: '12px',
                 padding: '10px',
                 border: '1px solid var(--border-subtle)'
@@ -537,7 +539,7 @@ function PredictionHero({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div
             style={{
-              background: 'rgba(0, 0, 0, 0.42)',
+              background: 'rgba(10, 15, 28, 0.68)',
               border: '1px solid var(--border-subtle)',
               borderRadius: '16px',
               padding: '16px 18px'
@@ -587,10 +589,12 @@ function PredictionHero({
                 style={{
                   width: `${confidence}%`,
                   height: '100%',
-                  background: 'linear-gradient(90deg, #4facfe 0%, #00f59b 100%)',
+                  background: isBig
+                    ? 'linear-gradient(90deg, #38bdf8 0%, #34d399 100%)'
+                    : 'linear-gradient(90deg, #60a5fa 0%, #38bdf8 100%)',
                   borderRadius: '9999px',
                   transition: 'width 0.5s ease',
-                  boxShadow: `0 0 14px ${primaryColor}`
+                  boxShadow: `0 0 12px ${isBig ? 'rgba(52, 211, 153, 0.35)' : 'rgba(56, 189, 248, 0.35)'}`
                 }}
               />
             </div>
@@ -621,12 +625,12 @@ function PredictionHero({
             <div
               style={{
                 padding: '12px 14px',
-                background: 'rgba(0, 242, 254, 0.06)',
-                border: `1px solid ${algorithmInsight.isEquilibriumCoinflip ? 'rgba(255, 183, 3, 0.35)' : 'rgba(0, 242, 254, 0.25)'}`,
+                background: 'rgba(14, 22, 38, 0.78)',
+                border: `1px solid ${algorithmInsight.isEquilibriumCoinflip ? 'rgba(251, 191, 36, 0.32)' : 'rgba(56, 189, 248, 0.24)'}`,
                 borderRadius: '14px',
                 fontSize: '0.73rem',
-                color: '#e2e8f0',
-                lineHeight: 1.45
+                color: '#cbd5e1',
+                lineHeight: 1.48
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>

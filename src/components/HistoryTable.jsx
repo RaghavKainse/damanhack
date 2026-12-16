@@ -201,12 +201,12 @@ function HistoryTable({
         {/* Source Toggle + Search + CSV */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
           {(normalizedLiveRows.length > 0 || liveDrawsFallbackRows.length > 0) && (
-            <div style={{ display: 'flex', gap: '3px', background: 'rgba(0,0,0,0.4)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+            <div style={{ display: 'flex', gap: '3px', background: 'rgba(10, 15, 28, 0.72)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
               <button
                 onClick={() => { setSourceTab('WALK_FORWARD'); setFilterType('ALL'); }}
                 style={{
-                  background: effectiveTab === 'WALK_FORWARD' ? 'rgba(0, 242, 254, 0.2)' : 'transparent',
-                  color: effectiveTab === 'WALK_FORWARD' ? 'var(--neon-cyan)' : '#94a3b8',
+                  background: effectiveTab === 'WALK_FORWARD' ? 'rgba(56, 189, 248, 0.18)' : 'transparent',
+                  color: effectiveTab === 'WALK_FORWARD' ? '#7dd3fc' : '#94a3b8',
                   border: 'none',
                   padding: '4px 8px',
                   borderRadius: '6px',
@@ -221,8 +221,8 @@ function HistoryTable({
                 <button
                   onClick={() => { setSourceTab('DRAWS'); setFilterType('ALL'); }}
                   style={{
-                    background: effectiveTab === 'DRAWS' ? 'rgba(255, 183, 3, 0.2)' : 'transparent',
-                    color: effectiveTab === 'DRAWS' ? 'var(--neon-gold)' : '#94a3b8',
+                    background: effectiveTab === 'DRAWS' ? 'rgba(251, 191, 36, 0.18)' : 'transparent',
+                    color: effectiveTab === 'DRAWS' ? '#fcd34d' : '#94a3b8',
                     border: 'none',
                     padding: '4px 8px',
                     borderRadius: '6px',
@@ -238,8 +238,8 @@ function HistoryTable({
                 <button
                   onClick={() => { setSourceTab('LIVE'); setFilterType('ALL'); }}
                   style={{
-                    background: effectiveTab === 'LIVE' ? 'rgba(0, 245, 155, 0.2)' : 'transparent',
-                    color: effectiveTab === 'LIVE' ? 'var(--neon-green)' : '#94a3b8',
+                    background: effectiveTab === 'LIVE' ? 'rgba(16, 185, 129, 0.18)' : 'transparent',
+                    color: effectiveTab === 'LIVE' ? '#6ee7b7' : '#94a3b8',
                     border: 'none',
                     padding: '4px 8px',
                     borderRadius: '6px',
@@ -267,11 +267,11 @@ function HistoryTable({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
-                background: 'rgba(0, 0, 0, 0.35)',
+                background: 'rgba(10, 15, 28, 0.72)',
                 border: '1px solid var(--border-subtle)',
                 borderRadius: '8px',
                 padding: '6px 12px 6px 30px',
-                color: '#fff',
+                color: '#f1f5f9',
                 fontSize: '0.8rem',
                 outline: 'none',
                 fontFamily: 'var(--font-mono)',
@@ -300,16 +300,16 @@ function HistoryTable({
         flexWrap: 'wrap',
         gap: '10px',
         padding: '10px 14px',
-        background: 'rgba(0, 0, 0, 0.45)',
+        background: 'rgba(10, 15, 28, 0.72)',
         border: '1px solid var(--border-subtle)',
         borderRadius: '12px',
         marginBottom: '14px'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <span style={{
-            background: 'rgba(0, 245, 155, 0.15)',
-            color: 'var(--neon-green)',
-            border: '1px solid rgba(0, 245, 155, 0.35)',
+            background: 'rgba(16, 185, 129, 0.14)',
+            color: '#6ee7b7',
+            border: '1px solid rgba(52, 211, 153, 0.32)',
             padding: '4px 10px',
             borderRadius: '8px',
             fontSize: '0.76rem',
@@ -322,9 +322,9 @@ function HistoryTable({
           </span>
 
           <span style={{
-            background: 'rgba(255, 51, 102, 0.15)',
-            color: 'var(--neon-red)',
-            border: '1px solid rgba(255, 51, 102, 0.35)',
+            background: 'rgba(244, 63, 94, 0.14)',
+            color: '#fda4af',
+            border: '1px solid rgba(251, 113, 133, 0.32)',
             padding: '4px 10px',
             borderRadius: '8px',
             fontSize: '0.76rem',
@@ -337,9 +337,9 @@ function HistoryTable({
           </span>
 
           <span style={{
-            background: 'rgba(0, 242, 254, 0.15)',
-            color: 'var(--neon-cyan)',
-            border: '1px solid rgba(0, 242, 254, 0.35)',
+            background: 'rgba(56, 189, 248, 0.14)',
+            color: '#7dd3fc',
+            border: '1px solid rgba(56, 189, 248, 0.32)',
             padding: '4px 10px',
             borderRadius: '8px',
             fontSize: '0.76rem',
@@ -349,9 +349,9 @@ function HistoryTable({
           </span>
 
           <span style={{
-            background: 'rgba(255, 183, 3, 0.15)',
-            color: 'var(--neon-gold)',
-            border: '1px solid rgba(255, 183, 3, 0.35)',
+            background: 'rgba(245, 158, 11, 0.14)',
+            color: '#fcd34d',
+            border: '1px solid rgba(251, 191, 36, 0.32)',
             padding: '4px 10px',
             borderRadius: '8px',
             fontSize: '0.74rem',
@@ -375,7 +375,7 @@ function HistoryTable({
           )}
         </div>
 
-        <div style={{ fontSize: '0.72rem', color: '#ffb703', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <div style={{ fontSize: '0.72rem', color: '#fbbf24', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
           <span>💯 {isHi ? '100% पारदर्शी लाइव ऑडिट (हार कभी छिपाई नहीं जाती)' : '100% Transparent Live Audit (Losses Never Hidden)'}</span>
         </div>
       </div>
@@ -403,9 +403,9 @@ function HistoryTable({
               key={tab.id}
               onClick={() => setFilterType(tab.id)}
               style={{
-                background: filterType === tab.id ? 'rgba(0, 242, 254, 0.18)' : 'rgba(255, 255, 255, 0.04)',
-                color: filterType === tab.id ? 'var(--neon-cyan)' : '#94a3b8',
-                border: filterType === tab.id ? '1px solid rgba(0, 242, 254, 0.4)' : '1px solid var(--border-subtle)',
+                background: filterType === tab.id ? 'rgba(56, 189, 248, 0.16)' : 'rgba(30, 41, 59, 0.45)',
+                color: filterType === tab.id ? '#7dd3fc' : '#94a3b8',
+                border: filterType === tab.id ? '1px solid rgba(56, 189, 248, 0.38)' : '1px solid var(--border-subtle)',
                 padding: '4px 12px',
                 borderRadius: '9999px',
                 fontSize: '0.75rem',
@@ -427,9 +427,9 @@ function HistoryTable({
               key={ps}
               onClick={() => setPageSize(ps)}
               style={{
-                background: pageSize === ps ? 'rgba(0, 245, 155, 0.2)' : 'rgba(255, 255, 255, 0.04)',
-                color: pageSize === ps ? 'var(--neon-green)' : '#94a3b8',
-                border: pageSize === ps ? '1px solid rgba(0, 245, 155, 0.4)' : '1px solid var(--border-subtle)',
+                background: pageSize === ps ? 'rgba(16, 185, 129, 0.18)' : 'rgba(30, 41, 59, 0.45)',
+                color: pageSize === ps ? '#6ee7b7' : '#94a3b8',
+                border: pageSize === ps ? '1px solid rgba(52, 211, 153, 0.38)' : '1px solid var(--border-subtle)',
                 padding: '3px 8px',
                 borderRadius: '6px',
                 fontSize: '0.7rem',
@@ -449,9 +449,9 @@ function HistoryTable({
         overflowY: heroSidebar ? 'auto' : 'visible',
         maxHeight: heroSidebar ? '760px' : 'none',
         flex: heroSidebar ? 1 : 'initial',
-        borderRadius: heroSidebar ? '10px' : '0',
-        border: heroSidebar ? '1px solid rgba(255, 255, 255, 0.06)' : 'none',
-        background: heroSidebar ? 'rgba(0, 0, 0, 0.25)' : 'transparent'
+        borderRadius: heroSidebar ? '12px' : '0',
+        border: heroSidebar ? '1px solid var(--border-subtle)' : 'none',
+        background: heroSidebar ? 'rgba(10, 15, 28, 0.65)' : 'transparent'
       }}>
         <table style={{
           width: '100%',
@@ -459,7 +459,7 @@ function HistoryTable({
           fontSize: heroSidebar ? '0.76rem' : '0.82rem',
           textAlign: 'left'
         }}>
-          <thead style={heroSidebar ? { position: 'sticky', top: 0, zIndex: 2, background: 'rgba(12, 18, 30, 0.96)', backdropFilter: 'blur(8px)' } : undefined}>
+          <thead style={heroSidebar ? { position: 'sticky', top: 0, zIndex: 2, background: 'rgba(15, 23, 42, 0.96)', backdropFilter: 'blur(8px)' } : undefined}>
             <tr style={{
               borderBottom: '1px solid var(--border-subtle)',
               color: '#94a3b8',
@@ -490,8 +490,8 @@ function HistoryTable({
                   key={`${log.issueNumber}-${index}`}
                   className="history-row"
                   style={{
-                    borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
-                    background: index % 2 === 0 ? 'rgba(0, 0, 0, 0.15)' : 'transparent',
+                    borderBottom: '1px solid rgba(148, 163, 184, 0.08)',
+                    background: index % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent',
                     transition: 'background 0.15s ease'
                   }}
                 >
@@ -559,9 +559,9 @@ function HistoryTable({
                       </span>
                       {log.predictedNumber !== null && log.predictedNumber !== undefined && log.predictedNumber !== '---' && (
                         <span style={{
-                          background: log.exactHit ? 'rgba(0, 245, 155, 0.22)' : 'rgba(255, 183, 3, 0.15)',
-                          color: log.exactHit ? 'var(--neon-green)' : '#ffb703',
-                          border: `1px solid ${log.exactHit ? 'rgba(0, 245, 155, 0.5)' : 'rgba(255, 183, 3, 0.35)'}`,
+                          background: log.exactHit ? 'rgba(16, 185, 129, 0.18)' : 'rgba(245, 158, 11, 0.14)',
+                          color: log.exactHit ? '#6ee7b7' : '#fcd34d',
+                          border: `1px solid ${log.exactHit ? 'rgba(52, 211, 153, 0.42)' : 'rgba(251, 191, 36, 0.32)'}`,
                           padding: '1px 5px',
                           borderRadius: '4px',
                           fontSize: '0.68rem',
@@ -621,9 +621,9 @@ function HistoryTable({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
-                        background: 'rgba(0, 245, 155, 0.15)',
-                        color: 'var(--neon-green)',
-                        border: '1px solid rgba(0, 245, 155, 0.4)',
+                        background: 'rgba(16, 185, 129, 0.14)',
+                        color: '#6ee7b7',
+                        border: '1px solid rgba(52, 211, 153, 0.35)',
                         padding: '2px 8px',
                         borderRadius: '6px',
                         fontWeight: 800,
@@ -636,9 +636,9 @@ function HistoryTable({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
-                        background: 'rgba(255, 51, 102, 0.12)',
-                        color: 'var(--neon-red)',
-                        border: '1px solid rgba(255, 51, 102, 0.3)',
+                        background: 'rgba(244, 63, 94, 0.14)',
+                        color: '#fda4af',
+                        border: '1px solid rgba(251, 113, 133, 0.32)',
                         padding: '2px 8px',
                         borderRadius: '6px',
                         fontWeight: 800,

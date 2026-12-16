@@ -39,7 +39,7 @@ function LiveTimerCard({
         width: '160px',
         height: '160px',
         borderRadius: '50%',
-        background: isLocked ? 'radial-gradient(circle, rgba(255,51,102,0.2) 0%, transparent 70%)' : 'radial-gradient(circle, rgba(0,242,254,0.15) 0%, transparent 70%)',
+        background: isLocked ? 'radial-gradient(circle, rgba(251,113,133,0.16) 0%, transparent 70%)' : 'radial-gradient(circle, rgba(56,189,248,0.12) 0%, transparent 70%)',
         filter: 'blur(30px)',
         pointerEvents: 'none'
       }} />
@@ -50,8 +50,8 @@ function LiveTimerCard({
         <div style={{ flex: '1 1 240px' }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '8px', flexWrap: 'wrap' }}>
             <span style={{
-              background: 'rgba(0, 242, 254, 0.12)',
-              border: '1px solid rgba(0, 242, 254, 0.35)',
+              background: 'rgba(56, 189, 248, 0.12)',
+              border: '1px solid rgba(56, 189, 248, 0.32)',
               padding: '4px 10px',
               borderRadius: '6px',
               fontSize: '0.75rem',
@@ -72,7 +72,7 @@ function LiveTimerCard({
                 {isHi ? '🏆 पिछला ड्रा (Last Draw):' : '🏆 Last Settled Draw:'}
               </span>
               <span className="font-mono" style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>
-                #{lastResult.issueNumber?.slice(-4)} ➔ <strong style={{ color: lastResult.color === 'green' ? 'var(--neon-green)' : 'var(--neon-red)' }}>{lastResult.number}</strong> ({lastResult.color?.toUpperCase()})
+                #{lastResult.issueNumber?.slice(-4)} ➔ <strong style={{ color: lastClassified?.color === 'green' ? 'var(--neon-green)' : 'var(--neon-red)' }}>{lastResult.number}</strong> ({lastClassified?.bigSmall})
               </span>
             </div>
           )}
@@ -84,14 +84,14 @@ function LiveTimerCard({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '8px',
-                background: 'rgba(255, 51, 102, 0.16)',
-                border: '1px solid rgba(255, 51, 102, 0.5)',
+                background: 'rgba(251, 113, 133, 0.14)',
+                border: '1px solid rgba(251, 113, 133, 0.4)',
                 color: 'var(--neon-red)',
                 padding: '6px 14px',
                 borderRadius: '8px',
                 fontWeight: 800,
                 fontSize: '0.82rem',
-                letterSpacing: '0.5px'
+                letterSpacing: '0.4px'
               }} className="pulse-badge">
                 <ShieldAlert size={16} />
                 <span>{isHi ? 'बेट लॉक - ड्रा चालू है (रुके)' : 'BETS LOCKED - DRAWING RESULT'}</span>
@@ -101,8 +101,8 @@ function LiveTimerCard({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '8px',
-                background: 'rgba(0, 245, 155, 0.12)',
-                border: '1px solid rgba(0, 245, 155, 0.4)',
+                background: 'rgba(16, 185, 129, 0.12)',
+                border: '1px solid rgba(52, 211, 153, 0.35)',
                 color: 'var(--neon-green)',
                 padding: '6px 14px',
                 borderRadius: '8px',
@@ -166,7 +166,6 @@ function LiveTimerCard({
                 color: strokeColor,
                 lineHeight: 1,
                 display: 'block',
-                textShadow: `0 0 16px ${strokeColor}`,
                 letterSpacing: '1px'
               }}>
                 {String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:{String(remainingSeconds % 60).padStart(2, '0')}
@@ -182,7 +181,7 @@ function LiveTimerCard({
         {lastClassified && (
           <div style={{
             flex: '1 1 200px',
-            background: 'rgba(0, 0, 0, 0.3)',
+            background: 'rgba(10, 15, 28, 0.72)',
             borderRadius: '12px',
             padding: '12px 16px',
             border: '1px solid var(--border-subtle)',
@@ -212,22 +211,20 @@ function LiveTimerCard({
               {/* Badges */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 <div style={{ display: 'flex', gap: '6px' }}>
-                  <span className={lastClassified.oddEven === 'ODD' ? 'pill-odd' : 'pill-even'} style={{ padding: '2px 8px', fontSize: '0.75rem' }}>
-                    {lastClassified.oddEven}
-                  </span>
                   <span style={{
-                    background: 'rgba(255, 255, 255, 0.08)',
-                    color: '#e2e8f0',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    padding: '2px 8px',
+                    background: lastClassified.bigSmall === 'BIG' ? 'rgba(16, 185, 129, 0.14)' : 'rgba(96, 165, 250, 0.14)',
+                    color: lastClassified.bigSmall === 'BIG' ? 'var(--neon-green)' : 'var(--neon-blue)',
+                    border: `1px solid ${lastClassified.bigSmall === 'BIG' ? 'rgba(52, 211, 153, 0.35)' : 'rgba(96, 165, 250, 0.35)'}`,
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    padding: '3px 10px',
                     borderRadius: '9999px'
                   }}>
                     {lastClassified.bigSmall}
                   </span>
                 </div>
                 <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-                  {lastClassified.colorLabel}
+                  {isHi ? `संख्या #${lastClassified.number}` : `Digit #${lastClassified.number}`}
                 </span>
               </div>
             </div>
