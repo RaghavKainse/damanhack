@@ -686,7 +686,7 @@ function PredictionHero({
                 {agreementCount}/{signals ? Object.values(signals).filter(s => s && s.weight > 0).length : 8} {isHi ? 'क्वांट मॉडल्स एकमत' : 'Active Models Aligned'}
               </span>
               <span style={{ color: '#94a3b8' }}>
-                {isHi ? 'हर राउंड लाइव एल्गोरिदम लर्निंग' : 'Per-Round Adaptive Sync'}
+                {isHi ? 'हर राउंड इन-मेमोरी लर्निंग (Zero-DB)' : 'Per-Round RAM Self-Calibration'}
               </span>
             </div>
 

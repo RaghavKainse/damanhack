@@ -14,6 +14,7 @@ import path from 'path';
 import dns from 'dns';
 import { fileURLToPath } from 'url';
 import { validateDraw } from '../src/utils/statisticalEngine.js';
+import { INITIAL_SEED_HISTORY } from '../src/data/seedHistory.js';
 
 // Auto-load .env in Node if available
 if (typeof process.loadEnvFile === 'function') {
@@ -53,18 +54,27 @@ export function safeAtomicWrite(filePath, content) {
 }
 
 export class DualStorageAdapter {
-  constructor() {
+  constructor(options = {}) {
+    const customDir = options?.dataDir ? path.resolve(options.dataDir) : DATA_DIR;
+    this.dataDir = customDir;
     this.isMongoConnected = false;
     this.mongoClient = null;
     this.db = null;
     this.dbName = 'damanhack';
-    this.walFilePath = path.join(DATA_DIR, 'learning_store.json');
-    this.modelRegistryPath = path.join(DATA_DIR, 'model_registry.json');
-    this.learningStatePath = path.join(DATA_DIR, 'learning_state.json');
-    this.dailyRollupsPath = path.join(DATA_DIR, 'daily_rollups.json');
+    this.enableDbStorage = options?.enableDbStorage !== undefined
+      ? Boolean(options.enableDbStorage)
+      : (process.env.ENABLE_DB_STORAGE === 'true');
+    this.enableDiskWal = options?.enableDiskWal !== undefined
+      ? Boolean(options.enableDiskWal)
+      : (process.env.NODE_ENV === 'test' || process.env.ENABLE_DISK_WAL === 'true');
+    this.walFilePath = path.join(this.dataDir, 'learning_store.json');
+    this.modelRegistryPath = path.join(this.dataDir, 'model_registry.json');
+    this.learningStatePath = path.join(this.dataDir, 'learning_state.json');
+    this.dailyRollupsPath = path.join(this.dataDir, 'daily_rollups.json');
     this._flushTimer = null;
     this._lastMongoConnectAttempt = 0;
     this._isConnecting = false;
+    this._initialized = false;
     this.walCache = {
       rounds: [],
       evaluations: [],
@@ -75,29 +85,53 @@ export class DualStorageAdapter {
     };
   }
 
+  get storageModeLabel() {
+    if (this.isMongoConnected) return `MongoDB (${this.dbName})`;
+    return this.enableDiskWal ? 'ACID_WAL_Store' : 'In-Memory Live Quant (Zero-DB)';
+  }
+
   async init() {
-    // 1. Ensure local data directory exists
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    // 1. In disk/test persistence mode ensure local data dir; in Zero-DB runtime avoid creating/writing DB files
+    if ((this.enableDbStorage || this.enableDiskWal) && !fs.existsSync(this.dataDir)) {
+      fs.mkdirSync(this.dataDir, { recursive: true });
     }
 
-    // 2. Load file-based WAL cache
-    this._loadWalCache();
+    // 2. Read-only bootstrap of initial rounds into RAM once (never mutates DB or disk in Zero-DB mode)
+    if (!this._initialized) {
+      this._loadWalCache();
+      if (!this.enableDbStorage && this.enableDiskWal === false && this.walCache.rounds.length < 50 && Array.isArray(INITIAL_SEED_HISTORY)) {
+        for (const item of INITIAL_SEED_HISTORY) {
+          const iss = String(item?.issueNumber || '');
+          if (iss && !this.walCache.seenIssues.has(iss)) {
+            this.walCache.seenIssues.add(iss);
+            this.walCache.rounds.push(item);
+          }
+        }
+        this.walCache.rounds.sort((a, b) => {
+          try { return BigInt(b.issueNumber) > BigInt(a.issueNumber) ? 1 : -1; }
+          catch { return String(b.issueNumber).localeCompare(String(a.issueNumber)); }
+        });
+      }
+      this._initialized = true;
+    }
 
-    // 3. Attempt MongoDB connection if MONGODB_URI is defined
-    await this._ensureMongoConnection();
+    // 3. Only connect to MongoDB when explicitly opted in via ENABLE_DB_STORAGE=true
+    if (this.enableDbStorage) {
+      await this._ensureMongoConnection();
+    }
 
     return {
-      storageMode: this.isMongoConnected ? `MongoDB (${this.dbName})` : 'ACID_WAL_Store',
+      storageMode: this.storageModeLabel,
       roundsStored: this.walCache.rounds.length,
       auditsStored: (this.walCache.predictionAudits || []).length
     };
   }
 
   /**
-   * Resilient, auto-reconnecting MongoDB connection manager with DNS resolution support
+   * Resilient, auto-reconnecting MongoDB connection manager (skipped in Zero-DB mode unless ENABLE_DB_STORAGE=true)
    */
   async _ensureMongoConnection() {
+    if (!this.enableDbStorage) return false;
     if (this.isMongoConnected && this.db) return true;
     const now = Date.now();
     if (this._isConnecting || (now - this._lastMongoConnectAttempt < 60000)) {
@@ -250,6 +284,8 @@ export class DualStorageAdapter {
    * Atomic debounced file flush: safely persists state to disk without locking
    */
   _flushWalCache(immediate = false) {
+    // In Zero-DB runtime mode, learn strictly in RAM without writing store files
+    if (!this.enableDiskWal && !this.enableDbStorage) return;
     if (immediate) {
       if (this._flushTimer) {
         clearTimeout(this._flushTimer);
@@ -572,7 +608,9 @@ export class DualStorageAdapter {
       } catch {}
     }
 
-    safeAtomicWrite(this.modelRegistryPath, JSON.stringify(registry, null, 2));
+    if (this.enableDiskWal || this.enableDbStorage) {
+      safeAtomicWrite(this.modelRegistryPath, JSON.stringify(registry, null, 2));
+    }
     return registry;
   }
 
@@ -600,7 +638,9 @@ export class DualStorageAdapter {
     registry.activeVersion = rollbackRecord.version;
     registry.history.unshift(rollbackRecord);
 
-    safeAtomicWrite(this.modelRegistryPath, JSON.stringify(registry, null, 2));
+    if (this.enableDiskWal || this.enableDbStorage) {
+      safeAtomicWrite(this.modelRegistryPath, JSON.stringify(registry, null, 2));
+    }
 
     return { 
       success: true, 
@@ -645,7 +685,7 @@ export class DualStorageAdapter {
       dateStr: new Date().toISOString().slice(0, 10)
     };
 
-    if (this.isMongoConnected && this.db) {
+    if (this.enableDbStorage && this.isMongoConnected && this.db) {
       try {
         await this.db.collection('learning_state').updateOne(
           { key: 'active_learning_state' },
@@ -657,20 +697,31 @@ export class DualStorageAdapter {
       }
     }
 
-    try {
-      this.walCache.learningState = payload;
-      safeAtomicWrite(this.learningStatePath, JSON.stringify(payload, null, 2));
-    } catch (err) {
-      console.warn('Local saveLearningState file error:', err.message);
+    this.walCache.learningState = payload;
+    if (this.enableDiskWal || this.enableDbStorage) {
+      try {
+        safeAtomicWrite(this.learningStatePath, JSON.stringify(payload, null, 2));
+      } catch (err) {
+        console.warn('Local saveLearningState file error:', err.message);
+      }
     }
     return true;
   }
 
   /**
-   * Loads persisted online-learned weights and Bayesian transition matrix
+   * Loads persisted or in-memory online-learned weights and Bayesian transition matrix
    */
   async loadLearningState() {
-    if (this.isMongoConnected && this.db) {
+    if (this.walCache?.learningState?.weights) {
+      return {
+        weights: this.walCache.learningState.weights,
+        matrix: this.walCache.learningState.matrix,
+        lastUpdated: this.walCache.learningState.lastUpdated,
+        source: 'InMemory_RAM'
+      };
+    }
+
+    if (this.enableDbStorage && this.isMongoConnected && this.db) {
       try {
         const record = await this.db.collection('learning_state').findOne({ key: 'active_learning_state' });
         if (record && record.weights) {
@@ -691,11 +742,12 @@ export class DualStorageAdapter {
         const raw = fs.readFileSync(this.learningStatePath, 'utf8');
         const parsed = JSON.parse(raw);
         if (parsed && parsed.weights) {
+          this.walCache.learningState = parsed;
           return {
             weights: parsed.weights,
             matrix: parsed.matrix,
             lastUpdated: parsed.lastUpdated,
-            source: 'WAL_File'
+            source: this.enableDiskWal ? 'WAL_File' : 'ReadOnly_Snapshot_RAM'
           };
         }
       } catch {}

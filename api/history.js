@@ -44,6 +44,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       success: true,
+      storageMode: storage.storageModeLabel || 'In-Memory Live Quant (Zero-DB)',
       count: history.length,
       limit,
       offset,

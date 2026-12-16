@@ -5,6 +5,7 @@ function SelfLearningMatrix({
   learnedWeights,
   onResetLearning,
   regime,
+  targetType = 'bigSmall',
   language
 }) {
   const isHi = language === 'hi';
@@ -25,8 +26,11 @@ function SelfLearningMatrix({
     learningRounds = 0,
     recentAccuracy = 50.0,
     dailyRoundsTrained = 0,
+    regimePerformanceByField = {},
     recentLearningReceipts = []
   } = learnedWeights || {};
+  const activeField = targetType === 'oddEven' ? 'oddEven' : 'bigSmall';
+  const activeRegimePerf = regimePerformanceByField?.[activeField] || {};
 
   const models = [
     { key: 'bayesianTrans', name: isHi ? 'निरंतर डिकेड 10x10 बायेस' : 'Contiguous Decayed 10x10 Bayes', weight: bayesianTrans, color: '#ffb703' },
@@ -98,13 +102,13 @@ function SelfLearningMatrix({
                 fontWeight: 800,
                 border: '1px solid rgba(0, 245, 155, 0.3)'
               }}>
-                CONTINUOUS ONLINE LEARNING
+                IN-MEMORY SELF-LEARNING (ZERO DB)
               </span>
             </div>
             <p style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
               {isHi 
-                ? 'एम्पिरिकल-बायेस स्किल लर्निंग (v8) बिना शोर के हर राउंड से BS और OE वेट्स अलग-अलग अपडेट करता है, और कम एज (<1.2%) पर चेतावनी देता है।'
-                : 'Empirical-Bayes decayed skill engine (v8) separates BS/OE learning without coinflip whipsaw and shields against Dragon & Chop waves.'}
+                ? 'इन-मेमोरी एम्पिरिकल-बायेस इंजन (v8.1) बिना डेटाबेस स्टोरेज के हर राउंड से BS और OE वेट्स सीधे RAM में अपडेट करता है, और ड्रैगन/चॉप पर खुद को ठीक करता है।'
+                : 'Zero-DB In-Memory Empirical-Bayes engine (v8.1) separates BS/OE calibration directly in RAM on every round without storing to a database.'}
             </p>
           </div>
         </div>
@@ -310,10 +314,39 @@ function SelfLearningMatrix({
                   </span>
                 </div>
 
-                <div style={{ fontSize: '0.72rem', color: '#cbd5e1', marginBottom: '8px' }}>
+                <div style={{ fontSize: '0.72rem', color: '#cbd5e1', marginBottom: '6px' }}>
                   <strong>{isHi ? 'निदान (Diagnosis):' : 'Root Cause:'}</strong> {latest.diagnosis}
                   {latest.matrixUpdate ? ` · Bayesian Matrix[${latest.matrixUpdate}] +1` : ''}
                 </div>
+                {latest.selfCorrectionNote && (
+                  <div style={{ fontSize: '0.7rem', color: '#6ee7b7', marginBottom: '8px' }}>
+                    {latest.selfCorrectionNote}
+                  </div>
+                )}
+                {(['NORMAL', 'DRAGON', 'CHOP'].some(k => (activeRegimePerf?.[k]?.total || 0) > 0)) && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                    {['NORMAL', 'DRAGON', 'CHOP'].map(bucket => {
+                      const st = activeRegimePerf?.[bucket];
+                      if (!st || !st.total) return null;
+                      const pct = ((st.wins / st.total) * 100).toFixed(1);
+                      return (
+                        <span
+                          key={bucket}
+                          style={{
+                            fontSize: '0.67rem',
+                            padding: '2px 7px',
+                            borderRadius: '4px',
+                            background: 'rgba(16, 185, 129, 0.1)',
+                            color: '#a7f3d0',
+                            border: '1px solid rgba(16, 185, 129, 0.25)'
+                          }}
+                        >
+                          {bucket}: {st.wins}/{st.total} ({pct}%)
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {Array.isArray(latest.weightChanges) && latest.weightChanges.length > 0 && (
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>

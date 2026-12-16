@@ -1647,12 +1647,17 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
 
   // Dual Symmetric Regime Shields:
   // 1) Dragon Shield (streak >= 3): mutes mean reversion (clusterParity & omissionRev = 0x) & elevates streak survival + EWMA.
-  // 2) Chop / Ping-Pong Shield (streak <= 2 & alternation wave): damps momentum trend followers & elevates pattern/ML models.
+  // 2) Chop / Ping-Pong Shield: on BIG/SMALL activates on alternating waves or low Lag-1 repetition (<=38%);
+  //    on ODD/EVEN activates cleanly on strict 3-4 step alternation waves (avoiding over-triggering noisy parity fluctuations).
   const streakCount = aux.streakCount || algorithmInsight.streakCount || 0;
   const streakSide = aux.streakSide || algorithmInsight.streakType || valA;
   const pingPongLen = algorithmInsight.pingPongLen || 1;
   const isDragonActive = streakCount >= 3;
-  const isChopRegime = !isDragonActive && (pingPongLen >= 4 || (lag1Tot20 >= 12 && lag1Rate20 <= 0.38));
+  const isChopRegime = !isDragonActive && (
+    isBS
+      ? (pingPongLen >= 4 || (lag1Tot20 >= 12 && lag1Rate20 <= 0.38))
+      : (pingPongLen === 3 || pingPongLen === 4)
+  );
 
   const revRegimeMult = isDragonActive ? 0.0 : (isChopRegime ? 1.25 : 1.0);
   const rollRegimeMult = isChopRegime ? 0.35 : 1.0;
@@ -1698,10 +1703,11 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
 
   let ensembleProbA = totalW > 0 ? (weightedSumA / totalW) : 0.50;
 
-  // Empirical Anti-Dragon-Fade Guard: across 2,135 real draws, k=3 continues 53.3% (fade wins only 45.2%)
-  // and k>=5 continues 50.9-54.5% (fade wins only 25-28.6%). Prevent weak opposite noise from fading Dragons!
+  // Empirical Anti-Dragon-Fade Guard:
+  // On BIG/SMALL, k=3 continues 51.8-53.3% and k>=5 continues 52.7-54.0%; on ODD/EVEN only k>=5 shows persistence (k=3 breaks >51%).
   let dragonAligned = false;
-  if (streakCount === 3 || streakCount >= 5) {
+  const shouldApplyDragonClamp = isBS ? (streakCount === 3 || streakCount >= 5) : (streakCount >= 5);
+  if (shouldApplyDragonClamp) {
     const minEdge = streakCount >= 5 ? 0.525 : 0.515;
     if (streakSide === valA && ensembleProbA < minEdge) {
       ensembleProbA = minEdge;
@@ -1842,7 +1848,7 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     rawDelta: Math.round(rawDelta * 10000) / 100,
     entropy,
     evidenceLevel,
-    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v8' : 'DeepContiguousEnsemble_v8',
+    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v8_1' : 'DeepContiguousEnsemble_v8_1',
     modelAgreement: `${agreementCount}/${numActive}`,
     observationsUsed: historyList?.length || 0,
     digitForecast,

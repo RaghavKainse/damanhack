@@ -152,8 +152,16 @@ function createDefaultFieldWeights() {
   return { ...MODEL_BASE_PRIORS };
 }
 
+function createEmptyRegimePerf() {
+  return {
+    DRAGON: { wins: 0, total: 0 },
+    CHOP: { wins: 0, total: 0 },
+    NORMAL: { wins: 0, total: 0 }
+  };
+}
+
 const DEFAULT_LEARNED_WEIGHTS = {
-  engineVersion: 'v8-adaptive-bayes',
+  engineVersion: 'v8.1-inmemory-selfopt',
   activeField: 'bigSmall',
   ...MODEL_BASE_PRIORS,
   weightsByField: {
@@ -163,6 +171,10 @@ const DEFAULT_LEARNED_WEIGHTS = {
   ebStatsByField: {
     bigSmall: createEmptyEbStats(),
     oddEven: createEmptyEbStats()
+  },
+  regimePerformanceByField: {
+    bigSmall: createEmptyRegimePerf(),
+    oddEven: createEmptyRegimePerf()
   },
   learningRounds: 0,
   winScore: 0,
@@ -181,8 +193,8 @@ const DEFAULT_LEARNED_WEIGHTS = {
 
 function normalizeLoadedWeights(raw) {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_LEARNED_WEIGHTS };
-  // Migrate pre-v8 stale/whipsaw weights onto Empirical-Bayes v8 priors while keeping learning receipts & counters
-  if (raw.engineVersion !== 'v8-adaptive-bayes') {
+  // Migrate pre-v8.1 stale/whipsaw weights onto calibrated v8.1 priors cleanly in RAM
+  if (raw.engineVersion !== 'v8.1-inmemory-selfopt') {
     return {
       ...DEFAULT_LEARNED_WEIGHTS,
       weightsByField: {
@@ -192,6 +204,10 @@ function normalizeLoadedWeights(raw) {
       ebStatsByField: {
         bigSmall: createEmptyEbStats(),
         oddEven: createEmptyEbStats()
+      },
+      regimePerformanceByField: {
+        bigSmall: createEmptyRegimePerf(),
+        oddEven: createEmptyRegimePerf()
       },
       learningRounds: raw.learningRounds || 0,
       dailyRoundsTrained: raw.dailyRoundsTrained || 0,
@@ -214,6 +230,10 @@ function normalizeLoadedWeights(raw) {
     ebStatsByField: {
       bigSmall: { ...createEmptyEbStats(), ...(raw.ebStatsByField?.bigSmall || {}) },
       oddEven: { ...createEmptyEbStats(), ...(raw.ebStatsByField?.oddEven || {}) }
+    },
+    regimePerformanceByField: {
+      bigSmall: { ...createEmptyRegimePerf(), ...(raw.regimePerformanceByField?.bigSmall || {}) },
+      oddEven: { ...createEmptyRegimePerf(), ...(raw.regimePerformanceByField?.oddEven || {}) }
     },
     lastTrainedByFieldGame: (raw.lastTrainedByFieldGame && typeof raw.lastTrainedByFieldGame === 'object') ? { ...raw.lastTrainedByFieldGame } : {},
     modelStats: { ...createEmptyModelStats(), ...(raw.modelStats || {}) }
@@ -476,6 +496,20 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     }
     const rollingWins = weights.accuracyHistory.reduce((sum, v) => sum + v, 0);
     weights.recentAccuracy = Math.round((rollingWins / weights.accuracyHistory.length) * 1000) / 10;
+
+    if (!weights.regimePerformanceByField || typeof weights.regimePerformanceByField !== 'object') {
+      weights.regimePerformanceByField = { bigSmall: createEmptyRegimePerf(), oddEven: createEmptyRegimePerf() };
+    }
+    if (!weights.regimePerformanceByField[resolvedTargetType]) {
+      weights.regimePerformanceByField[resolvedTargetType] = createEmptyRegimePerf();
+    }
+    const regBucket = lastPredictions.algorithmInsight?.dragonShieldActive
+      ? 'DRAGON'
+      : (lastPredictions.algorithmInsight?.chopShieldActive ? 'CHOP' : 'NORMAL');
+    const rp = weights.regimePerformanceByField[resolvedTargetType][regBucket] || { wins: 0, total: 0 };
+    rp.total++;
+    if (isOverallWin) rp.wins++;
+    weights.regimePerformanceByField[resolvedTargetType][regBucket] = rp;
   }
 
   // 3. 24/7 Daily Intraday Training Counter (2,880 rounds/day — deduplicated per physical draw across fields)
@@ -528,8 +562,11 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   }
   weights.lastUpdated = Date.now();
 
-  // 5. Record Post-Round Algorithm Learning Receipt (transparent feedback of what changed after each draw)
+  // 5. Record Post-Round Algorithm Learning Receipt (transparent feedback of what changed in memory after each draw)
   const sortedChanges = [...weightChanges].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+  const regimeKey = lastPredictions.algorithmInsight?.dragonShieldActive
+    ? 'DRAGON'
+    : (lastPredictions.algorithmInsight?.chopShieldActive ? 'CHOP' : 'NORMAL');
   const receipt = {
     issueNumber: issueStr || 'Unknown',
     targetType: resolvedTargetType,
@@ -542,6 +579,7 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     regimeDetected: lastPredictions.algorithmInsight?.regimeTag || lastPredictions.regime || 'EQUILIBRIUM',
     matrixUpdate,
     weightChanges: sortedChanges.slice(0, 6),
+    selfCorrectionNote: `In-Memory Self-Calibration (${regimeKey}): ${sortedChanges.length} models updated${matrixUpdate ? ` + Markov[${matrixUpdate}]` : ''}, Acc: ${weights.recentAccuracy}%`,
     recentAccuracy: weights.recentAccuracy,
     learningRounds: weights.learningRounds,
     timestamp: Date.now()
@@ -557,6 +595,35 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
 
   saveLearnedWeights(weights);
   return weights;
+}
+
+export function needsInMemoryWarmup(w) {
+  if (!w || w.engineVersion !== 'v8.1-inmemory-selfopt' || !(w.learningRounds > 0)) return true;
+  const bsTot = Object.values(w.regimePerformanceByField?.bigSmall || {}).reduce((s, x) => s + (x?.total || 0), 0);
+  const oeTot = Object.values(w.regimePerformanceByField?.oddEven || {}).reduce((s, x) => s + (x?.total || 0), 0);
+  return bsTot === 0 || oeTot === 0;
+}
+
+/**
+ * Pure In-Memory Self-Calibration Warmup (Zero Database Required):
+ * Replays contiguous history chronologically for BOTH BIG/SMALL and ODD/EVEN in RAM (~10ms)
+ * whenever memory starts fresh (e.g. cold boot or after server restart without DB).
+ */
+export function warmupInMemoryLearning(historyList, mode = 'all') {
+  if (!historyList || historyList.length < 15) return getLearnedWeights();
+  let current = getLearnedWeights();
+  if (!needsInMemoryWarmup(current)) {
+    return replayUntrainedHistory(historyList, mode, current.activeField || 'bigSmall');
+  }
+  resetLearnedWeights();
+  replayUntrainedHistory(historyList, mode, 'bigSmall');
+  replayUntrainedHistory(historyList, mode, 'oddEven');
+  const updated = getLearnedWeights();
+  if (updated.weightsByField?.bigSmall) {
+    Object.assign(updated, updated.weightsByField.bigSmall, { activeField: 'bigSmall' });
+    saveLearnedWeights(updated);
+  }
+  return updated;
 }
 
 /**

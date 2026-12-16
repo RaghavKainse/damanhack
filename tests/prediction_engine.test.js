@@ -54,7 +54,8 @@ import {
   analyzeAlgorithmState,
   splitContiguousSegments,
   analyzeFullHistoricalDataset,
-  optimizeEnsembleWalkForward
+  optimizeEnsembleWalkForward,
+  warmupInMemoryLearning
 } from '../src/utils/engine.js';
 
 import { DualStorageAdapter } from '../server/storage.js';
@@ -1084,6 +1085,122 @@ async function runTestSuite() {
     const bayesBeforeGap = wAfterDrag.ebStatsByField.bigSmall.bayesianTrans.nEff;
     const wAfterGap = updateLearningFromOutcome(predGap, { issueNumber: '20261209100050501', number: '7' });
     assert(wAfterGap.ebStatsByField.bigSmall.bayesianTrans.nEff < bayesBeforeGap, 'Multi-round session gap must soft-decay stale Empirical-Bayes memory');
+  });
+
+  // =========================================================================
+  // TEST GROUP 30: ZERO-DB IN-MEMORY LEARNING & v8.1 OE REGIME CALIBRATION
+  // =========================================================================
+  console.log('\n📌 GROUP 30: Zero-DB In-Memory Self-Learning & v8.1 OE Regime Calibration');
+
+  await itAsync('Zero-DB In-Memory mode avoids Mongo/disk writes, warms RAM, and uses OE StrictAlt34 + k>=5 Dragon clamp', async () => {
+    // 30a: Zero-DB DualStorageAdapter must ignore even a populated MONGODB_URI and skip WAL file writes
+    const testZeroDbDir = path.join(__dirname, `test_zerodb_${Date.now()}`);
+    process.env.MONGODB_URI = 'mongodb+srv://invalid:invalid@127.0.0.1:1/nope';
+    try {
+      const zeroStore = new DualStorageAdapter({
+        dataDir: testZeroDbDir,
+        enableDiskWal: false,
+        enableDbStorage: false
+      });
+      await zeroStore.init();
+      assert.strictEqual(zeroStore.isMongoConnected, false, 'Zero-DB mode must never connect to MongoDB');
+      assert.strictEqual(zeroStore.storageModeLabel, 'In-Memory Live Quant (Zero-DB)');
+
+      const okRound = await zeroStore.saveRound({
+        issueNumber: '20261216100059999',
+        number: '8',
+        colour: 'red',
+        timestamp: Date.now()
+      });
+      assert.strictEqual(okRound, true, 'Zero-DB store must accept new valid round in RAM');
+      const ramHist = await zeroStore.getHistory(10);
+      assert(ramHist.some(r => r.issueNumber === '20261216100059999'), 'Zero-DB store must serve rounds from RAM');
+
+      const sampleW = resetLearnedWeights();
+      sampleW.learningRounds = 7;
+      await zeroStore.saveLearningState(sampleW, {});
+      const loadedState = await zeroStore.loadLearningState();
+      assert.strictEqual(loadedState.source, 'InMemory_RAM', 'Zero-DB loadLearningState must serve directly from RAM');
+      assert.strictEqual(loadedState.weights.learningRounds, 7);
+
+      assert.strictEqual(fs.existsSync(path.join(testZeroDbDir, 'learning_store.json')), false, 'Zero-DB mode must not write learning_store.json');
+      assert.strictEqual(fs.existsSync(path.join(testZeroDbDir, 'learning_state.json')), false, 'Zero-DB mode must not write learning_state.json');
+      assert.strictEqual(fs.existsSync(testZeroDbDir), false, 'Zero-DB mode must not even create disk directories');
+    } finally {
+      delete process.env.MONGODB_URI;
+      try { fs.rmSync(testZeroDbDir, { recursive: true, force: true }); } catch {}
+    }
+
+    // 30b: warmupInMemoryLearning calibrates both BS and OE in RAM and records selfCorrectionNote + regimePerformanceByField
+    resetLearnedWeights();
+    const warmDigits = [
+      7, 2, 9, 4, 8, 1, 6, 3, 7, 9,
+      5, 2, 0, 8, 4, 1, 3, 6, 8, 2,
+      7, 4, 9, 0, 6, 3, 8, 1, 5, 4,
+      9, 2, 7, 0, 8, 3, 6, 1, 9, 4,
+      5, 2, 7, 8, 9, 0, 2, 4, 6, 1
+    ]; // newest-first chronological mapping
+    const warmHist = warmDigits.map((num, idx) => ({
+      issueNumber: (20261216100050100n - BigInt(idx)).toString(),
+      number: String(num),
+      colour: num % 2 === 0 ? 'red' : 'green',
+      timestamp: 1797400000000 - idx * 30000
+    }));
+    const warmed = warmupInMemoryLearning(warmHist, 'all');
+    assert.strictEqual(warmed.engineVersion, 'v8.1-inmemory-selfopt');
+    assert(warmed.learningRounds > 0, 'RAM warmup must calibrate learningRounds > 0');
+    assert(warmed.recentLearningReceipts.length > 0, 'RAM warmup must produce in-memory receipts');
+    assert(
+      typeof warmed.recentLearningReceipts[0].selfCorrectionNote === 'string' &&
+      warmed.recentLearningReceipts[0].selfCorrectionNote.includes('In-Memory Self-Calibration'),
+      'Receipt must contain In-Memory Self-Calibration note'
+    );
+    const bsRegTotal = Object.values(warmed.regimePerformanceByField?.bigSmall || {}).reduce((s, x) => s + (x?.total || 0), 0);
+    const oeRegTotal = Object.values(warmed.regimePerformanceByField?.oddEven || {}).reduce((s, x) => s + (x?.total || 0), 0);
+    assert(bsRegTotal > 0 && oeRegTotal > 0, 'Both BS and OE regimePerformanceByField counters must populate in RAM');
+
+    // 30c: v8.1 OE StrictAlt34 chop shield (pingPongLen 3 or 4 only) & k=5 OE Dragon clamp vs BS k=3 clamp
+    // 4-step OE alternation at head: [7(O), 2(E), 9(O), 4(E), 6(E), ...] => pingPongLen === 4
+    const oeAlt4Nums = [7, 2, 9, 4, 6, 8, 1, 3, 5, 0, 2, 4, 7, 9, 1, 8, 6, 3, 5, 2, 0, 4, 8, 1];
+    const oeAlt4Hist = oeAlt4Nums.map((num, i) => ({
+      issueNumber: (20261216100050250n - BigInt(i)).toString(),
+      number: String(num)
+    }));
+    const resOeAlt4 = generateCalibratedPrediction(oeAlt4Hist, 'oddEven', warmed, { alwaysPredict: true });
+    assert.strictEqual(resOeAlt4.selectedModel, 'DeepContiguousEnsemble_EveryRound_v8_1');
+    assert.strictEqual(resOeAlt4.algorithmInsight.chopShieldActive, true, 'OE StrictAlt34 must activate ChopShield on pingPongLen === 4');
+
+    // 6-step OE alternation at head: [7(O), 2(E), 9(O), 4(E), 5(O), 0(E), 2(E), ...] => pingPongLen === 6 (>4)
+    const oeAlt6Nums = [7, 2, 9, 4, 5, 0, 2, 8, 1, 3, 7, 9, 4, 6, 8, 1, 3, 5, 7, 2, 4, 6, 0, 8];
+    const oeAlt6Hist = oeAlt6Nums.map((num, i) => ({
+      issueNumber: (20261216100050350n - BigInt(i)).toString(),
+      number: String(num)
+    }));
+    const resOeAlt6 = generateCalibratedPrediction(oeAlt6Hist, 'oddEven', warmed, { alwaysPredict: true });
+    assert.strictEqual(resOeAlt6.algorithmInsight.chopShieldActive, false, 'OE StrictAlt34 must NOT clamp ChopShield once alternation reaches >= 5');
+
+    // Length-3 BIG/ODD streak preceded by 25 SMALL/EVEN numbers -> triggers BS clamp (>=0.515 BIG), does NOT force k=3 clamp on OE
+    const streak3Nums = [9, 7, 9, ...Array(22).fill(2)];
+    const streak3Hist = streak3Nums.map((num, i) => ({
+      issueNumber: (20261216100050450n - BigInt(i)).toString(),
+      number: String(num)
+    }));
+    const resBsK3 = generateCalibratedPrediction(streak3Hist, 'bigSmall', {}, { alwaysPredict: true });
+    assert(resBsK3.probabilities.BIG >= 0.515, `BS k=3 Dragon clamp must hold BIG >= 0.515, got ${resBsK3.probabilities.BIG}`);
+    assert.strictEqual(resBsK3.algorithmInsight.dragonAligned, true, 'BS k=3 streak must engage Anti-Dragon-Fade clamp');
+
+    const resOeK3 = generateCalibratedPrediction(streak3Hist, 'oddEven', {}, { alwaysPredict: true });
+    assert.strictEqual(resOeK3.algorithmInsight.dragonAligned, false, 'OE k=3 streak must NOT trigger Dragon clamp (only k>=5)');
+
+    // Length-5 ODD streak -> OE k>=5 Dragon clamp MUST engage (>=0.525 ODD)
+    const streak5Nums = [9, 7, 5, 9, 7, ...Array(20).fill(2)];
+    const streak5Hist = streak5Nums.map((num, i) => ({
+      issueNumber: (20261216100050550n - BigInt(i)).toString(),
+      number: String(num)
+    }));
+    const resOeK5 = generateCalibratedPrediction(streak5Hist, 'oddEven', {}, { alwaysPredict: true });
+    assert(resOeK5.probabilities.ODD >= 0.525, `OE k>=5 Dragon clamp must hold ODD >= 0.525, got ${resOeK5.probabilities.ODD}`);
+    assert.strictEqual(resOeK5.algorithmInsight.dragonAligned, true, 'OE k>=5 streak must engage Anti-Dragon-Fade clamp');
   });
 
   console.log('\n======================================================');

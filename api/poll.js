@@ -10,7 +10,9 @@ import {
   saveLearnedWeights,
   updateLearningFromOutcome,
   getBayesianTransitionMatrix,
-  setNodeLearningState 
+  setNodeLearningState,
+  warmupInMemoryLearning,
+  needsInMemoryWarmup
 } from '../src/utils/engine.js';
 
 export default async function handler(req, res) {
@@ -135,14 +137,18 @@ export default async function handler(req, res) {
 
     // 4. Generate next upcoming prediction (every round, zero skips)
     const history = await storage.getHistory(1500, 0, gameCode);
-    const weights = getLearnedWeights();
+    let weights = getLearnedWeights();
+    if (history.length >= 20 && needsInMemoryWarmup(weights)) {
+      weights = warmupInMemoryLearning(history, 'all');
+      await storage.saveLearningState(weights, getBayesianTransitionMatrix());
+    }
     const nextPred = generateCalibratedPrediction(history, 'bigSmall', weights, { alwaysPredict: true });
     const daily = await storage.getDailyProgress();
 
     return res.status(200).json({
       status: 'ONLINE',
       cloud: 'Vercel_Serverless_Edge',
-      storageMode: storage.isMongoConnected ? `MongoDB (${storage.dbName})` : 'ACID_WAL_Store',
+      storageMode: storage.storageModeLabel || 'In-Memory Live Quant (Zero-DB)',
       timestamp: Date.now(),
       newDrawsIngested: newlyCommitted,
       totalVerifiedDraws: storage.walCache.rounds.length,
@@ -159,14 +165,9 @@ export default async function handler(req, res) {
       nextPrediction: {
         targetIssue: nextPred.targetIssue,
         action: nextPred.action,
-        edgeStatus: nextPred.edgeStatus,
-        evidenceLevel: nextPred.evidenceLevel,
-        isLowConfidence: nextPred.isLowConfidence,
-        insufficientData: nextPred.insufficientData,
         forecast: nextPred.prediction,
         predictedNumber: nextPred.predictedNumber,
         predictedNumberProb: nextPred.predictedNumberProb,
-        goldenBasket: nextPred.digitForecast?.goldenBasket || [],
         confidence: nextPred.calibratedConfidence,
         probabilities: nextPred.probabilities,
         modelAgreement: nextPred.modelAgreement,

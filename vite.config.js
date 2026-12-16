@@ -23,13 +23,20 @@ function devApiPlugin() {
     try {
       const { storage } = await import('./server/storage.js');
       const { generateCalibratedPrediction, diagnosePredictionError, validateDraw } = await import('./src/utils/statisticalEngine.js');
-      const { classifyNumber, getLearnedWeights, updateLearningFromOutcome, saveLearnedWeights, getBayesianTransitionMatrix } = await import('./src/utils/engine.js');
+      const { classifyNumber, getLearnedWeights, updateLearningFromOutcome, saveLearnedWeights, getBayesianTransitionMatrix, setNodeLearningState, warmupInMemoryLearning, needsInMemoryWarmup } = await import('./src/utils/engine.js');
       
       await storage.init();
       const priorState = await storage.loadLearningState();
       if (priorState) {
-        const { setNodeLearningState } = await import('./src/utils/engine.js');
         setNodeLearningState(priorState.weights, priorState.matrix);
+      }
+      const curW = getLearnedWeights();
+      if (needsInMemoryWarmup(curW)) {
+        const warmupSlice = await storage.getHistory(500, 0, 'WinGo_30S');
+        if (warmupSlice.length >= 20) {
+          const warmed = warmupInMemoryLearning(warmupSlice, 'all');
+          await storage.saveLearningState(warmed, getBayesianTransitionMatrix());
+        }
       }
       const res = await fetch(`https://draw.ar-lottery06.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?ts=${Date.now()}`);
       let newlyCommitted = 0;
@@ -223,7 +230,7 @@ function devApiPlugin() {
               targetIssue,
               isWin,
               alreadyTrained,
-              storageMode: storage.isMongoConnected ? `MongoDB (${storage.dbName})` : 'ACID_WAL_Store',
+              storageMode: storage.storageModeLabel || 'In-Memory Live Quant (Zero-DB)',
               auditRecord,
               learnedWeights: persistedWeights,
               matrix: getBayesianTransitionMatrix(),
@@ -243,18 +250,22 @@ function devApiPlugin() {
             const newlyCommitted = await pollAndIngest();
             const { storage } = await import('./server/storage.js');
             const { generateCalibratedPrediction } = await import('./src/utils/statisticalEngine.js');
-            const { getLearnedWeights, setNodeLearningState } = await import('./src/utils/engine.js');
+            const { getLearnedWeights, setNodeLearningState, warmupInMemoryLearning, getBayesianTransitionMatrix, needsInMemoryWarmup } = await import('./src/utils/engine.js');
             await storage.init();
             const savedState = await storage.loadLearningState();
             if (savedState?.weights) setNodeLearningState(savedState.weights, savedState.matrix);
             const history = await storage.getHistory(1500, 0, 'WinGo_30S');
-            const weights = getLearnedWeights();
+            let weights = getLearnedWeights();
+            if (history.length >= 20 && needsInMemoryWarmup(weights)) {
+              weights = warmupInMemoryLearning(history, 'all');
+              await storage.saveLearningState(weights, getBayesianTransitionMatrix());
+            }
             const nextPred = generateCalibratedPrediction(history, 'bigSmall', weights, { alwaysPredict: true });
             const daily = await storage.getDailyProgress();
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({
               status: 'ONLINE',
-              storageMode: storage.isMongoConnected ? `MongoDB (${storage.dbName})` : 'ACID_WAL_Store',
+              storageMode: storage.storageModeLabel || 'In-Memory Live Quant (Zero-DB)',
               newDrawsIngested: newlyCommitted,
               dailyProgress: daily,
               nextPrediction: {
@@ -280,18 +291,26 @@ function devApiPlugin() {
         if (url.pathname === '/api/learning/status' || url.pathname === '/api/learning-state' || url.pathname === '/api/learning/state') {
           try {
             const { storage } = await import('./server/storage.js');
-            const { getLearnedWeights, getBayesianTransitionMatrix, setNodeLearningState } = await import('./src/utils/engine.js');
+            const { getLearnedWeights, getBayesianTransitionMatrix, setNodeLearningState, warmupInMemoryLearning, needsInMemoryWarmup } = await import('./src/utils/engine.js');
             await storage.init();
             const savedState = await storage.loadLearningState();
             if (savedState && savedState.weights) {
               setNodeLearningState(savedState.weights, savedState.matrix);
+            }
+            let normalizedWeights = getLearnedWeights();
+            if (needsInMemoryWarmup(normalizedWeights)) {
+              const warmupSlice = await storage.getHistory(500, 0, 'WinGo_30S');
+              if (warmupSlice.length >= 20) {
+                normalizedWeights = warmupInMemoryLearning(warmupSlice, 'all');
+                await storage.saveLearningState(normalizedWeights, getBayesianTransitionMatrix());
+              }
             }
             const latestRound = await storage.getLatestRound();
             const daily = await storage.getDailyProgress();
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({
               status: 'ONLINE',
-              storageMode: storage.isMongoConnected ? `MongoDB (${storage.dbName})` : 'ACID_WAL_Store',
+              storageMode: storage.storageModeLabel || 'In-Memory Live Quant (Zero-DB)',
               isMongoConnected: storage.isMongoConnected,
               totalVerifiedRounds: storage.walCache.rounds.length,
               latestRound,

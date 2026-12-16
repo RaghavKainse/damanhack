@@ -1,5 +1,5 @@
 import { storage } from '../server/storage.js';
-import { getLearnedWeights, getBayesianTransitionMatrix, setNodeLearningState } from '../src/utils/engine.js';
+import { getLearnedWeights, getBayesianTransitionMatrix, setNodeLearningState, warmupInMemoryLearning, needsInMemoryWarmup } from '../src/utils/engine.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -16,11 +16,18 @@ export default async function handler(req, res) {
     if (state && state.weights) {
       setNodeLearningState(state.weights, state.matrix);
     }
-    const normalizedWeights = getLearnedWeights();
+    let normalizedWeights = getLearnedWeights();
+    if (needsInMemoryWarmup(normalizedWeights)) {
+      const history = await storage.getHistory(500, 0, 'WinGo_30S');
+      if (history.length >= 20) {
+        normalizedWeights = warmupInMemoryLearning(history, 'all');
+        await storage.saveLearningState(normalizedWeights, getBayesianTransitionMatrix());
+      }
+    }
     const daily = await storage.getDailyProgress();
     return res.status(200).json({
       success: true,
-      storageMode: storage.isMongoConnected ? `MongoDB (${storage.dbName})` : 'ACID_WAL_Store',
+      storageMode: storage.storageModeLabel || 'In-Memory Live Quant (Zero-DB)',
       weights: normalizedWeights,
       learnedWeights: normalizedWeights,
       matrix: state?.matrix || getBayesianTransitionMatrix(),

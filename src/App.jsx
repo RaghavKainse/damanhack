@@ -33,6 +33,8 @@ import {
   saveBayesianTransitionMatrix,
   updateLearningFromOutcome,
   replayUntrainedHistory,
+  warmupInMemoryLearning,
+  needsInMemoryWarmup,
   resetLearnedWeights,
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward
@@ -267,9 +269,13 @@ export default function App() {
 
           const activeCleanList = sortHistoryDesc(combined);
 
-      // 24/7 Continuous Self-Training Catch-Up (Offline/Missed Rounds Experience Replay on deep history)
+      // 24/7 Continuous Self-Training Catch-Up & Zero-DB RAM Warmup
       try {
-        const freshWeights = replayUntrainedHistory(activeCleanList, predictionModeRef.current, targetTypeRef.current);
+        const curWeights = getLearnedWeights();
+        const needsWarmup = needsInMemoryWarmup(curWeights);
+        const freshWeights = needsWarmup
+          ? warmupInMemoryLearning(activeCleanList, 'all')
+          : replayUntrainedHistory(activeCleanList, predictionModeRef.current, targetTypeRef.current);
         setLearnedWeights({ ...freshWeights });
       } catch (e) {
         console.warn('Continuous self-training replay error:', e);
@@ -277,7 +283,7 @@ export default function App() {
 
       if (isManualRefresh) {
         fetchServerLearningState().then(res => {
-          if (res?.success && res.weights && res.weights.engineVersion === 'v8-adaptive-bayes') {
+          if (res?.success && res.weights && res.weights.engineVersion === 'v8.1-inmemory-selfopt') {
             const localW = getLearnedWeights();
             if ((res.weights.learningRounds || 0) >= (localW?.learningRounds || 0)) {
               saveLearnedWeights(res.weights);
@@ -406,7 +412,7 @@ export default function App() {
           setLearnedWeights(prev => {
             const prevRounds = prev?.learningRounds || 0;
             const srvRounds = settleRes.learnedWeights.learningRounds || 0;
-            if (settleRes.learnedWeights.engineVersion === 'v8-adaptive-bayes' && (srvRounds >= prevRounds || settleRes.alreadyTrained)) {
+            if (settleRes.learnedWeights.engineVersion === 'v8.1-inmemory-selfopt' && (srvRounds >= prevRounds || settleRes.alreadyTrained)) {
               saveLearnedWeights(settleRes.learnedWeights);
               if (Array.isArray(settleRes.matrix)) saveBayesianTransitionMatrix(settleRes.matrix);
               return { ...settleRes.learnedWeights };
@@ -439,8 +445,8 @@ export default function App() {
       const localW = getLearnedWeights();
       const srvRounds = res.weights.learningRounds || 0;
       const locRounds = localW?.learningRounds || 0;
-      const isV8Server = res.weights.engineVersion === 'v8-adaptive-bayes';
-      if (isV8Server && (srvRounds >= locRounds || localW?.engineVersion !== 'v8-adaptive-bayes' || !(localW?.recentLearningReceipts?.length))) {
+      const isV8Server = res.weights.engineVersion === 'v8.1-inmemory-selfopt';
+      if (isV8Server && (srvRounds >= locRounds || localW?.engineVersion !== 'v8.1-inmemory-selfopt' || !(localW?.recentLearningReceipts?.length))) {
         const mergedWeights = {
           ...localW,
           ...res.weights,
@@ -776,6 +782,7 @@ export default function App() {
             learnedWeights={learnedWeights}
             onResetLearning={handleResetLearning}
             regime={prediction?.regime}
+            targetType={targetType}
             language={language}
           />
 
