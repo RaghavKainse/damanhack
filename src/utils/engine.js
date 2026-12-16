@@ -45,7 +45,9 @@ export {
   shrinkSignalProbA,
   extractCausal7Features,
   predictCausal7Probability,
-  computeFullDatasetCTWAndScan
+  computeFullDatasetCTWAndScan,
+  isContiguousIssueDesc,
+  compareIssueAsc
 } from './statisticalEngine.js';
 
 import {
@@ -67,7 +69,9 @@ import {
   runDeepPrePredictionAnalysis,
   shrinkSignalProbA,
   analyzeFullHistoricalDataset,
-  optimizeEnsembleWalkForward
+  optimizeEnsembleWalkForward,
+  isContiguousIssueDesc,
+  compareIssueAsc
 } from './statisticalEngine.js';
 
 // Core classification rules for WinGo
@@ -897,14 +901,7 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive) {
     let segStart = 0;
 
     for (let t = 0; t < totalLen; t++) {
-      let isContig = t > 0;
-      if (t > 0) {
-        try {
-          if (BigInt(chronological[t].issueNumber) - BigInt(chronological[t - 1].issueNumber) !== 1n) {
-            isContig = false;
-          }
-        } catch { isContig = false; }
-      }
+      const isContig = t > 0 && isContiguousIssueDesc(chronological[t].issueNumber, chronological[t - 1].issueNumber);
 
       if (t > 0 && !isContig) {
         // Session break: isolate contiguous run stats & soft-decay fast intraday memory, keep deep ML + slow regime memory!
@@ -1137,22 +1134,12 @@ export function warmupInMemoryLearning(historyList, mode = 'all') {
   const fresh = resetLearnedWeights();
 
   // Sort chronological oldest [0] -> newest [N-1]
-  const chronological = [...historyList].sort((a, b) => {
-    try {
-      const aBig = BigInt(a.issueNumber);
-      const bBig = BigInt(b.issueNumber);
-      return aBig > bBig ? 1 : (aBig < bBig ? -1 : 0);
-    } catch {
-      return String(a.issueNumber || '').localeCompare(String(b.issueNumber || ''));
-    }
-  });
+  const chronological = [...historyList].sort((a, b) => compareIssueAsc(a.issueNumber, b.issueNumber));
 
   // 1. Pre-warm full 10x10 Bayesian Matrix across all contiguous transitions
   const matrix = Array.from({ length: 10 }, () => Array(10).fill(1));
   for (let i = 0; i < chronological.length - 1; i++) {
-    try {
-      if (BigInt(chronological[i + 1].issueNumber) - BigInt(chronological[i].issueNumber) !== 1n) continue;
-    } catch { continue; }
+    if (!isContiguousIssueDesc(chronological[i + 1].issueNumber, chronological[i].issueNumber)) continue;
     const from = parseInt(chronological[i].number, 10);
     const to = parseInt(chronological[i + 1].number, 10);
     if (!isNaN(from) && !isNaN(to) && from >= 0 && from <= 9 && to >= 0 && to <= 9) {
@@ -1199,15 +1186,11 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
   let weights = getLearnedWeights();
 
   // Sort chronological: oldest first [0] -> newest last [N-1]
-  const chronological = [...historyList].sort((a, b) => {
-    try {
-      const aBig = BigInt(a.issueNumber);
-      const bBig = BigInt(b.issueNumber);
-      return aBig > bBig ? 1 : (aBig < bBig ? -1 : 0);
-    } catch {
-      return String(a.issueNumber || '').localeCompare(String(b.issueNumber || ''));
-    }
-  });
+  const chronological = [...historyList].sort((a, b) => compareIssueAsc(a.issueNumber, b.issueNumber));
+  const issueToIdx = new Map();
+  for (let i = 0; i < chronological.length; i++) {
+    issueToIdx.set(String(chronological[i].issueNumber), i);
+  }
 
   // Bootstrap 10x10 Bayesian matrix ONLY when uninitialized (sum === 100 across 10x10 uniform 1s)
   const matrix = getBayesianTransitionMatrix();
@@ -1217,11 +1200,7 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
   }
   if (matTotal <= 105) {
     for (let i = 0; i < chronological.length - 1; i++) {
-      try {
-        const aBig = BigInt(chronological[i].issueNumber);
-        const bBig = BigInt(chronological[i + 1].issueNumber);
-        if (bBig - aBig !== 1n) continue;
-      } catch {}
+      if (!isContiguousIssueDesc(chronological[i + 1].issueNumber, chronological[i].issueNumber)) continue;
       const from = parseInt(chronological[i].number, 10);
       const to = parseInt(chronological[i + 1].number, 10);
       if (!isNaN(from) && !isNaN(to) && from >= 0 && from <= 9 && to >= 0 && to <= 9) {
@@ -1247,13 +1226,7 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
       untrainedDraws = chronological.slice(-bootstrapCount);
     }
   } else {
-    untrainedDraws = chronological.filter(item => {
-      try {
-        return BigInt(item.issueNumber) > BigInt(lastTrained);
-      } catch {
-        return String(item.issueNumber) > String(lastTrained);
-      }
-    });
+    untrainedDraws = chronological.filter(item => compareIssueAsc(item.issueNumber, lastTrained) > 0);
   }
 
   if (untrainedDraws.length === 0) {
@@ -1265,11 +1238,9 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
     const headMissed = untrainedDraws.slice(0, untrainedDraws.length - 120);
     let matUpdated = false;
     for (const draw of headMissed) {
-      const idx = chronological.findIndex(x => x.issueNumber === draw.issueNumber);
+      const idx = issueToIdx.get(String(draw.issueNumber)) ?? -1;
       if (idx < 1) continue;
-      try {
-        if (BigInt(chronological[idx].issueNumber) - BigInt(chronological[idx - 1].issueNumber) !== 1n) continue;
-      } catch { continue; }
+      if (!isContiguousIssueDesc(chronological[idx].issueNumber, chronological[idx - 1].issueNumber)) continue;
       const from = parseInt(chronological[idx - 1].number, 10);
       const to = parseInt(draw.number, 10);
       if (!isNaN(from) && !isNaN(to) && from >= 0 && from <= 9 && to >= 0 && to <= 9) {
@@ -1283,10 +1254,10 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
   // Full Ensemble + Empirical-Bayes replay over up to latest 120 contiguous untrained draws
   const catchupBatch = untrainedDraws.length > 120 ? untrainedDraws.slice(-120) : untrainedDraws;
   for (const draw of catchupBatch) {
-    const drawIdx = chronological.findIndex(x => x.issueNumber === draw.issueNumber);
+    const drawIdx = issueToIdx.get(String(draw.issueNumber)) ?? -1;
     if (drawIdx < 4) continue;
     const pastSlice = chronological.slice(0, drawIdx).reverse();
-    const pred = generatePrediction(pastSlice, mode, resolvedField, weights);
+    const pred = generatePrediction(pastSlice, mode, resolvedField, weights, { singleFieldOnly: true });
     weights = updateLearningFromOutcome(pred, draw);
   }
 
@@ -1637,16 +1608,10 @@ export function getContiguousHistory(list) {
   if (!list || list.length === 0) return [];
   const contiguous = [list[0]];
   for (let i = 1; i < list.length; i++) {
-    try {
-      const prev = BigInt(list[i - 1].issueNumber);
-      const curr = BigInt(list[i].issueNumber);
-      if (prev - curr === 1n) {
-        contiguous.push(list[i]);
-      } else {
-        break; // Stop at gap to preserve Markov and pattern integrity
-      }
-    } catch {
-      break;
+    if (isContiguousIssueDesc(list[i - 1].issueNumber, list[i].issueNumber)) {
+      contiguous.push(list[i]);
+    } else {
+      break; // Stop at gap to preserve Markov and pattern integrity
     }
   }
   return contiguous;
@@ -1835,19 +1800,30 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
 /**
  * Master Comprehensive Prediction Generator with Full-Day Dynamics and 3-Tier Golden Basket Digits
  */
-export function generatePrediction(historyList, mode = 'ultra_sniper', targetType = 'bigSmall', customWeights = null) {
+export function generatePrediction(historyList, mode = 'ultra_sniper', targetType = 'bigSmall', customWeights = null, options = null) {
+  const { singleFieldOnly = false } = options || {};
   const currentIssue = historyList[0]?.issueNumber;
   const fullDayDynamics = analyzeFullDayDynamics(historyList, currentIssue);
 
-  const crowdLiquidityBS = calculateCrowdLiquidityExposure(historyList, 'bigSmall', fullDayDynamics, currentIssue);
-  const crowdLiquidityOE = calculateCrowdLiquidityExposure(historyList, 'oddEven', fullDayDynamics, currentIssue);
+  const isBS = targetType === 'bigSmall';
+  const crowdLiquidityBS = (!singleFieldOnly || isBS)
+    ? calculateCrowdLiquidityExposure(historyList, 'bigSmall', fullDayDynamics, currentIssue)
+    : null;
+  const crowdLiquidityOE = (!singleFieldOnly || !isBS)
+    ? calculateCrowdLiquidityExposure(historyList, 'oddEven', fullDayDynamics, currentIssue)
+    : null;
 
-  const bsPred = generateFieldPrediction(historyList, 'bigSmall', mode, fullDayDynamics, crowdLiquidityBS, customWeights);
-  const oePred = generateFieldPrediction(historyList, 'oddEven', mode, fullDayDynamics, crowdLiquidityOE, customWeights);
+  const neutralFallback = { prediction: 'NO CLEAR SIGNAL', expectedValue: 0, marketOdds: null, ensembleProbA: 0.5 };
+  const bsPred = (!singleFieldOnly || isBS)
+    ? generateFieldPrediction(historyList, 'bigSmall', mode, fullDayDynamics, crowdLiquidityBS, customWeights)
+    : neutralFallback;
+  const oePred = (!singleFieldOnly || !isBS)
+    ? generateFieldPrediction(historyList, 'oddEven', mode, fullDayDynamics, crowdLiquidityOE, customWeights)
+    : neutralFallback;
 
-  const primary = targetType === 'bigSmall' ? bsPred : oePred;
-  const secondary = targetType === 'bigSmall' ? oePred : bsPred;
-  const crowdLiquidity = targetType === 'bigSmall' ? crowdLiquidityBS : crowdLiquidityOE;
+  const primary = isBS ? bsPred : oePred;
+  const secondary = isBS ? oePred : bsPred;
+  const crowdLiquidity = isBS ? crowdLiquidityBS : crowdLiquidityOE;
 
   // Calculate 0-9 number probabilities using contiguous decayed transitions + proportional side Bayes
   const numberProbabilities = calculateNumberProbabilities(
@@ -2068,110 +2044,68 @@ export function getMartingalePlan(baseBet = 10, lossStreak = 0, multiplier = 3) 
 // 📈 8. AUDIT & BACKTESTING EVALUATION ENGINE
 // -------------------------------------------------------------
 
-export function evaluateHistoryPerformance(list, mode = 'all', targetType = 'bigSmall', customWeights = null, maxWindow = 500) {
-  if (!list || list.length < 10) {
-    return { 
-      winRate: 50.0, 
-      totalWins: 0, 
-      totalLosses: 0, 
-      skippedRounds: 0, 
-      totalBets: 0,
-      maxStreak: 0, 
-      logs: [], 
-      goldenBasketHits: 0,
-      exactNumberHits: 0,
-      exactNumberHitRate: 0,
-      goldenBasketHitRate: 0,
-      brierScore: 0.2500,
-      logLoss: 0.6931,
-      bigAccuracy: 50.0,
-      smallAccuracy: 50.0
-    };
-  }
+function emptyPerformanceResult() {
+  return {
+    winRate: 50.0,
+    totalWins: 0,
+    totalLosses: 0,
+    skippedRounds: 0,
+    totalBets: 0,
+    maxStreak: 0,
+    logs: [],
+    goldenBasketHits: 0,
+    exactNumberHits: 0,
+    exactNumberHitRate: 0,
+    goldenBasketHitRate: 0,
+    brierScore: 0.2500,
+    logLoss: 0.6931,
+    bigAccuracy: 50.0,
+    smallAccuracy: 50.0
+  };
+}
 
+function createPerformanceAccumulator(targetType) {
   const isBS = targetType === 'bigSmall';
-  const valA = isBS ? 'BIG' : 'ODD';
+  return {
+    targetType,
+    isBS,
+    valA: isBS ? 'BIG' : 'ODD',
+    logs: [],
+    probabilities: [],
+    outcomesBinary: [],
+    predChoices: [],
+    actualChoices: [],
+    isWinsList: [],
+    wins: 0,
+    losses: 0,
+    skippedRounds: 0,
+    currentStreak: 0,
+    maxWinStreak: 0,
+    goldenBasketHits: 0,
+    exactNumberHits: 0
+  };
+}
 
-  const logs = [];
-  const probabilities = [];
-  const outcomesBinary = [];
-  const predChoices = [];
-  const actualChoices = [];
-  const isWinsList = [];
+function stepPerformanceRound(acc, list, i, mode, customWeights) {
+  const pastData = list.slice(i + 1);
+  if (pastData.length < 5) return;
 
-  let wins = 0;
-  let losses = 0;
-  let skippedRounds = 0;
-  let currentStreak = 0;
-  let maxWinStreak = 0;
-  let goldenBasketHits = 0;
-  let exactNumberHits = 0;
+  const actual = classifyNumber(list[i].number);
+  const pred = generatePrediction(pastData, mode, acc.targetType, customWeights, { singleFieldOnly: true });
+  const actualTarget = acc.isBS ? actual.bigSmall : actual.oddEven;
 
-  // Chronological walk-forward backtest across up to maxWindow available draws (default 500, covering all rounds without skips in 'all' mode)
-  const testWindow = Math.min(list.length - 5, maxWindow);
+  const actualNum = actual.number;
+  const basketNumbers = (pred.goldenBasket || []).map(b => b.number);
+  const hitBasket = basketNumbers.includes(actualNum);
+  if (hitBasket) acc.goldenBasketHits++;
 
-  for (let i = testWindow - 1; i >= 0; i--) {
-    const pastData = list.slice(i + 1);
-    if (pastData.length < 5) continue;
+  const exactHit = pred.topNumber?.number === actualNum;
+  if (exactHit) acc.exactNumberHits++;
 
-    const actual = classifyNumber(list[i].number);
-    const pred = generatePrediction(pastData, mode, targetType, customWeights);
-    const actualTarget = targetType === 'bigSmall' ? actual.bigSmall : actual.oddEven;
-
-    const actualNum = actual.number;
-    const basketNumbers = (pred.goldenBasket || []).map(b => b.number);
-    const hitBasket = basketNumbers.includes(actualNum);
-    if (hitBasket) goldenBasketHits++;
-
-    const exactHit = pred.topNumber?.number === actualNum;
-    if (exactHit) exactNumberHits++;
-
-    const isSkip = pred.action === 'NO_CLEAR_SIGNAL' || pred.action === 'WAIT_SKIP' || pred.prediction === 'NO CLEAR SIGNAL';
-    if (isSkip) {
-      skippedRounds++;
-      logs.unshift({
-        issueNumber: list[i].issueNumber,
-        number: actual.number,
-        actualOddEven: actual.oddEven,
-        actualBigSmall: actual.bigSmall,
-        actualColor: actual.color,
-        predicted: pred.prediction,
-        predictedNumber: pred.topNumber?.number ?? '---',
-        predictedNumberProb: pred.topNumber?.prob ?? 10.0,
-        probabilityPercent: pred.probabilityPercent ?? 50.0,
-        goldenBasket: basketNumbers.join(', '),
-        hitBasket,
-        exactHit,
-        confidence: pred.confidence,
-        isWin: null,
-        action: 'NO_CLEAR_SIGNAL',
-        pattern: 'सांख्यिकीय साक्ष्य अपर्याप्त (50/50 रैंडम बेसलाइन - कोई दांव नहीं)'
-      });
-      continue;
-    }
-
-    const isWin = pred.prediction === actualTarget;
-    const isTargetA = actualTarget === valA;
-    const probA = pred.ensembleProbA !== undefined
-      ? pred.ensembleProbA
-      : (pred.prediction === valA ? (pred.confidence / 100) : (1 - pred.confidence / 100));
-
-    probabilities.push(probA);
-    outcomesBinary.push(isTargetA ? 1.0 : 0.0);
-    predChoices.push(pred.prediction);
-    actualChoices.push(actualTarget);
-    isWinsList.push(isWin ? 1 : 0);
-
-    if (isWin) {
-      wins++;
-      currentStreak++;
-      if (currentStreak > maxWinStreak) maxWinStreak = currentStreak;
-    } else {
-      losses++;
-      currentStreak = 0;
-    }
-
-    logs.unshift({
+  const isSkip = pred.action === 'NO_CLEAR_SIGNAL' || pred.action === 'WAIT_SKIP' || pred.prediction === 'NO CLEAR SIGNAL';
+  if (isSkip) {
+    acc.skippedRounds++;
+    acc.logs.unshift({
       issueNumber: list[i].issueNumber,
       number: actual.number,
       actualOddEven: actual.oddEven,
@@ -2180,39 +2114,82 @@ export function evaluateHistoryPerformance(list, mode = 'all', targetType = 'big
       predicted: pred.prediction,
       predictedNumber: pred.topNumber?.number ?? '---',
       predictedNumberProb: pred.topNumber?.prob ?? 10.0,
-      probabilityPercent: pred.probabilityPercent ?? pred.confidence,
+      probabilityPercent: pred.probabilityPercent ?? 50.0,
       goldenBasket: basketNumbers.join(', '),
       hitBasket,
       exactHit,
       confidence: pred.confidence,
-      isWin,
-      action: 'BET',
-      pattern: isWin ? pred.reason : diagnosePredictionError(pred, list[i])
+      isWin: null,
+      action: 'NO_CLEAR_SIGNAL',
+      pattern: 'सांख्यिकीय साक्ष्य अपर्याप्त (50/50 रैंडम बेसलाइन - कोई दांव नहीं)'
     });
+    return;
   }
 
-  const totalBets = wins + losses;
-  const evaluatedTotal = totalBets + skippedRounds;
-  const winRate = totalBets > 0 ? Math.round((wins / totalBets) * 1000) / 10 : 50.0;
-  const exactNumberHitRate = evaluatedTotal > 0 ? Math.round((exactNumberHits / evaluatedTotal) * 1000) / 10 : 0;
-  const goldenBasketHitRate = evaluatedTotal > 0 ? Math.round((goldenBasketHits / evaluatedTotal) * 1000) / 10 : 0;
+  const isWin = pred.prediction === actualTarget;
+  const isTargetA = actualTarget === acc.valA;
+  const probA = pred.ensembleProbA !== undefined
+    ? pred.ensembleProbA
+    : (pred.prediction === acc.valA ? (pred.confidence / 100) : (1 - pred.confidence / 100));
 
-  const brierScore = calculateBrierScore(probabilities, outcomesBinary);
-  const logLoss = calculateLogLoss(probabilities, outcomesBinary);
-  const confusionMatrix = calculateConfusionMatrix(predChoices, actualChoices, valA);
-  const calibration = calculateCalibration(probabilities, isWinsList, 5);
-  const significance = calculateBinomialSignificance(wins, totalBets, 0.50);
+  acc.probabilities.push(probA);
+  acc.outcomesBinary.push(isTargetA ? 1.0 : 0.0);
+  acc.predChoices.push(pred.prediction);
+  acc.actualChoices.push(actualTarget);
+  acc.isWinsList.push(isWin ? 1 : 0);
+
+  if (isWin) {
+    acc.wins++;
+    acc.currentStreak++;
+    if (acc.currentStreak > acc.maxWinStreak) acc.maxWinStreak = acc.currentStreak;
+  } else {
+    acc.losses++;
+    acc.currentStreak = 0;
+  }
+
+  acc.logs.unshift({
+    issueNumber: list[i].issueNumber,
+    number: actual.number,
+    actualOddEven: actual.oddEven,
+    actualBigSmall: actual.bigSmall,
+    actualColor: actual.color,
+    predicted: pred.prediction,
+    predictedNumber: pred.topNumber?.number ?? '---',
+    predictedNumberProb: pred.topNumber?.prob ?? 10.0,
+    probabilityPercent: pred.probabilityPercent ?? pred.confidence,
+    goldenBasket: basketNumbers.join(', '),
+    hitBasket,
+    exactHit,
+    confidence: pred.confidence,
+    isWin,
+    action: 'BET',
+    pattern: isWin ? pred.reason : diagnosePredictionError(pred, list[i])
+  });
+}
+
+function finalizePerformanceResult(acc) {
+  const totalBets = acc.wins + acc.losses;
+  const evaluatedTotal = totalBets + acc.skippedRounds;
+  const winRate = totalBets > 0 ? Math.round((acc.wins / totalBets) * 1000) / 10 : 50.0;
+  const exactNumberHitRate = evaluatedTotal > 0 ? Math.round((acc.exactNumberHits / evaluatedTotal) * 1000) / 10 : 0;
+  const goldenBasketHitRate = evaluatedTotal > 0 ? Math.round((acc.goldenBasketHits / evaluatedTotal) * 1000) / 10 : 0;
+
+  const brierScore = calculateBrierScore(acc.probabilities, acc.outcomesBinary);
+  const logLoss = calculateLogLoss(acc.probabilities, acc.outcomesBinary);
+  const confusionMatrix = calculateConfusionMatrix(acc.predChoices, acc.actualChoices, acc.valA);
+  const calibration = calculateCalibration(acc.probabilities, acc.isWinsList, 5);
+  const significance = calculateBinomialSignificance(acc.wins, totalBets, 0.50);
 
   return {
     winRate,
-    totalWins: wins,
-    totalLosses: losses,
-    skippedRounds,
+    totalWins: acc.wins,
+    totalLosses: acc.losses,
+    skippedRounds: acc.skippedRounds,
     totalBets,
-    maxStreak: maxWinStreak,
-    goldenBasketHits,
+    maxStreak: acc.maxWinStreak,
+    goldenBasketHits: acc.goldenBasketHits,
     goldenBasketHitRate,
-    exactNumberHits,
+    exactNumberHits: acc.exactNumberHits,
     exactNumberHitRate,
     brierScore,
     logLoss,
@@ -2221,6 +2198,40 @@ export function evaluateHistoryPerformance(list, mode = 'all', targetType = 'big
     confusionMatrix,
     calibration,
     significance,
-    logs
+    logs: acc.logs
   };
+}
+
+export function evaluateHistoryPerformance(list, mode = 'all', targetType = 'bigSmall', customWeights = null, maxWindow = 500) {
+  if (!list || list.length < 10) return emptyPerformanceResult();
+  const acc = createPerformanceAccumulator(targetType);
+  const testWindow = Math.min(list.length - 5, maxWindow);
+  for (let i = testWindow - 1; i >= 0; i--) {
+    stepPerformanceRound(acc, list, i, mode, customWeights);
+  }
+  return finalizePerformanceResult(acc);
+}
+
+/**
+ * Non-blocking chunked browser walk-forward evaluator: yields every ~12ms so live timers,
+ * animations, clicks, and audio never stutter even across 500 evaluated rounds.
+ */
+export async function evaluateHistoryPerformanceAsync(list, mode = 'all', targetType = 'bigSmall', customWeights = null, maxWindow = 500, options = {}) {
+  if (!list || list.length < 10) return emptyPerformanceResult();
+  const { chunkBudgetMs = 12, shouldCancel = null } = options || {};
+  const acc = createPerformanceAccumulator(targetType);
+  const testWindow = Math.min(list.length - 5, maxWindow);
+  let sliceStart = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+
+  for (let i = testWindow - 1; i >= 0; i--) {
+    if (shouldCancel && shouldCancel()) return null;
+    stepPerformanceRound(acc, list, i, mode, customWeights);
+    const now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+    if (now - sliceStart >= chunkBudgetMs && i > 0) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      sliceStart = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+    }
+  }
+  if (shouldCancel && shouldCancel()) return null;
+  return finalizePerformanceResult(acc);
 }

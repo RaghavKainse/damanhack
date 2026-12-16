@@ -1,17 +1,10 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import confetti from 'canvas-confetti';
 
 import Header from './components/Header';
 import LiveTimerCard from './components/LiveTimerCard';
 import PredictionHero from './components/PredictionHero';
-import FullDayAnalytics from './components/FullDayAnalytics';
-import HistoricalDeepAnalytics from './components/HistoricalDeepAnalytics';
-import SelfLearningMatrix from './components/SelfLearningMatrix';
-import AccuracyMetrics from './components/AccuracyMetrics';
-import TrendRoadmap from './components/TrendRoadmap';
 import HistoryTable from './components/HistoryTable';
-import AviatorPredictor from './components/AviatorPredictor';
-import MartingaleModal from './components/MartingaleModal';
 import ManualModal from './components/ManualModal';
 
 import {
@@ -25,8 +18,7 @@ import {
 } from './utils/api';
 import {
   generatePrediction,
-  getMartingalePlan,
-  evaluateHistoryPerformance,
+  evaluateHistoryPerformanceAsync,
   classifyNumber,
   getLearnedWeights,
   saveLearnedWeights,
@@ -34,10 +26,7 @@ import {
   updateLearningFromOutcome,
   replayUntrainedHistory,
   warmupInMemoryLearning,
-  needsInMemoryWarmup,
-  resetLearnedWeights,
-  analyzeFullHistoricalDataset,
-  optimizeEnsembleWalkForward
+  needsInMemoryWarmup
 } from './utils/engine';
 import { soundManager } from './utils/audio';
 import { INITIAL_SEED_HISTORY } from './data/seedHistory';
@@ -70,6 +59,16 @@ function sortHistoryDesc(list) {
       return String(b.issueNumber || '').localeCompare(String(a.issueNumber || ''));
     }
   });
+}
+
+function hasHistoryChanged(prevList, nextList) {
+  if (!Array.isArray(prevList) || !Array.isArray(nextList)) return true;
+  if (prevList.length !== nextList.length) return true;
+  if (prevList.length === 0) return false;
+  return (
+    String(prevList[0]?.issueNumber) !== String(nextList[0]?.issueNumber) ||
+    String(prevList[prevList.length - 1]?.issueNumber) !== String(nextList[nextList.length - 1]?.issueNumber)
+  );
 }
 
 function getSavedClockOffset() {
@@ -122,8 +121,6 @@ export default function App() {
   const [selectedGame, setSelectedGame] = useState('WinGo_30S');
   const [historyList, setHistoryList] = useState(() => getInitialHistory('WinGo_30S'));
   const [liveAudits, setLiveAudits] = useState([]);
-  const [optimizationReport, setOptimizationReport] = useState(null);
-  const [isOptimizing, setIsOptimizing] = useState(false);
   const [isLive, setIsLive] = useState(true);
   const [dataSource, setDataSource] = useState('Connecting to Daman...');
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -132,11 +129,10 @@ export default function App() {
   const [voiceEnabled, setVoiceEnabled] = useState(true);
 
   const [predictionMode, setPredictionMode] = useState('all'); // 'all' (Continuous prediction on every round without skips)
-  const [targetType, setTargetType] = useState('bigSmall'); // 'bigSmall' (default) or 'oddEven'
+  const targetType = 'bigSmall';
   const [learnedWeights, setLearnedWeights] = useState(getLearnedWeights());
 
   // Modals
-  const [isCalcOpen, setIsCalcOpen] = useState(false);
   const [isManualOpen, setIsManualOpen] = useState(false);
 
   // Official Time & Period State
@@ -144,10 +140,7 @@ export default function App() {
   const [currentPeriod, setCurrentPeriod] = useState('');
   const [nextPeriod, setNextPeriod] = useState('');
 
-  // Martingale State
-  const [lossStreak, setLossStreak] = useState(0);
-
-  // Prediction cache
+  // Prediction & History Audit state
   const [prediction, setPrediction] = useState(null);
   const [performance, setPerformance] = useState(null);
 
@@ -157,6 +150,7 @@ export default function App() {
   const serverClockOffsetRef = useRef(getSavedClockOffset());
   const lastSecondRef = useRef(-1);
   const isFetchingRef = useRef(false);
+  const perfCacheRef = useRef(new Map());
   const prevActiveIssueRef = useRef(null);
   const gameStateRef = useRef(null);
   const lastRefreshedIssueRef = useRef('');
@@ -268,6 +262,7 @@ export default function App() {
           }
 
           const activeCleanList = sortHistoryDesc(combined);
+          if (!hasHistoryChanged(prev, activeCleanList)) return prev;
           try {
             localStorage.setItem(getAccumStorageKey(activeGame), JSON.stringify(activeCleanList.slice(0, 1000)));
           } catch {}
@@ -345,24 +340,21 @@ export default function App() {
       return merged;
     });
 
-    // 3. Track settled prediction win/loss & audio/visual alert
-    if (activePred && activePred.action === 'CONFIRMED_BET') {
-      const actualTarget = currentTarget === 'bigSmall' ? classified.bigSmall : classified.oddEven;
-      const isWin = activePred.prediction === actualTarget;
-      if (isWin) {
-        setLossStreak(0);
-        soundManager.playWin();
-        confetti({
-          particleCount: 85,
-          spread: 75,
-          origin: { y: 0.6 }
-        });
-      } else {
-        // Strict 3-step sequence risk bounding: hard reset on step 3 to prevent runaway Martingale drawdowns
-        setLossStreak(prev => (prev >= 2 ? 0 : prev + 1));
-        soundManager.playWarning();
+      // Track settled prediction win/loss & audio/visual alert
+      if (activePred && activePred.action === 'CONFIRMED_BET') {
+        const actualTarget = classified.bigSmall;
+        const isWin = activePred.prediction === actualTarget;
+        if (isWin) {
+          soundManager.playWin();
+          confetti({
+            particleCount: 85,
+            spread: 75,
+            origin: { y: 0.6 }
+          });
+        } else {
+          soundManager.playWarning();
+        }
       }
-    }
 
     // 4. Real-time MongoDB & WAL Settlement Persistence (Every single prediction round is committed)
     try {
@@ -409,6 +401,13 @@ export default function App() {
           setLearnedWeights(prev => {
             const prevRounds = prev?.learningRounds || 0;
             const srvRounds = settleRes.learnedWeights.learningRounds || 0;
+            if (
+              prev?.engineVersion === settleRes.learnedWeights.engineVersion &&
+              prevRounds === srvRounds &&
+              prev?.lastTrainedIssue === settleRes.learnedWeights.lastTrainedIssue
+            ) {
+              return prev;
+            }
             if (settleRes.learnedWeights.engineVersion === 'v10-fulldata-selfopt' && (srvRounds >= prevRounds || settleRes.alreadyTrained)) {
               saveLearnedWeights(settleRes.learnedWeights);
               if (Array.isArray(settleRes.matrix)) saveBayesianTransitionMatrix(settleRes.matrix);
@@ -429,12 +428,7 @@ export default function App() {
   };
   handleNewResultArrivalRef.current = handleNewResultArrival;
 
-  const handleResetLearning = () => {
-    const resetW = resetLearnedWeights();
-    setLearnedWeights({ ...resetW });
-  };
-
-  // On initial mount: hydrate persistent online-learned brain & Bayesian 10x10 matrix from MongoDB/server
+  // On initial mount: hydrate persistent online-learned brain & Bayesian 10x10 matrix from RAM/server
   useEffect(() => {
     let isMounted = true;
     fetchServerLearningState().then(res => {
@@ -454,7 +448,13 @@ export default function App() {
         if (Array.isArray(res.matrix)) {
           saveBayesianTransitionMatrix(res.matrix);
         }
-        setLearnedWeights({ ...cleanReloaded });
+        if (
+          cleanReloaded.learningRounds !== locRounds ||
+          cleanReloaded.engineVersion !== localW?.engineVersion ||
+          cleanReloaded.fullHistoryWarmupCount !== localW?.fullHistoryWarmupCount
+        ) {
+          setLearnedWeights({ ...cleanReloaded });
+        }
       } else if (!isV8Server && srvRounds >= locRounds) {
         const mergedWeights = {
           ...localW,
@@ -472,76 +472,80 @@ export default function App() {
     return () => { isMounted = false; };
   }, []);
 
-  // Pure reactive in-memory catch-up & history-growth warmup across BOTH BIG/SMALL and ODD/EVEN
+  // Asynchronous non-blocking in-memory catch-up & history-growth warmup across BOTH BIG/SMALL and ODD/EVEN
   useEffect(() => {
     if (!historyList || historyList.length < 15) return;
-    try {
-      const curW = getLearnedWeights();
-      const updated = needsInMemoryWarmup(curW, historyList.length)
-        ? warmupInMemoryLearning(historyList, 'all')
-        : (replayUntrainedHistory(historyList, predictionModeRef.current, 'bigSmall'),
-           replayUntrainedHistory(historyList, predictionModeRef.current, 'oddEven'));
-      if (
-        updated &&
-        (updated.learningRounds !== curW?.learningRounds ||
-         updated.fullHistoryWarmupCount !== curW?.fullHistoryWarmupCount ||
-         updated.engineVersion !== curW?.engineVersion)
-      ) {
-        setLearnedWeights({ ...updated });
-      }
-    } catch (e) {
-      console.warn('Continuous self-training sync error:', e);
-    }
-  }, [historyList]);
-
-  // Re-calculate predictions & walk-forward performance whenever historyList, mode, targetType, OR weights change
-  useEffect(() => {
-    if (historyList && historyList.length > 0) {
-      const pred = generatePrediction(historyList, predictionMode, targetType, learnedWeights);
-      if (pred?.targetIssue) {
-        predictionByIssueRef.current.set(String(pred.targetIssue), pred);
-        if (predictionByIssueRef.current.size > 50) {
-          const oldestKey = predictionByIssueRef.current.keys().next().value;
-          predictionByIssueRef.current.delete(oldestKey);
-        }
-      }
-      setPrediction(pred);
-
-      const perf = evaluateHistoryPerformance(historyList, predictionMode, targetType, learnedWeights);
-      setPerformance(perf);
-    } else {
-      setPrediction(null);
-      setPerformance(null);
-    }
-  }, [historyList, predictionMode, targetType, learnedWeights]);
-
-  // Comprehensive statistical analysis across the entire loaded historical dataset
-  const deepAnalysis = useMemo(() => {
-    return analyzeFullHistoricalDataset(historyList);
-  }, [historyList]);
-
-  // Run chronological walk-forward weight optimization across available historical data
-  const handleRunOptimization = useCallback(() => {
-    const activeHist = historyListRef.current;
-    if (!activeHist || activeHist.length < 40) return;
-    setIsOptimizing(true);
-    setTimeout(() => {
+    let cancelled = false;
+    const timerId = setTimeout(() => {
+      if (cancelled) return;
       try {
-        const report = optimizeEnsembleWalkForward(activeHist, targetTypeRef.current);
-        setOptimizationReport(report);
-        if (report?.success && report?.bestConfig?.optimizedWeights) {
-          setLearnedWeights(prev => ({
-            ...prev,
-            ...report.bestConfig.optimizedWeights
-          }));
+        const curW = getLearnedWeights();
+        const updated = needsInMemoryWarmup(curW, historyList.length)
+          ? warmupInMemoryLearning(historyList, 'all')
+          : (replayUntrainedHistory(historyList, predictionModeRef.current, 'bigSmall'),
+             replayUntrainedHistory(historyList, predictionModeRef.current, 'oddEven'));
+        if (
+          !cancelled &&
+          updated &&
+          (updated.learningRounds !== curW?.learningRounds ||
+           updated.fullHistoryWarmupCount !== curW?.fullHistoryWarmupCount ||
+           updated.engineVersion !== curW?.engineVersion)
+        ) {
+          setLearnedWeights({ ...updated });
         }
       } catch (e) {
-        console.warn('Walk-forward optimization error:', e);
-      } finally {
-        setIsOptimizing(false);
+        console.warn('Continuous self-training sync error:', e);
       }
-    }, 20);
-  }, []);
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timerId);
+    };
+  }, [historyList]);
+
+  // Immediate live BIG/SMALL + Numbers prediction + non-blocking cached chunked walk-forward audit
+  useEffect(() => {
+    if (!historyList || historyList.length === 0) {
+      setPrediction(null);
+      setPerformance(null);
+      return;
+    }
+
+    const pred = generatePrediction(historyList, predictionMode, 'bigSmall', learnedWeights, { singleFieldOnly: true });
+    if (pred?.targetIssue) {
+      predictionByIssueRef.current.set(String(pred.targetIssue), pred);
+      if (predictionByIssueRef.current.size > 50) {
+        const oldestKey = predictionByIssueRef.current.keys().next().value;
+        predictionByIssueRef.current.delete(oldestKey);
+      }
+    }
+    setPrediction(pred);
+
+    const headIssue = String(historyList[0]?.issueNumber || '');
+    const perfKey = `${headIssue}_${historyList.length}_${predictionMode}_bigSmall_${learnedWeights?.learningRounds || 0}`;
+    if (perfCacheRef.current.has(perfKey)) {
+      setPerformance(perfCacheRef.current.get(perfKey));
+      return;
+    }
+
+    let cancelled = false;
+    evaluateHistoryPerformanceAsync(historyList, predictionMode, 'bigSmall', learnedWeights, 500, {
+      chunkBudgetMs: 10,
+      shouldCancel: () => cancelled
+    }).then(perf => {
+      if (cancelled || !perf) return;
+      perfCacheRef.current.set(perfKey, perf);
+      if (perfCacheRef.current.size > 8) {
+        const oldest = perfCacheRef.current.keys().next().value;
+        perfCacheRef.current.delete(oldest);
+      }
+      setPerformance(perf);
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [historyList, predictionMode, learnedWeights]);
 
   // On startup & whenever selectedGame changes: isolate local cache + load deep server history & live audits
   useEffect(() => {
@@ -552,7 +556,6 @@ export default function App() {
     lastRefreshedIssueRef.current = '';
     setHistoryList(getInitialHistory(selectedGame));
     setLiveAudits([]);
-    setOptimizationReport(null);
 
     fetchFullDayServerHistory(25000, selectedGame).then(res => {
       if (!isMounted || !res?.success || !Array.isArray(res.list) || res.list.length === 0) return;
@@ -578,6 +581,7 @@ export default function App() {
         }
 
         const activeCleanList = sortHistoryDesc(combined);
+        if (!hasHistoryChanged(prev, activeCleanList)) return prev;
         try {
           localStorage.setItem(getAccumStorageKey(selectedGame), JSON.stringify(activeCleanList.slice(0, 1000)));
         } catch {}
@@ -702,22 +706,25 @@ export default function App() {
     return () => clearInterval(interval);
   }, [totalDuration, selectedGame]);
 
-  // Audio toggles
-  const handleToggleSound = () => {
+  // Audio toggles & memoized callbacks so 1s timer ticks never re-render heavy child panels
+  const handleToggleSound = useCallback(() => {
     setSoundEnabled(soundManager.toggleSound());
-  };
+  }, []);
 
-  const handleToggleVoice = () => {
+  const handleToggleVoice = useCallback(() => {
     setVoiceEnabled(soundManager.toggleVoice());
-  };
+  }, []);
 
-  const handleToggleLanguage = () => {
+  const handleToggleLanguage = useCallback(() => {
     setLanguage(prev => (prev === 'hi' ? 'en' : 'hi'));
-  };
+  }, []);
+
+  const handleOpenManual = useCallback(() => setIsManualOpen(true), []);
+  const handleRefresh = useCallback(() => loadData(true), [loadData]);
 
   // Manual result entry
-  const handleAddManualResult = (newItem) => {
-    const updated = [newItem, ...historyList];
+  const handleAddManualResult = useCallback((newItem) => {
+    const updated = [newItem, ...historyListRef.current];
     setHistoryList(updated);
     setCurrentPeriod(newItem.issueNumber);
     try {
@@ -725,14 +732,13 @@ export default function App() {
     } catch {
       setNextPeriod('Next');
     }
-    handleNewResultArrival(newItem);
-  };
-
-  // Martingale Plan calculation
-  const martingalePlan = getMartingalePlan(10, lossStreak, 3);
+    if (handleNewResultArrivalRef.current) {
+      handleNewResultArrivalRef.current(newItem);
+    }
+  }, []);
 
   return (
-    <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '16px 20px 60px' }}>
+    <div style={{ maxWidth: '1420px', margin: '0 auto', padding: '16px 20px 40px' }}>
       
       {/* Top Navigation */}
       <Header
@@ -746,95 +752,40 @@ export default function App() {
         onToggleVoice={handleToggleVoice}
         language={language}
         onToggleLanguage={handleToggleLanguage}
-        onOpenCalculator={() => setIsCalcOpen(true)}
-        onOpenManual={() => setIsManualOpen(true)}
-        onRefresh={() => loadData(true)}
+        onOpenManual={handleOpenManual}
+        onRefresh={handleRefresh}
         isRefreshing={isRefreshing}
       />
 
-      {/* 1. Main Game Display (Aviator Predictor OR WinGo Suite) */}
-      {selectedGame === 'Aviator' ? (
-        <AviatorPredictor language={language} soundEnabled={soundEnabled} />
-      ) : (
-        <>
-          {/* 1. Live Countdown & Period Bar (Synced to Daman Server) */}
-          <LiveTimerCard
-            currentPeriod={currentPeriod}
-            nextPeriod={nextPeriod}
-            remainingSeconds={remainingSeconds}
-            totalDuration={totalDuration}
-            lastResult={historyList[0]}
-            language={language}
-          />
-
-          {/* 2. Hero Prediction Showcase (BIG/SMALL or ODD/EVEN) */}
-          <div style={{ marginTop: '20px' }}>
-            <PredictionHero
-              predictionData={prediction}
-              targetPeriod={currentPeriod}
-              martingalePlan={martingalePlan}
-              language={language}
-              predictionMode={predictionMode}
-              onTogglePredictionMode={setPredictionMode}
-              targetType={targetType}
-              onToggleTargetType={setTargetType}
-            />
-          </div>
-
-          {/* 2.1 📊 24-Hour Full-Day Intraday Dynamics */}
-          <FullDayAnalytics
-            fullDayDynamics={prediction?.fullDayDynamics}
-            language={language}
-          />
-
-          {/* 2.2 📊 Complete Historical Dataset Analytics & Walk-Forward Optimizer */}
-          <HistoricalDeepAnalytics
-            deepAnalysis={deepAnalysis}
-            optimizationReport={optimizationReport}
-            onRunOptimization={handleRunOptimization}
-            isOptimizing={isOptimizing}
-            language={language}
-          />
-
-          {/* 2.5 🧠 Self-Learning Neural Matrix */}
-          <SelfLearningMatrix
-            learnedWeights={learnedWeights}
-            onResetLearning={handleResetLearning}
-            regime={prediction?.regime}
-            targetType={targetType}
-            language={language}
-          />
-
-          {/* 3. Accuracy & Performance Metrics */}
-          <AccuracyMetrics
-            performance={performance}
-            liveAudits={liveAudits}
-            language={language}
-          />
-
-          {/* 4. Pattern Roadmap (Bead Plate, Big Road, Hot/Cold) */}
-          <TrendRoadmap
-            historyList={historyList}
-            language={language}
-            targetType={targetType}
-          />
-
-          {/* 5. Detailed Audit Log & History Table */}
-          <HistoryTable
-            historyLogs={performance?.logs}
-            liveAudits={liveAudits}
-            targetType={targetType}
-            language={language}
-          />
-        </>
-      )}
-
-      {/* Modals */}
-      <MartingaleModal
-        isOpen={isCalcOpen}
-        onClose={() => setIsCalcOpen(false)}
+      {/* 1. Live Countdown & Period Bar (Synced to Daman Server) */}
+      <LiveTimerCard
+        currentPeriod={currentPeriod}
+        nextPeriod={nextPeriod}
+        remainingSeconds={remainingSeconds}
+        totalDuration={totalDuration}
+        lastResult={historyList[0]}
         language={language}
       />
+
+      {/* 2. Hero Prediction Showcase (BIG/SMALL + Numbers Left) + Live Round History & Audit (Right) */}
+      <div className="hero-with-history-grid">
+        <PredictionHero
+          predictionData={prediction}
+          targetPeriod={currentPeriod}
+          language={language}
+          predictionMode={predictionMode}
+          onTogglePredictionMode={setPredictionMode}
+        />
+
+        <HistoryTable
+          heroSidebar
+          historyList={historyList}
+          historyLogs={performance?.logs}
+          liveAudits={liveAudits}
+          targetType={targetType}
+          language={language}
+        />
+      </div>
 
       <ManualModal
         isOpen={isManualOpen}
@@ -847,18 +798,15 @@ export default function App() {
       {/* Footer Disclaimer */}
       <footer style={{
         textAlign: 'center',
-        padding: '24px 0 10px',
+        padding: '18px 0 8px',
         borderTop: '1px solid var(--border-subtle)',
-        fontSize: '0.74rem',
+        fontSize: '0.73rem',
         color: '#64748b'
       }}>
         <p>
           {language === 'hi' 
-            ? 'अस्वीकरण: यह सॉफ्टवेयर केवल सांख्यिकीय पैटर्न ट्रैकिंग और ऐतिहासिक डेटा विश्लेषण के लिए है। किसी भी वित्तीय जोखिम के लिए उपयोगकर्ता स्वयं जिम्मेदार है।'
-            : 'Disclaimer: This software is designed exclusively for quantitative statistical trend analysis and historical pattern tracking. Users are solely responsible for risk management.'}
-        </p>
-        <p style={{ marginTop: '4px', color: '#475569' }}>
-          Daman WinGo 30S Quant Syndicate &copy; 2026. Connected to Official AR-Lottery Sync Engine.
+            ? 'अस्वीकरण: यह सॉफ्टवेयर केवल सांख्यिकीय BIG/SMALL और नंबर पैटर्न विश्लेषण के लिए है — किसी जीत की गारंटी नहीं है।'
+            : 'Disclaimer: Quantitative BIG/SMALL and digit pattern analytics only — no wins are guaranteed.'}
         </p>
       </footer>
 

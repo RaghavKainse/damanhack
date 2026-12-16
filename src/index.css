@@ -337,3 +337,28 @@ body {
 .flash-win {
   animation: flashWin 1.5s ease-out;
 }
+
+/* Split Hero Layout: Prediction Left + Live History Right */
+.hero-with-history-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.48fr) minmax(350px, 1fr);
+  gap: 20px;
+  align-items: stretch;
+  margin-top: 20px;
+  margin-bottom: 20px;
+}
+
+.hero-with-history-grid > * {
+  margin-bottom: 0 !important;
+  min-width: 0;
+}
+
+@media (max-width: 1080px) {
+  .hero-with-history-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.history-row:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+}

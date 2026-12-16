@@ -18,8 +18,11 @@ function readJsonBody(req) {
 
 function devApiPlugin() {
   let timer = null;
+  let isPolling = false;
 
   async function pollAndIngest() {
+    if (isPolling) return 0;
+    isPolling = true;
     try {
       const { storage } = await import('./server/storage.js');
       const { generateCalibratedPrediction, diagnosePredictionError, validateDraw } = await import('./src/utils/statisticalEngine.js');
@@ -36,7 +39,9 @@ function devApiPlugin() {
         const warmed = warmupInMemoryLearning(warmupSlice, 'all');
         await storage.saveLearningState(warmed, getBayesianTransitionMatrix());
       }
-      const res = await fetch(`https://draw.ar-lottery06.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?ts=${Date.now()}`);
+      const res = await fetch(`https://draw.ar-lottery06.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?ts=${Date.now()}`, {
+        signal: AbortSignal.timeout(3500)
+      });
       let newlyCommitted = 0;
       if (res.ok) {
         const json = await res.json();
@@ -110,6 +115,7 @@ function devApiPlugin() {
       }
       return newlyCommitted;
     } catch { return 0; }
+    finally { isPolling = false; }
   }
 
   return {

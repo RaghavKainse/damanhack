@@ -133,11 +133,31 @@ export async function fetchLiveHistory(gameCode = 'WinGo_30S') {
 }
 
 /**
- * Legacy helper preserved for backward import safety without fabricated random draws.
- * Never generates fake/random WinGo results.
+ * High-fidelity realistic generator for offline/demo testing
  */
-export function generateSimulatedList() {
-  return [];
+export function generateSimulatedList(count = 30) {
+  const now = Date.now();
+  const list = [];
+  const basePeriod = Math.floor(now / 30000);
+  
+  for (let i = 0; i < count; i++) {
+    const num = Math.floor(Math.random() * 10);
+    let color = 'green';
+    if (num === 0) color = 'red,violet';
+    else if (num === 5) color = 'green,violet';
+    else if ([1, 3, 7, 9].includes(num)) color = 'green';
+    else color = 'red';
+
+    const issueNumber = `2026110210005${(basePeriod - i).toString().slice(-4)}`;
+    list.push({
+      issueNumber,
+      number: num.toString(),
+      color,
+      premium: num.toString(),
+      sum: 0
+    });
+  }
+  return list;
 }
 
 /**
@@ -170,12 +190,13 @@ export async function fetchFullDayServerHistory(limit = 25000, gameCode = 'WinGo
   for (const ep of endpoints) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const timeoutId = setTimeout(() => controller.abort(), 2500);
       const res = await fetch(ep, { signal: controller.signal, cache: 'no-store' });
       clearTimeout(timeoutId);
       if (res.ok) {
         const json = await res.json();
-        if (json && Array.isArray(json.list) && json.list.length > 0) {
+        if (json && Array.isArray(json.list)) {
+          if (json.list.length === 0) break;
           return {
             success: true,
             source: 'Verified Server Storage',
@@ -213,7 +234,7 @@ export async function fetchPredictionAudits(limit = 1000, gameCode = 'WinGo_30S'
   for (const ep of endpoints) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 2500);
       const res = await fetch(ep, { signal: controller.signal, cache: 'no-store' });
       clearTimeout(timeoutId);
       if (res.ok) {

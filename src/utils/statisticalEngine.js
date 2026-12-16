@@ -118,26 +118,80 @@ export function modelHistoricalFrequency(historyList, field = 'bigSmall') {
   return { model: 'HistoricalFrequency', probA, probB, choice, confidence };
 }
 
+const _segCache = new WeakMap();
+
+/**
+ * Zero-allocation contiguous check between a newer issueNumber (`hiIssue`) and an older one (`loIssue`).
+ * Falls back to BigInt on length changes or midnight prefix boundaries.
+ */
+export function isContiguousIssueDesc(hiIssue, loIssue) {
+  const hi = String(hiIssue || '');
+  const lo = String(loIssue || '');
+  if (!hi || !lo) return false;
+  const n = hi.length;
+  if (n === lo.length && n >= 8) {
+    const split = n - 6;
+    if (hi.slice(0, split) === lo.slice(0, split)) {
+      const hiNum = Number(hi.slice(split));
+      const loNum = Number(lo.slice(split));
+      if (Number.isInteger(hiNum) && Number.isInteger(loNum)) {
+        return (hiNum - loNum) === 1;
+      }
+    }
+  }
+  try {
+    return (BigInt(hi) - BigInt(lo)) === 1n;
+  } catch {
+    return false;
+  }
+}
+
+export function compareIssueAsc(aIssue, bIssue) {
+  const aStr = String(aIssue || '');
+  const bStr = String(bIssue || '');
+  if (aStr.length === bStr.length && aStr.length > 0) {
+    return aStr > bStr ? 1 : (aStr < bStr ? -1 : 0);
+  }
+  try {
+    const ab = BigInt(aStr);
+    const bb = BigInt(bStr);
+    return ab > bb ? 1 : (ab < bb ? -1 : 0);
+  } catch {
+    return aStr.localeCompare(bStr);
+  }
+}
+
 export function normalizeHistoryDesc(historyList, maxDraws = null) {
   if (!Array.isArray(historyList) || historyList.length === 0) return [];
   const cap = (typeof maxDraws === 'number' && maxDraws > 0) ? maxDraws : historyList.length;
   let isAsc = false;
   if (historyList.length >= 2) {
-    try {
-      const first = BigInt(historyList[0].issueNumber);
-      const last = BigInt(historyList[historyList.length - 1].issueNumber);
-      if (first < last) isAsc = true;
-    } catch {}
+    isAsc = compareIssueAsc(historyList[0]?.issueNumber, historyList[historyList.length - 1]?.issueNumber) < 0;
   }
   const ordered = isAsc ? [...historyList].reverse() : historyList;
-  return ordered.slice(0, cap);
+  return cap < ordered.length ? ordered.slice(0, cap) : ordered;
 }
 
 /**
  * Splits history (newest first) into strictly contiguous runs (issue[i-1] - issue[i] === 1).
  * Prevents cross-gap / cross-week contamination in lag, Markov, EWMA, and transition estimators.
+ * Uses a length/endpoint-validated WeakMap cache so multiple sub-models scanning the same draw slice run in O(1).
  */
 export function splitContiguousSegments(historyList, maxDraws = null) {
+  if (!Array.isArray(historyList) || historyList.length === 0) return [];
+  const len = historyList.length;
+  const head = historyList[0]?.issueNumber;
+  const tail = historyList[len - 1]?.issueNumber;
+  const capKey = (typeof maxDraws === 'number' && maxDraws > 0) ? Math.min(maxDraws, len) : len;
+
+  let cacheEntry = _segCache.get(historyList);
+  if (!cacheEntry || cacheEntry.len !== len || cacheEntry.head !== head || cacheEntry.tail !== tail) {
+    cacheEntry = { len, head, tail, byCap: new Map() };
+    _segCache.set(historyList, cacheEntry);
+  } else if (cacheEntry.byCap.has(capKey)) {
+    return cacheEntry.byCap.get(capKey);
+  }
+
   const orderedDesc = normalizeHistoryDesc(historyList, maxDraws);
   const segs = [];
   let cur = [];
@@ -145,23 +199,15 @@ export function splitContiguousSegments(historyList, maxDraws = null) {
     if (!item || !item.issueNumber) continue;
     if (cur.length === 0) {
       cur.push(item);
+    } else if (isContiguousIssueDesc(cur[cur.length - 1].issueNumber, item.issueNumber)) {
+      cur.push(item);
     } else {
-      try {
-        const prev = BigInt(cur[cur.length - 1].issueNumber);
-        const curr = BigInt(item.issueNumber);
-        if (prev - curr === 1n) {
-          cur.push(item);
-        } else {
-          segs.push(cur);
-          cur = [item];
-        }
-      } catch {
-        segs.push(cur);
-        cur = [item];
-      }
+      segs.push(cur);
+      cur = [item];
     }
   }
   if (cur.length > 0) segs.push(cur);
+  cacheEntry.byCap.set(capKey, segs);
   return segs;
 }
 
@@ -1462,7 +1508,7 @@ function computeTrailingWalkForwardLeaderboard(curSegDesc, field = 'bigSmall') {
  * the live draw-stream regime, check for multi-day/hour gaps, evaluate lag/streak/balance metrics,
  * and report the live trailing walk-forward model leaderboard before every prediction.
  */
-export function analyzeAlgorithmState(historyList, field = 'bigSmall', customWeights = null) {
+export function analyzeAlgorithmState(historyList, field = 'bigSmall', customWeights = null, precomputed = null) {
   const isBS = field === 'bigSmall';
   const valA = isBS ? 'BIG' : 'ODD';
   const valB = isBS ? 'SMALL' : 'EVEN';
@@ -1574,8 +1620,8 @@ export function analyzeAlgorithmState(historyList, field = 'bigSmall', customWei
   const p3Pct = c3T >= 6 ? Math.round(((c3A + 4) / (c3T + 8)) * 1000) / 10 : p2Pct;
 
   // 5. Decayed Bayes Digit, Entropy & Live Trailing Walk-Forward Leaderboard
-  const dbRes = computeDecayedBayesDigitProbA(orderedDesc, field, 0.992);
-  const mkRes = modelMarkovTransition(orderedDesc, field);
+  const dbRes = precomputed?.dbRes || computeDecayedBayesDigitProbA(orderedDesc, field, 0.992);
+  const mkRes = precomputed?.mkRes || modelMarkovTransition(orderedDesc, field);
   const wfLive = computeTrailingWalkForwardLeaderboard(curSeg, field);
   const entropy = calculateShannonEntropy(mkRes.probA);
   const isVioletPrev = lastDigit === 0 || lastDigit === 5;
@@ -1769,7 +1815,10 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
   const causal7Eval = predictCausal7Probability(mlStateForField?.w, historyList, field);
   const effectiveML = hasDeepML ? { ...mML, ...causal7Eval } : mML;
 
-  const algorithmInsight = analyzeAlgorithmState(historyList, field, customWeights);
+  const algorithmInsight = analyzeAlgorithmState(historyList, field, customWeights, {
+    dbRes: mDecayedBayes,
+    mkRes: mMarkov
+  });
   const regMult = algorithmInsight.regimeMultipliers || {};
   const mult = (k) => (typeof regMult[k] === 'number' ? regMult[k] : 1.0);
 
@@ -2378,15 +2427,7 @@ export function analyzeFullHistoricalDataset(historyList) {
   }
 
   // Chronological sort: oldest [0] -> newest [N-1]
-  const chron = [...historyList].sort((a, b) => {
-    try {
-      const ab = BigInt(a.issueNumber);
-      const bb = BigInt(b.issueNumber);
-      return ab > bb ? 1 : (ab < bb ? -1 : 0);
-    } catch {
-      return String(a.issueNumber).localeCompare(String(b.issueNumber));
-    }
-  });
+  const chron = [...historyList].sort((a, b) => compareIssueAsc(a.issueNumber, b.issueNumber));
 
   const N = chron.length;
   const earliestIssue = String(chron[0].issueNumber);
@@ -2553,8 +2594,7 @@ export function analyzeFullHistoricalDataset(historyList) {
   const gram3 = {};
 
   for (let i = 0; i < N - 1; i++) {
-    let isContig1 = false;
-    try { isContig1 = (BigInt(chron[i + 1].issueNumber) - BigInt(chron[i].issueNumber)) === 1n; } catch {}
+    const isContig1 = isContiguousIssueDesc(chron[i + 1].issueNumber, chron[i].issueNumber);
     if (!isContig1) {
       streakCounts[curRun] = (streakCounts[curRun] || 0) + 1;
       curRun = 1;
@@ -2572,10 +2612,7 @@ export function analyzeFullHistoricalDataset(historyList) {
       curRun = 1;
     }
 
-    let isContig2 = false;
-    if (i < N - 2) {
-      try { isContig2 = (BigInt(chron[i + 2].issueNumber) - BigInt(chron[i + 1].issueNumber)) === 1n; } catch {}
-    }
+    const isContig2 = i < N - 2 ? isContiguousIssueDesc(chron[i + 2].issueNumber, chron[i + 1].issueNumber) : false;
     if (isContig2) {
       const k2 = `${a[0]}${b[0]}`; // BB, BS, SB, SS
       if (!gram2[k2]) gram2[k2] = { pattern: k2, total: 0, nextBig: 0, nextSmall: 0 };
@@ -2583,10 +2620,7 @@ export function analyzeFullHistoricalDataset(historyList) {
       if (seqBS[i + 2] === 'BIG') gram2[k2].nextBig++; else gram2[k2].nextSmall++;
     }
 
-    let isContig3 = false;
-    if (isContig2 && i < N - 3) {
-      try { isContig3 = (BigInt(chron[i + 3].issueNumber) - BigInt(chron[i + 2].issueNumber)) === 1n; } catch {}
-    }
+    const isContig3 = (isContig2 && i < N - 3) ? isContiguousIssueDesc(chron[i + 3].issueNumber, chron[i + 2].issueNumber) : false;
     if (isContig3) {
       const c = seqBS[i + 2];
       const d = seqBS[i + 3];
@@ -2595,10 +2629,7 @@ export function analyzeFullHistoricalDataset(historyList) {
       gram3[k3].total++;
       if (d === 'BIG') gram3[k3].nextBig++; else gram3[k3].nextSmall++;
 
-      let isContig4 = false;
-      if (i < N - 4) {
-        try { isContig4 = (BigInt(chron[i + 4].issueNumber) - BigInt(chron[i + 3].issueNumber)) === 1n; } catch {}
-      }
+      const isContig4 = i < N - 4 ? isContiguousIssueDesc(chron[i + 4].issueNumber, chron[i + 3].issueNumber) : false;
       if (isContig4) {
         if (a !== b && b === c && d !== c) {
           dblFormTot++;

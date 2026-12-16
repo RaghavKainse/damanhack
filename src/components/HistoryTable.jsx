@@ -36,51 +36,109 @@ function normalizeAuditRows(liveAudits = [], fallbackTargetType = 'bigSmall') {
     });
 }
 
-function HistoryTable({ historyLogs = [], liveAudits = [], targetType = 'bigSmall', language }) {
+function HistoryTable({
+  historyLogs = [],
+  historyList = [],
+  liveAudits = [],
+  targetType = 'bigSmall',
+  language,
+  heroSidebar = false
+}) {
   const isHi = language === 'hi';
-  const [sourceTab, setSourceTab] = useState('WALK_FORWARD'); // 'WALK_FORWARD' | 'LIVE'
+  const [sourceTab, setSourceTab] = useState('WALK_FORWARD'); // 'WALK_FORWARD' | 'LIVE' | 'DRAWS'
   const [filterType, setFilterType] = useState('ALL'); // 'ALL', 'WINS', 'LOSSES', 'EXACT', 'BIG', 'SMALL', 'ODD', 'EVEN'
   const [searchQuery, setSearchQuery] = useState('');
-  const [pageSize, setPageSize] = useState(30);
+  const [pageSize, setPageSize] = useState(heroSidebar ? 20 : 30);
 
   const normalizedLiveRows = useMemo(
     () => normalizeAuditRows(liveAudits, targetType),
     [liveAudits, targetType]
   );
 
-  const activeRows = sourceTab === 'LIVE' && normalizedLiveRows.length > 0
-    ? normalizedLiveRows
-    : (historyLogs || []);
+  const liveDrawsFallbackRows = useMemo(() => {
+    if (!Array.isArray(historyList) || historyList.length === 0) return [];
+    const auditByIssue = new Map();
+    for (const r of (historyLogs || [])) {
+      if (r?.issueNumber) auditByIssue.set(String(r.issueNumber), r);
+    }
+    for (const r of normalizedLiveRows) {
+      if (r?.issueNumber) auditByIssue.set(String(r.issueNumber), r);
+    }
+    return historyList.slice(0, 150).map(item => {
+      const issue = String(item.issueNumber || '');
+      const matched = auditByIssue.get(issue);
+      if (matched) return matched;
+      const cls = classifyNumber(item.number);
+      return {
+        issueNumber: issue,
+        number: cls.number,
+        actualOddEven: cls.oddEven,
+        actualBigSmall: cls.bigSmall,
+        actualColor: cls.color,
+        predicted: '---',
+        predictedNumber: null,
+        probabilityPercent: 50.0,
+        confidence: 50.0,
+        action: 'LIVE_DRAW',
+        isWin: null,
+        exactHit: false,
+        pattern: 'Official Live Result'
+      };
+    });
+  }, [historyList, historyLogs, normalizedLiveRows]);
 
-  if ((!historyLogs || historyLogs.length === 0) && normalizedLiveRows.length === 0) {
+  const effectiveTab = useMemo(() => {
+    if (sourceTab === 'LIVE' && normalizedLiveRows.length > 0) return 'LIVE';
+    if (sourceTab === 'DRAWS' && liveDrawsFallbackRows.length > 0) return 'DRAWS';
+    if ((!historyLogs || historyLogs.length === 0) && liveDrawsFallbackRows.length > 0) return 'DRAWS';
+    return 'WALK_FORWARD';
+  }, [sourceTab, normalizedLiveRows.length, liveDrawsFallbackRows.length, historyLogs]);
+
+  const activeRows = useMemo(() => {
+    if (effectiveTab === 'LIVE') return normalizedLiveRows;
+    if (effectiveTab === 'DRAWS') return liveDrawsFallbackRows;
+    return historyLogs || [];
+  }, [effectiveTab, normalizedLiveRows, liveDrawsFallbackRows, historyLogs]);
+
+  const summaryStats = useMemo(() => {
+    const totalAudited = activeRows.length;
+    let totalWins = 0;
+    let totalLosses = 0;
+    let totalSkips = 0;
+    let exactDigitHits = 0;
+    for (const l of activeRows) {
+      if (l.isWin === true) totalWins++;
+      else if (l.isWin === false && l.action !== 'NO_CLEAR_SIGNAL' && l.action !== 'SKIP' && l.action !== 'LIVE_DRAW') totalLosses++;
+      else if (l.action === 'NO_CLEAR_SIGNAL' || l.action === 'SKIP' || l.isWin === null || l.isWin === undefined) totalSkips++;
+      if (l.exactHit === true) exactDigitHits++;
+    }
+    const decidedRounds = totalWins + totalLosses;
+    const actualAccuracy = decidedRounds > 0 ? Math.round((totalWins / decidedRounds) * 1000) / 10 : 0;
+    return { totalAudited, totalWins, totalLosses, totalSkips, exactDigitHits, decidedRounds, actualAccuracy };
+  }, [activeRows]);
+
+  const filtered = useMemo(() => {
+    return activeRows.filter(log => {
+      if (searchQuery && !String(log.issueNumber || '').includes(searchQuery)) {
+        return false;
+      }
+      if (filterType === 'WINS') return log.isWin === true;
+      if (filterType === 'LOSSES') return log.isWin === false && log.action !== 'NO_CLEAR_SIGNAL' && log.action !== 'SKIP' && log.action !== 'LIVE_DRAW';
+      if (filterType === 'EXACT') return log.exactHit === true;
+      if (filterType === 'SKIPS') return log.action === 'NO_CLEAR_SIGNAL' || log.action === 'SKIP' || log.isWin === null || log.isWin === undefined;
+      if (filterType === 'BIG') return log.actualBigSmall === 'BIG';
+      if (filterType === 'SMALL') return log.actualBigSmall === 'SMALL';
+      if (filterType === 'ODD') return log.actualOddEven === 'ODD';
+      if (filterType === 'EVEN') return log.actualOddEven === 'EVEN';
+      return true;
+    });
+  }, [activeRows, searchQuery, filterType]);
+
+  if (activeRows.length === 0) {
     return null;
   }
 
-  // Calculate live summary stats across all audited rounds (Never hiding losses!)
-  const totalAudited = activeRows.length;
-  const totalWins = activeRows.filter(l => l.isWin === true).length;
-  const totalLosses = activeRows.filter(l => l.isWin === false && l.action !== 'NO_CLEAR_SIGNAL' && l.action !== 'SKIP').length;
-  const totalSkips = activeRows.filter(l => l.action === 'NO_CLEAR_SIGNAL' || l.action === 'SKIP' || l.isWin === null || l.isWin === undefined).length;
-  const exactDigitHits = activeRows.filter(l => l.exactHit === true).length;
-  const decidedRounds = totalWins + totalLosses;
-  const actualAccuracy = decidedRounds > 0 ? Math.round((totalWins / decidedRounds) * 1000) / 10 : 0;
-
-  // Filter logs
-  const filtered = activeRows.filter(log => {
-    if (searchQuery && !String(log.issueNumber || '').includes(searchQuery)) {
-      return false;
-    }
-    if (filterType === 'WINS') return log.isWin === true;
-    if (filterType === 'LOSSES') return log.isWin === false && log.action !== 'NO_CLEAR_SIGNAL' && log.action !== 'SKIP';
-    if (filterType === 'EXACT') return log.exactHit === true;
-    if (filterType === 'SKIPS') return log.action === 'NO_CLEAR_SIGNAL' || log.action === 'SKIP' || log.isWin === null || log.isWin === undefined;
-    if (filterType === 'BIG') return log.actualBigSmall === 'BIG';
-    if (filterType === 'SMALL') return log.actualBigSmall === 'SMALL';
-    if (filterType === 'ODD') return log.actualOddEven === 'ODD';
-    if (filterType === 'EVEN') return log.actualOddEven === 'EVEN';
-    return true;
-  });
-
+  const { totalAudited, totalWins, totalLosses, totalSkips, exactDigitHits, decidedRounds, actualAccuracy } = summaryStats;
   const displayedLogs = pageSize === 'ALL' ? filtered : filtered.slice(0, Number(pageSize));
 
   // Export to CSV
@@ -111,7 +169,16 @@ function HistoryTable({ historyLogs = [], liveAudits = [], targetType = 'bigSmal
   };
 
   return (
-    <div className="glass-panel" style={{ padding: '20px', marginBottom: '20px' }}>
+    <div
+      className="glass-panel"
+      style={{
+        padding: heroSidebar ? '16px 18px' : '20px',
+        marginBottom: heroSidebar ? '0' : '20px',
+        display: 'flex',
+        flexDirection: 'column',
+        height: heroSidebar ? '100%' : 'auto'
+      }}
+    >
       
       {/* Table Header Controls */}
       <div style={{
@@ -119,52 +186,71 @@ function HistoryTable({ historyLogs = [], liveAudits = [], targetType = 'bigSmal
         alignItems: 'center',
         justifyContent: 'space-between',
         flexWrap: 'wrap',
-        gap: '12px',
-        marginBottom: '12px'
+        gap: '10px',
+        marginBottom: '10px'
       }}>
         <div>
-          <h3 className="font-heading" style={{ fontSize: '1.05rem', fontWeight: 800 }}>
-            {isHi ? 'विस्तृत ड्रा हिस्ट्री एवं लाइव प्रेडिक्शन ऑडिट' : 'COMPLETE ROUND HISTORY & PREDICTION AUDIT'}
+          <h3 className="font-heading" style={{ fontSize: heroSidebar ? '0.96rem' : '1.05rem', fontWeight: 800 }}>
+            {isHi ? '📜 ड्रा हिस्ट्री एवं लाइव ऑडिट' : '📜 ROUND HISTORY & AUDIT'}
           </h3>
-          <p style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-            {isHi ? 'हर राउंड के वास्तविक परिणाम, नंबर अनुमान और WIN/LOSS का पारदर्शी ऑडिट' : 'Transparent tracking of every round prediction vs official result (losses never hidden)'}
+          <p style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+            {isHi ? 'हर राउंड के परिणाम, अनुमान और WIN/LOSS (पारदर्शी ऑडिट)' : 'Real results, predictions & WIN/LOSS (losses never hidden)'}
           </p>
         </div>
 
         {/* Source Toggle + Search + CSV */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          {normalizedLiveRows.length > 0 && (
-            <div style={{ display: 'flex', gap: '4px', background: 'rgba(0,0,0,0.4)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          {(normalizedLiveRows.length > 0 || liveDrawsFallbackRows.length > 0) && (
+            <div style={{ display: 'flex', gap: '3px', background: 'rgba(0,0,0,0.4)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
               <button
                 onClick={() => { setSourceTab('WALK_FORWARD'); setFilterType('ALL'); }}
                 style={{
-                  background: sourceTab === 'WALK_FORWARD' ? 'rgba(0, 242, 254, 0.2)' : 'transparent',
-                  color: sourceTab === 'WALK_FORWARD' ? 'var(--neon-cyan)' : '#94a3b8',
+                  background: effectiveTab === 'WALK_FORWARD' ? 'rgba(0, 242, 254, 0.2)' : 'transparent',
+                  color: effectiveTab === 'WALK_FORWARD' ? 'var(--neon-cyan)' : '#94a3b8',
                   border: 'none',
-                  padding: '4px 10px',
+                  padding: '4px 8px',
                   borderRadius: '6px',
-                  fontSize: '0.73rem',
+                  fontSize: '0.7rem',
                   fontWeight: 700,
                   cursor: 'pointer'
                 }}
               >
-                {isHi ? `वॉक-फॉरवर्ड (${historyLogs.length})` : `Backtest All (${historyLogs.length})`}
+                {isHi ? `ऑडिट (${historyLogs.length})` : `Audit (${historyLogs.length})`}
               </button>
-              <button
-                onClick={() => { setSourceTab('LIVE'); setFilterType('ALL'); }}
-                style={{
-                  background: sourceTab === 'LIVE' ? 'rgba(0, 245, 155, 0.2)' : 'transparent',
-                  color: sourceTab === 'LIVE' ? 'var(--neon-green)' : '#94a3b8',
-                  border: 'none',
-                  padding: '4px 10px',
-                  borderRadius: '6px',
-                  fontSize: '0.73rem',
-                  fontWeight: 700,
-                  cursor: 'pointer'
-                }}
-              >
-                {isHi ? `लाइव सेव्ड ऑडिट (${normalizedLiveRows.length})` : `Live Saved (${normalizedLiveRows.length})`}
-              </button>
+              {liveDrawsFallbackRows.length > 0 && (
+                <button
+                  onClick={() => { setSourceTab('DRAWS'); setFilterType('ALL'); }}
+                  style={{
+                    background: effectiveTab === 'DRAWS' ? 'rgba(255, 183, 3, 0.2)' : 'transparent',
+                    color: effectiveTab === 'DRAWS' ? 'var(--neon-gold)' : '#94a3b8',
+                    border: 'none',
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    fontSize: '0.7rem',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {isHi ? `लाइव (${liveDrawsFallbackRows.length})` : `Draws (${liveDrawsFallbackRows.length})`}
+                </button>
+              )}
+              {normalizedLiveRows.length > 0 && (
+                <button
+                  onClick={() => { setSourceTab('LIVE'); setFilterType('ALL'); }}
+                  style={{
+                    background: effectiveTab === 'LIVE' ? 'rgba(0, 245, 155, 0.2)' : 'transparent',
+                    color: effectiveTab === 'LIVE' ? 'var(--neon-green)' : '#94a3b8',
+                    border: 'none',
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    fontSize: '0.7rem',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {isHi ? `सेव्ड (${normalizedLiveRows.length})` : `Saved (${normalizedLiveRows.length})`}
+                </button>
+              )}
             </div>
           )}
 
@@ -311,9 +397,7 @@ function HistoryTable({ historyLogs = [], liveAudits = [], targetType = 'bigSmal
             { id: 'LOSSES', label: isHi ? 'हार (LOSSES)' : 'Losses Only' },
             { id: 'EXACT', label: isHi ? 'सटीक अंक (#HIT)' : 'Exact Digit Hit' },
             { id: 'BIG', label: isHi ? 'बड़ा (BIG 5-9)' : 'Big Only' },
-            { id: 'SMALL', label: isHi ? 'छोटा (SMALL 0-4)' : 'Small Only' },
-            { id: 'ODD', label: isHi ? 'विषम (ODD)' : 'Odd Only' },
-            { id: 'EVEN', label: isHi ? 'सम (EVEN)' : 'Even Only' }
+            { id: 'SMALL', label: isHi ? 'छोटा (SMALL 0-4)' : 'Small Only' }
           ].map(tab => (
             <button
               key={tab.id}
@@ -338,7 +422,7 @@ function HistoryTable({ historyLogs = [], liveAudits = [], targetType = 'bigSmal
         {/* Page Size Selector */}
         <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
           <span style={{ fontSize: '0.72rem', color: '#64748b', marginRight: '4px' }}>{isHi ? 'दिखाएं:' : 'Show:'}</span>
-          {[30, 60, 100, 'ALL'].map(ps => (
+          {(heroSidebar ? [20, 50, 100, 'ALL'] : [30, 60, 100, 'ALL']).map(ps => (
             <button
               key={ps}
               onClick={() => setPageSize(ps)}
@@ -360,28 +444,36 @@ function HistoryTable({ historyLogs = [], liveAudits = [], targetType = 'bigSmal
       </div>
 
       {/* Table Container */}
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{
+        overflowX: 'auto',
+        overflowY: heroSidebar ? 'auto' : 'visible',
+        maxHeight: heroSidebar ? '760px' : 'none',
+        flex: heroSidebar ? 1 : 'initial',
+        borderRadius: heroSidebar ? '10px' : '0',
+        border: heroSidebar ? '1px solid rgba(255, 255, 255, 0.06)' : 'none',
+        background: heroSidebar ? 'rgba(0, 0, 0, 0.25)' : 'transparent'
+      }}>
         <table style={{
           width: '100%',
           borderCollapse: 'collapse',
-          fontSize: '0.82rem',
+          fontSize: heroSidebar ? '0.76rem' : '0.82rem',
           textAlign: 'left'
         }}>
-          <thead>
+          <thead style={heroSidebar ? { position: 'sticky', top: 0, zIndex: 2, background: 'rgba(12, 18, 30, 0.96)', backdropFilter: 'blur(8px)' } : undefined}>
             <tr style={{
               borderBottom: '1px solid var(--border-subtle)',
               color: '#94a3b8',
-              fontSize: '0.74rem',
+              fontSize: heroSidebar ? '0.68rem' : '0.74rem',
               textTransform: 'uppercase',
               letterSpacing: '0.5px'
             }}>
-              <th style={{ padding: '10px 12px' }}>{isHi ? 'पीरियड नंबर' : 'Period ID'}</th>
-              <th style={{ padding: '10px 12px' }}>{isHi ? 'ड्रॉ संख्या' : 'Winning Number'}</th>
-              <th style={{ padding: '10px 12px' }}>{isHi ? 'परिणाम' : 'Odd / Even'}</th>
-              <th style={{ padding: '10px 12px' }}>{isHi ? 'आकार' : 'Size'}</th>
-              <th style={{ padding: '10px 12px' }}>{isHi ? 'अनुमानित (नंबर)' : 'Prediction (#)'}</th>
-              <th style={{ padding: '10px 12px' }}>{isHi ? 'संभावना / कॉन्फिडेंस' : 'Prob / Conf'}</th>
-              <th style={{ padding: '10px 12px' }}>{isHi ? 'निर्णय' : 'Result'}</th>
+              <th style={{ padding: heroSidebar ? '8px 8px' : '10px 12px' }}>{isHi ? 'पीरियड' : 'Period'}</th>
+              <th style={{ padding: heroSidebar ? '8px 6px' : '10px 12px' }}>{isHi ? 'नंबर / आकार' : 'Winning #'}</th>
+              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'परिणाम' : 'Odd / Even'}</th>}
+              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'आकार' : 'Size'}</th>}
+              <th style={{ padding: heroSidebar ? '8px 6px' : '10px 12px' }}>{isHi ? 'अनुमान (#)' : 'Pred (#)'}</th>
+              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'संभावना / कॉन्फिडेंस' : 'Prob / Conf'}</th>}
+              <th style={{ padding: heroSidebar ? '8px 8px' : '10px 12px', textAlign: heroSidebar ? 'right' : 'left' }}>{isHi ? 'निर्णय' : 'Result'}</th>
             </tr>
           </thead>
           <tbody>
@@ -391,65 +483,75 @@ function HistoryTable({ historyLogs = [], liveAudits = [], targetType = 'bigSmal
               const hasValidNum = !Number.isNaN(num);
               const isMixed = num === 0 || num === 5;
               const probDisplay = log.probabilityPercent ?? log.confidence;
+              const cellPad = heroSidebar ? '7px 8px' : '10px 12px';
 
               return (
                 <tr
                   key={`${log.issueNumber}-${index}`}
+                  className="history-row"
                   style={{
                     borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
                     background: index % 2 === 0 ? 'rgba(0, 0, 0, 0.15)' : 'transparent',
                     transition: 'background 0.15s ease'
                   }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'}
-                  onMouseLeave={(e) => e.currentTarget.style.background = index % 2 === 0 ? 'rgba(0, 0, 0, 0.15)' : 'transparent'}
                 >
                   {/* Period ID */}
-                  <td className="font-mono" style={{ padding: '10px 12px', color: '#cbd5e1' }}>
-                    {log.issueNumber}
+                  <td className="font-mono" style={{ padding: cellPad, color: '#cbd5e1', whiteSpace: 'nowrap' }} title={String(log.issueNumber)}>
+                    {heroSidebar && String(log.issueNumber || '').length > 6
+                      ? `#${String(log.issueNumber).slice(-5)}`
+                      : log.issueNumber}
                   </td>
 
                   {/* Winning Ball Number */}
-                  <td style={{ padding: '10px 12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <td style={{ padding: heroSidebar ? '7px 6px' : cellPad }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <div className={`ball-badge ${
                         isMixed
                           ? (num === 0 ? 'ball-violet-red' : 'ball-violet-green')
                           : (log.actualColor === 'green' ? 'ball-green' : 'ball-red')
-                      }`} style={{ width: '28px', height: '28px', fontSize: '0.85rem' }}>
+                      }`} style={{ width: heroSidebar ? '25px' : '28px', height: heroSidebar ? '25px' : '28px', fontSize: heroSidebar ? '0.78rem' : '0.85rem' }}>
                         {hasValidNum ? num : '-'}
                       </div>
-                      <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-                        {log.actualColor}
-                      </span>
+                      {heroSidebar ? (
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: log.actualBigSmall === 'BIG' ? 'var(--neon-green)' : 'var(--neon-blue)' }}>
+                          {log.actualBigSmall}
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                          {log.actualColor}
+                        </span>
+                      )}
                     </div>
                   </td>
 
-                  {/* Odd / Even Result */}
-                  <td style={{ padding: '10px 12px' }}>
-                    <span className={isOdd ? 'pill-odd' : 'pill-even'} style={{ fontSize: '0.75rem', padding: '2px 8px' }}>
-                      {log.actualOddEven}
-                    </span>
-                  </td>
+                  {!heroSidebar && (
+                    <td style={{ padding: cellPad }}>
+                      <span className={isOdd ? 'pill-odd' : 'pill-even'} style={{ fontSize: '0.75rem', padding: '2px 8px' }}>
+                        {log.actualOddEven}
+                      </span>
+                    </td>
+                  )}
 
-                  {/* Big / Small */}
-                  <td style={{ padding: '10px 12px' }}>
-                    <span style={{
-                      background: 'rgba(255, 255, 255, 0.06)',
-                      color: '#e2e8f0',
-                      padding: '2px 8px',
-                      borderRadius: '6px',
-                      fontSize: '0.72rem',
-                      fontWeight: 700
-                    }}>
-                      {log.actualBigSmall}
-                    </span>
-                  </td>
+                  {!heroSidebar && (
+                    <td style={{ padding: cellPad }}>
+                      <span style={{
+                        background: 'rgba(255, 255, 255, 0.06)',
+                        color: '#e2e8f0',
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        fontSize: '0.72rem',
+                        fontWeight: 700
+                      }}>
+                        {log.actualBigSmall}
+                      </span>
+                    </td>
+                  )}
 
                   {/* Predicted + Exact Number */}
-                  <td style={{ padding: '10px 12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <td style={{ padding: heroSidebar ? '7px 6px' : cellPad }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                       <span style={{
-                        color: log.predicted === 'BIG' ? 'var(--neon-green)' : (log.predicted === 'SMALL' ? 'var(--neon-blue)' : (log.predicted === 'ODD' ? 'var(--neon-cyan)' : 'var(--neon-gold)')),
+                        color: log.predicted === 'BIG' ? 'var(--neon-green)' : (log.predicted === 'SMALL' ? 'var(--neon-blue)' : (log.predicted === 'ODD' ? 'var(--neon-cyan)' : (log.predicted === 'EVEN' ? 'var(--neon-gold)' : '#64748b'))),
                         fontWeight: 800,
                         fontFamily: 'var(--font-mono)'
                       }}>
@@ -460,26 +562,46 @@ function HistoryTable({ historyLogs = [], liveAudits = [], targetType = 'bigSmal
                           background: log.exactHit ? 'rgba(0, 245, 155, 0.22)' : 'rgba(255, 183, 3, 0.15)',
                           color: log.exactHit ? 'var(--neon-green)' : '#ffb703',
                           border: `1px solid ${log.exactHit ? 'rgba(0, 245, 155, 0.5)' : 'rgba(255, 183, 3, 0.35)'}`,
-                          padding: '1px 6px',
+                          padding: '1px 5px',
                           borderRadius: '4px',
-                          fontSize: '0.72rem',
+                          fontSize: '0.68rem',
                           fontWeight: 800
                         }}>
                           #{log.predictedNumber}{log.exactHit ? ' ✓' : ''}
                         </span>
                       )}
+                      {heroSidebar && log.predicted !== '---' && (
+                        <span className="font-mono" style={{ fontSize: '0.64rem', color: '#94a3b8' }}>
+                          {probDisplay}%
+                        </span>
+                      )}
                     </div>
                   </td>
 
-                  {/* Probability / Confidence */}
-                  <td className="font-mono" style={{ padding: '10px 12px', color: '#94a3b8' }}>
-                    <span style={{ color: '#e2e8f0', fontWeight: 700 }}>{probDisplay}%</span>
-                    <span style={{ fontSize: '0.7rem', color: '#64748b' }}> ({log.confidence}%)</span>
-                  </td>
+                  {!heroSidebar && (
+                    <td className="font-mono" style={{ padding: cellPad, color: '#94a3b8' }}>
+                      <span style={{ color: '#e2e8f0', fontWeight: 700 }}>{probDisplay}%</span>
+                      <span style={{ fontSize: '0.7rem', color: '#64748b' }}> ({log.confidence}%)</span>
+                    </td>
+                  )}
 
                   {/* Win / Loss Verdict */}
-                  <td style={{ padding: '10px 12px' }}>
-                    {(log.action === 'NO_CLEAR_SIGNAL' || log.action === 'SKIP' || log.isWin === null || log.isWin === undefined) ? (
+                  <td style={{ padding: cellPad, textAlign: heroSidebar ? 'right' : 'left' }}>
+                    {log.action === 'LIVE_DRAW' ? (
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        background: 'rgba(148, 163, 184, 0.12)',
+                        color: '#94a3b8',
+                        border: '1px solid rgba(148, 163, 184, 0.28)',
+                        padding: '2px 7px',
+                        borderRadius: '6px',
+                        fontWeight: 700,
+                        fontSize: '0.68rem'
+                      }}>
+                        LIVE
+                      </span>
+                    ) : (log.action === 'NO_CLEAR_SIGNAL' || log.action === 'SKIP' || log.isWin === null || log.isWin === undefined) ? (
                       <span style={{
                         display: 'inline-flex',
                         alignItems: 'center',

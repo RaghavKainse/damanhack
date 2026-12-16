@@ -1,11 +1,9 @@
 import React from 'react';
 import { 
-  Activity, 
   Volume2, 
   VolumeX, 
   Mic, 
   MicOff, 
-  Calculator, 
   PlusCircle, 
   RefreshCw,
   Globe,
@@ -13,23 +11,22 @@ import {
 } from 'lucide-react';
 import { GAME_MODES } from '../utils/api';
 
-export default function Header({ 
+function Header({ 
   selectedGame, 
   onSelectGame, 
   isLive, 
-  dataSource, 
   soundEnabled, 
   onToggleSound, 
   voiceEnabled, 
   onToggleVoice, 
   language, 
   onToggleLanguage, 
-  onOpenCalculator, 
   onOpenManual,
   onRefresh,
   isRefreshing
 }) {
   const isHi = language === 'hi';
+  const winGoModes = Object.values(GAME_MODES).filter(g => g.id !== 'Aviator');
 
   return (
     <header className="glass-panel" style={{ padding: '14px 20px', marginBottom: '20px' }}>
@@ -53,7 +50,7 @@ export default function Header({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <h1 className="font-heading" style={{ fontSize: '1.35rem', fontWeight: 800, letterSpacing: '-0.5px' }}>
-                DAMAN <span style={{ color: selectedGame === 'Aviator' ? '#f43f5e' : 'var(--neon-cyan)' }}>{selectedGame === 'Aviator' ? 'AVIATOR' : 'WinGo'}</span> <span className="glow-text-gold">AI TRACKER</span>
+                DAMAN <span style={{ color: 'var(--neon-cyan)' }}>WinGo</span> <span className="glow-text-gold">AI PREDICTOR</span>
               </h1>
               <span style={{
                 background: isLive ? 'rgba(0, 245, 155, 0.15)' : 'rgba(255, 183, 3, 0.15)',
@@ -74,14 +71,12 @@ export default function Header({
                   background: isLive ? 'var(--neon-green)' : 'var(--neon-gold)',
                   boxShadow: `0 0 8px ${isLive ? 'var(--neon-green)' : 'var(--neon-gold)'}`
                 }} />
-                {selectedGame === 'Aviator' ? (isLive ? 'LIVE RADAR' : 'PROVABLY FAIR') : (isLive ? 'LIVE FEED' : 'SIMULATION')}
+                {isLive ? 'LIVE FEED' : 'SIMULATION'}
               </span>
             </div>
 
             <p style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '2px' }}>
-              {selectedGame === 'Aviator'
-                ? (isHi ? 'क्रिप्टोग्राफिक क्रैश मल्टीप्लायर प्रोबेबिलिटी एवं ऑटो-कैशआउट ऑप्टिमाइज़र' : 'Cryptographic Crash Multiplier Probability & Auto-Cashout Optimizer')
-                : (isHi ? '30 सेकंड ऑड-ईवन सटीक पैटर्न एनालिसिस और क्वांट प्रेडिक्शन' : '30-Second Odd/Even Pattern Analytics & Quantitative Predictor')}
+              {isHi ? 'BIG / SMALL एवं 0–9 संख्या प्रेडिक्शन (फुल-डेटा स्व-लर्निंग)' : 'BIG / SMALL & 0–9 Numbers Quantitative Predictor'}
             </p>
           </div>
         </div>
@@ -95,7 +90,7 @@ export default function Header({
           border: '1px solid var(--border-subtle)',
           gap: '4px'
         }}>
-          {Object.values(GAME_MODES).map((g) => {
+          {winGoModes.map((g) => {
             const isSelected = selectedGame === g.id;
             return (
               <button
@@ -180,18 +175,10 @@ export default function Header({
             <PlusCircle size={15} />
             <span>{isHi ? 'मैन्युअल' : 'Add'}</span>
           </button>
-
-          {/* Martingale Calculator */}
-          <button
-            onClick={onOpenCalculator}
-            className="btn-primary"
-            style={{ padding: '8px 14px', fontSize: '0.82rem' }}
-          >
-            <Calculator size={15} />
-            <span>{isHi ? 'मार्टिंगेल' : '3X Plan'}</span>
-          </button>
         </div>
       </div>
     </header>
   );
 }
+
+export default React.memo(Header);

@@ -1,79 +1,95 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Activity, Flame, Snowflake } from 'lucide-react';
 import { classifyNumber } from '../utils/engine';
+
+const MAX_ROADMAP_DOM_DRAWS = 180;
 
 function TrendRoadmap({ historyList, language, targetType = 'bigSmall' }) {
   const isHi = language === 'hi';
   const [activeTab, setActiveTab] = useState('bigroad'); // 'bigroad', 'bead', 'frequency'
 
-  if (!historyList || historyList.length === 0) {
+  const isBS = targetType === 'bigSmall';
+
+  const metrics = useMemo(() => {
+    if (!historyList || historyList.length === 0) return null;
+    const targetField = isBS ? 'bigSmall' : 'oddEven';
+
+    // Cap visual Big Road / Bead DOM grids to latest 180 draws while computing full-history stats
+    const recentDesc = historyList.slice(0, MAX_ROADMAP_DOM_DRAWS);
+    const classifiedChronological = [...recentDesc].reverse().map(item => ({
+      ...classifyNumber(item.number),
+      issueNumber: item.issueNumber
+    }));
+
+    const bigRoadColumns = [];
+    let currentCol = [];
+    let currentVal = null;
+
+    for (const item of classifiedChronological) {
+      const val = item[targetField];
+      if (currentVal === null) {
+        currentVal = val;
+        currentCol.push(item);
+      } else if (val === currentVal) {
+        currentCol.push(item);
+      } else {
+        bigRoadColumns.push(currentCol);
+        currentVal = val;
+        currentCol = [item];
+      }
+    }
+    if (currentCol.length > 0) bigRoadColumns.push(currentCol);
+
+    const numberCounts = Array(10).fill(0);
+    const omissions = Array(10).fill(historyList.length);
+    let foundOmissions = 0;
+    let firstCount = 0;
+
+    for (let i = 0; i < historyList.length; i++) {
+      const rawNum = historyList[i].number;
+      const n = parseInt(rawNum, 10);
+      if (!isNaN(n) && n >= 0 && n <= 9) {
+        numberCounts[n]++;
+        if (foundOmissions < 10 && omissions[n] === historyList.length) {
+          omissions[n] = i;
+          foundOmissions++;
+        }
+        if (isBS ? n >= 5 : n % 2 !== 0) firstCount++;
+      }
+    }
+
+    const secondCount = historyList.length - firstCount;
+    const firstPercent = Math.round((firstCount / historyList.length) * 100);
+    return {
+      classifiedChronological,
+      bigRoadColumns,
+      numberCounts,
+      omissions,
+      maxCount: Math.max(...numberCounts, 1),
+      minCount: Math.min(...numberCounts),
+      firstCount,
+      secondCount,
+      firstPercent,
+      secondPercent: 100 - firstPercent
+    };
+  }, [historyList, isBS]);
+
+  if (!metrics) {
     return null;
   }
 
-  const isBS = targetType === 'bigSmall';
-  const targetField = isBS ? 'bigSmall' : 'oddEven';
-
-  // Convert history items (chronological: oldest to newest for roadmaps)
-  const chronological = [...historyList].reverse();
-  const classifiedChronological = chronological.map(item => ({
-    ...classifyNumber(item.number),
-    issueNumber: item.issueNumber
-  }));
-
-  // Build Big Road (大路) matrix based on targetField:
-  const bigRoadColumns = [];
-  let currentCol = [];
-  let currentVal = null;
-
-  classifiedChronological.forEach(item => {
-    const val = item[targetField];
-    if (currentVal === null) {
-      currentVal = val;
-      currentCol.push(item);
-    } else if (val === currentVal) {
-      currentCol.push(item);
-    } else {
-      bigRoadColumns.push(currentCol);
-      currentVal = val;
-      currentCol = [item];
-    }
-  });
-  if (currentCol.length > 0) {
-    bigRoadColumns.push(currentCol);
-  }
-
-  // Hot & Cold Number Frequency & Omission Gaps over sample
-  const numberCounts = Array(10).fill(0);
-  const omissions = Array(10).fill(historyList.length);
-
-  for (let d = 0; d < 10; d++) {
-    for (let i = 0; i < historyList.length; i++) {
-      const n = parseInt(historyList[i].number, 10);
-      if (n === d) {
-        omissions[d] = i;
-        break;
-      }
-    }
-  }
-
-  historyList.forEach(item => {
-    const n = parseInt(item.number, 10);
-    if (!isNaN(n) && n >= 0 && n <= 9) {
-      numberCounts[n]++;
-    }
-  });
-
-  const maxCount = Math.max(...numberCounts, 1);
-  const minCount = Math.min(...numberCounts);
-
-  // Distribution counts
-  const firstCount = historyList.filter(i => {
-    const c = classifyNumber(i.number);
-    return isBS ? c.bigSmall === 'BIG' : c.oddEven === 'ODD';
-  }).length;
-  const secondCount = historyList.length - firstCount;
-  const firstPercent = Math.round((firstCount / historyList.length) * 100);
-  const secondPercent = 100 - firstPercent;
+  const {
+    classifiedChronological,
+    bigRoadColumns,
+    numberCounts,
+    omissions,
+    maxCount,
+    minCount,
+    firstCount,
+    secondCount,
+    firstPercent,
+    secondPercent
+  } = metrics;
 
   const firstLabel = isBS ? (isHi ? 'बड़ा (BIG 5-9)' : 'BIG (5-9)') : (isHi ? 'विषम (ODD)' : 'ODD');
   const secondLabel = isBS ? (isHi ? 'छोटा (SMALL 0-4)' : 'SMALL (0-4)') : (isHi ? 'सम (EVEN)' : 'EVEN');

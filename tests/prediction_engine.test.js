@@ -23,6 +23,8 @@ import {
   classifyNumber,
   generatePrediction,
   evaluateHistoryPerformance,
+  evaluateHistoryPerformanceAsync,
+  isContiguousIssueDesc,
   getMartingalePlan,
   getLearnedWeights,
   updateLearningFromOutcome,
@@ -1350,6 +1352,43 @@ async function runTestSuite() {
     const histReport = analyzeFullHistoricalDataset(gapSplitSample);
     assert.strictEqual(histReport.patterns.totalTransitions, 4, 'Only the 4 genuinely contiguous transitions should count (not 5)');
     assert.strictEqual(histReport.patterns.bsFlipPercent, 0, 'Cross-gap BIG->SMALL boundary must NOT register as a false flip');
+  });
+
+  console.log('\n📌 GROUP 34: Non-Blocking Async Evaluator, Zero-Alloc Contiguous Helpers & Safe Segment Cache');
+  await itAsync('evaluateHistoryPerformanceAsync matches synchronous output and respects cancellation + cache safety', async () => {
+    const testHist = Array.from({ length: 40 }, (_, i) => ({
+      issueNumber: (20261216100050100n - BigInt(i)).toString(),
+      number: String((i * 7 + 3) % 10)
+    }));
+    const perfSync = evaluateHistoryPerformance(testHist, 'all', 'bigSmall', null, 25);
+    const perfAsync = await evaluateHistoryPerformanceAsync(testHist, 'all', 'bigSmall', null, 25, { chunkBudgetMs: 1 });
+    assert.strictEqual(perfAsync.winRate, perfSync.winRate, 'Async winRate must match sync');
+    assert.strictEqual(perfAsync.totalWins, perfSync.totalWins, 'Async wins must match sync');
+    assert.strictEqual(perfAsync.totalLosses, perfSync.totalLosses, 'Async losses must match sync');
+    assert.strictEqual(perfAsync.brierScore, perfSync.brierScore, 'Async brierScore must match sync');
+    assert.strictEqual(perfAsync.logs.length, perfSync.logs.length, 'Async logs count must match sync');
+
+    // Cancellation stops evaluation early without throwing
+    let steps = 0;
+    const cancelledPerf = await evaluateHistoryPerformanceAsync(testHist, 'all', 'bigSmall', null, 25, {
+      chunkBudgetMs: 0,
+      shouldCancel: () => (++steps) >= 2
+    });
+    assert.strictEqual(cancelledPerf, null, 'Cancelled async run must return null cleanly');
+
+    // Contiguous check covers normal, midnight rollover, and cross-gap
+    assert.strictEqual(isContiguousIssueDesc('20261216100051448', '20261216100051447'), true);
+    assert.strictEqual(isContiguousIssueDesc('20261216100051448', '20261216100051446'), false);
+    assert.strictEqual(isContiguousIssueDesc('20261216100050001', '20261215100052880'), false, 'Same-day idx 1 minus cross-day 2880 is not 1n integer difference');
+
+    // WeakMap segment cache handles in-place unshift invalidation cleanly
+    const mutable = [
+      { issueNumber: '20261216100050010', number: '4' },
+      { issueNumber: '20261216100050009', number: '8' }
+    ];
+    assert.strictEqual(splitContiguousSegments(mutable)[0].length, 2);
+    mutable.unshift({ issueNumber: '20261216100050011', number: '6' });
+    assert.strictEqual(splitContiguousSegments(mutable)[0].length, 3, 'Cache must invalidate on in-place array growth');
   });
 
   console.log('\n======================================================');
