@@ -274,9 +274,9 @@ export default function App() {
           return activeCleanList;
         });
 
-        if (isManualRefresh) {
+          if (isManualRefresh) {
           fetchServerLearningState().then(res => {
-            if (res?.success && res.weights && res.weights.engineVersion === 'v9.1-drift-selfopt') {
+            if (res?.success && res.weights && res.weights.engineVersion === 'v10-fulldata-selfopt') {
               const localW = getLearnedWeights();
               if ((res.weights.learningRounds || 0) >= (localW?.learningRounds || 0)) {
                 saveLearnedWeights(res.weights);
@@ -409,7 +409,7 @@ export default function App() {
           setLearnedWeights(prev => {
             const prevRounds = prev?.learningRounds || 0;
             const srvRounds = settleRes.learnedWeights.learningRounds || 0;
-            if (settleRes.learnedWeights.engineVersion === 'v9.1-drift-selfopt' && (srvRounds >= prevRounds || settleRes.alreadyTrained)) {
+            if (settleRes.learnedWeights.engineVersion === 'v10-fulldata-selfopt' && (srvRounds >= prevRounds || settleRes.alreadyTrained)) {
               saveLearnedWeights(settleRes.learnedWeights);
               if (Array.isArray(settleRes.matrix)) saveBayesianTransitionMatrix(settleRes.matrix);
               return { ...settleRes.learnedWeights };
@@ -442,8 +442,8 @@ export default function App() {
       const localW = getLearnedWeights();
       const srvRounds = res.weights.learningRounds || 0;
       const locRounds = localW?.learningRounds || 0;
-      const isV8Server = res.weights.engineVersion === 'v9.1-drift-selfopt';
-      if (isV8Server && (srvRounds >= locRounds || localW?.engineVersion !== 'v9.1-drift-selfopt' || !(localW?.recentLearningReceipts?.length))) {
+      const isV8Server = res.weights.engineVersion === 'v10-fulldata-selfopt';
+      if (isV8Server && (srvRounds >= locRounds || localW?.engineVersion !== 'v10-fulldata-selfopt' || !(localW?.recentLearningReceipts?.length))) {
         const mergedWeights = {
           ...localW,
           ...res.weights,

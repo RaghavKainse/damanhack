@@ -1148,7 +1148,7 @@ async function runTestSuite() {
       timestamp: 1797400000000 - idx * 30000
     }));
     const warmed = warmupInMemoryLearning(warmHist, 'all');
-    assert.strictEqual(warmed.engineVersion, 'v9.1-drift-selfopt');
+    assert.strictEqual(warmed.engineVersion, 'v10-fulldata-selfopt');
     assert(warmed.learningRounds > 0, 'RAM warmup must calibrate learningRounds > 0');
     assert(warmed.recentLearningReceipts.length > 0, 'RAM warmup must produce in-memory receipts');
     assert(
@@ -1168,7 +1168,7 @@ async function runTestSuite() {
       number: String(num)
     }));
     const resOeAlt4 = generateCalibratedPrediction(oeAlt4Hist, 'oddEven', warmed, { alwaysPredict: true });
-    assert.strictEqual(resOeAlt4.selectedModel, 'DeepContiguousEnsemble_EveryRound_v9_1');
+    assert.strictEqual(resOeAlt4.selectedModel, 'DeepContiguousEnsemble_EveryRound_v10');
     assert.strictEqual(resOeAlt4.algorithmInsight.chopShieldActive, true, 'OE StrictAlt34 must activate ChopShield on pingPongLen === 4');
 
     // 6-step OE alternation at head: [7(O), 2(E), 9(O), 4(E), 5(O), 0(E), 2(E), ...] => pingPongLen === 6 (>4)
@@ -1306,6 +1306,50 @@ async function runTestSuite() {
     const dPred = generateCalibratedPrediction(digitHist, 'bigSmall', w, { alwaysPredict: true });
     const digitZero = dPred.digitForecast.numberProbabilities.find(d => d.number === 0);
     assert(digitZero.prob < 12.0, `Omitted digit 0 must NOT suffer extreme gambler-fallacy spike (got ${digitZero.prob}%)`);
+  });
+
+  // =========================================================================
+  // TEST GROUP 33: ZERO-TRUNCATION FULL-DATA PRE-PREDICTION SCAN & CONTIGUOUS AUDIT
+  // =========================================================================
+  console.log('\n📌 GROUP 33: Zero-Truncation Full-Data Pre-Prediction CTW Scan & Contiguous Analytics');
+
+  await itAsync('Scans 100% of 1,600+ multi-segment draws before predicting, applies CTW 1-4 cleanly, and isolates historical gaps', async () => {
+    resetLearnedWeights();
+    // 1,600 draws split into two distinct contiguous 800-draw segments (prevents any 350/400/800/1200 cap)
+    const bigMultiHist = [];
+    for (let i = 0; i < 800; i++) {
+      bigMultiHist.push({ issueNumber: (20261216100051800n - BigInt(i)).toString(), number: String((i % 10)) });
+    }
+    for (let i = 0; i < 800; i++) {
+      bigMultiHist.push({ issueNumber: (20261214100050800n - BigInt(i)).toString(), number: String(((i * 3) % 10)) });
+    }
+
+    const wFull = warmupInMemoryLearning(bigMultiHist, 'all');
+    const predBS = generateCalibratedPrediction(bigMultiHist, 'bigSmall', wFull, { alwaysPredict: true });
+    assert.strictEqual(predBS.selectedModel, 'DeepContiguousEnsemble_EveryRound_v10');
+    assert.strictEqual(predBS.algorithmInsight.totalDrawsScanned, 1600, 'analyzeAlgorithmState must scan all 1,600 draws without 350/400 truncation');
+    assert.strictEqual(predBS.algorithmInsight.segmentsFound, 2, 'Must detect both separated contiguous segments across full history');
+    assert.strictEqual(predBS.algorithmInsight.fullDataScan.totalDrawsScanned, 1600);
+    assert.strictEqual(predBS.algorithmInsight.fullDataScan.segmentsScanned, 2);
+    assert.strictEqual(predBS.algorithmInsight.fullDataScan.transitionsAnalyzed, 1598);
+    assert.strictEqual(predBS.algorithmInsight.fullDataScan.ctwApplied, true, 'BS must apply Full-History CTW 1-4 scan blend');
+
+    const predOE = generateCalibratedPrediction(bigMultiHist, 'oddEven', wFull, { alwaysPredict: true });
+    assert.strictEqual(predOE.algorithmInsight.fullDataScan.totalDrawsScanned, 1600);
+    assert.strictEqual(predOE.algorithmInsight.fullDataScan.ctwApplied, false, 'OE keeps full scan telemetry without diluting optimal OE ensemble');
+
+    // Contiguous gap check in analyzeFullHistoricalDataset: two separated constant runs [7,7,7] and [2,2,2] must show 0 cross-gap flips
+    const gapSplitSample = [
+      { issueNumber: '20261216100050003', number: '7' },
+      { issueNumber: '20261216100050002', number: '7' },
+      { issueNumber: '20261216100050001', number: '7' },
+      { issueNumber: '20261215100050003', number: '2' },
+      { issueNumber: '20261215100050002', number: '2' },
+      { issueNumber: '20261215100050001', number: '2' }
+    ];
+    const histReport = analyzeFullHistoricalDataset(gapSplitSample);
+    assert.strictEqual(histReport.patterns.totalTransitions, 4, 'Only the 4 genuinely contiguous transitions should count (not 5)');
+    assert.strictEqual(histReport.patterns.bsFlipPercent, 0, 'Cross-gap BIG->SMALL boundary must NOT register as a false flip');
   });
 
   console.log('\n======================================================');

@@ -44,7 +44,8 @@ export {
   optimizeEnsembleWalkForward,
   shrinkSignalProbA,
   extractCausal7Features,
-  predictCausal7Probability
+  predictCausal7Probability,
+  computeFullDatasetCTWAndScan
 } from './statisticalEngine.js';
 
 import {
@@ -181,7 +182,7 @@ function createEmptyDriftState() {
 }
 
 const DEFAULT_LEARNED_WEIGHTS = {
-  engineVersion: 'v9.1-drift-selfopt',
+  engineVersion: 'v10-fulldata-selfopt',
   activeField: 'bigSmall',
   ...MODEL_BASE_PRIORS,
   weightsByField: {
@@ -272,8 +273,8 @@ function cloneDriftState(src) {
 
 function normalizeLoadedWeights(raw) {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_LEARNED_WEIGHTS };
-  // Migrate pre-v9.1 weights onto clean v9.1 drift-adaptive deep regime-EB priors in RAM
-  if (raw.engineVersion !== 'v9.1-drift-selfopt') {
+  // Migrate pre-v10 weights onto full-dataset zero-truncation Regime-EB + CTW priors in RAM
+  if (raw.engineVersion !== 'v10-fulldata-selfopt') {
     return {
       ...DEFAULT_LEARNED_WEIGHTS,
       weightsByField: {
@@ -832,7 +833,7 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
 }
 
 export function needsInMemoryWarmup(w, availableHistoryLen = 0) {
-  if (!w || w.engineVersion !== 'v9.1-drift-selfopt' || !(w.learningRounds > 0)) return true;
+  if (!w || w.engineVersion !== 'v10-fulldata-selfopt' || !(w.learningRounds > 0)) return true;
   const bsTot = Object.values(w.regimePerformanceByField?.bigSmall || {}).reduce((s, x) => s + (x?.total || 0), 0);
   const oeTot = Object.values(w.regimePerformanceByField?.oddEven || {}).reduce((s, x) => s + (x?.total || 0), 0);
   if (bsTot === 0 || oeTot === 0) return true;
@@ -1284,7 +1285,7 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
   for (const draw of catchupBatch) {
     const drawIdx = chronological.findIndex(x => x.issueNumber === draw.issueNumber);
     if (drawIdx < 4) continue;
-    const pastSlice = chronological.slice(Math.max(0, drawIdx - 320), drawIdx).reverse();
+    const pastSlice = chronological.slice(0, drawIdx).reverse();
     const pred = generatePrediction(pastSlice, mode, resolvedField, weights);
     weights = updateLearningFromOutcome(pred, draw);
   }
@@ -1685,7 +1686,7 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     entropy, agreementCount, numActive, signals, algorithmInsight
   } = deep;
 
-  const activeContig = splitContiguousSegments(historyList, 120)[0] || historyList.slice(0, 50);
+  const activeContig = splitContiguousSegments(historyList)[0] || historyList;
   const analysis = analyzeFieldPatterns(activeContig, field);
   const streak = analysis.currentStreak;
   const rawDeltaPct = Math.round(rawDelta * 1000) / 10;
@@ -1771,19 +1772,22 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
   const currentIssue = historyList[0]?.issueNumber || '';
   const crowdExposure = crowdLiquidity || calculateCrowdLiquidityExposure(historyList, field, fullDayDynamics, currentIssue);
   const contigDepth = algorithmInsight.contiguousCount || activeContig.length;
+  const scannedTotal = algorithmInsight.fullDataScan?.totalDrawsScanned || historyList.length;
+  const segmentsTotal = algorithmInsight.fullDataScan?.segmentsScanned || algorithmInsight.segmentsFound || 1;
+  const computeMsTag = algorithmInsight.fullDataScan?.computeMs ? `${algorithmInsight.fullDataScan.computeMs}ms` : 'live';
   const trainedRounds = learnedW.dailyRoundsTrained || learnedW.learningRounds || 0;
   const topLeader = algorithmInsight.modelLeaderboard?.[0];
   const leaderNote = topLeader ? ` | शीर्ष लाइव मॉडल: ${topLeader.model} (${topLeader.winRate}%)` : '';
 
   let finalReason = '';
   if (action === 'NO_CLEAR_SIGNAL') {
-    finalReason = `⚖️ [शील्ड सुरक्षा सक्रिय] सांख्यिकीय साक्ष्य अपर्याप्त (सहमति: ${agreementCount}/${numActive}, एज: +${rawDeltaPct}%, EV: ${expectedValue >= 0 ? '+' : ''}${expectedValue}% | 50/50 कॉइनफ्लिप से सुरक्षा)।`;
+    finalReason = `⚖️ [शील्ड सुरक्षा सक्रिय] पूर्ण ${scannedTotal} ड्रा स्कैन पर सांख्यिकीय साक्ष्य अपर्याप्त (सहमति: ${agreementCount}/${numActive}, एज: +${rawDeltaPct}%, EV: ${expectedValue >= 0 ? '+' : ''}${expectedValue}% | 50/50 कॉइनफ्लिप से सुरक्षा)।`;
   } else if (shieldAlert) {
-    finalReason = `${shieldAlert} [${contigDepth} निरंतर ड्रा विश्लेषण: ${agreementCount}/${numActive} सहमति -> ${prediction}${leaderNote}]`;
+    finalReason = `${shieldAlert} [पूर्ण ${scannedTotal} ड्रा / ${segmentsTotal} सेगमेंट (${contigDepth} निरंतर, ${computeMsTag}): ${agreementCount}/${numActive} सहमति -> ${prediction}${leaderNote}]`;
   } else if (isLowDeltaNoise) {
-    finalReason = `⚖️ [कॉइनफ्लिप समता चेतावनी | एज: +${rawDeltaPct}%] ${contigDepth} निरंतर राउंड्स स्कैन: ${prediction} हल्का झुकाव (${agreementCount}/${numActive} मॉडल)${leaderNote}। जोखिम सीमित रखें।`;
+    finalReason = `⚖️ [कॉइनफ्लिप समता चेतावनी | एज: +${rawDeltaPct}%] पूर्ण ${scannedTotal} ड्रा विश्लेषण (${contigDepth} निरंतर, ${computeMsTag}): ${prediction} हल्का झुकाव (${agreementCount}/${numActive} मॉडल)${leaderNote}। जोखिम सीमित रखें।`;
   } else {
-    finalReason = `📊 ${contigDepth} निरंतर राउंड्स डीप विश्लेषण: ${agreementCount}/${numActive} मॉडल्स द्वारा ${prediction} की पुष्टि (${algorithmInsight.regimeLabelHi || algorithmInsight.regimeTag})${leaderNote} [प्रशिक्षित: ${trainedRounds} ड्रा]।`;
+    finalReason = `📊 पूर्ण ${scannedTotal} ड्रा (${segmentsTotal} सेगमेंट, ${computeMsTag}) डीप विश्लेषण: ${agreementCount}/${numActive} मॉडल्स द्वारा ${prediction} की पुष्टि (${algorithmInsight.regimeLabelHi || algorithmInsight.regimeTag})${leaderNote} [प्रशिक्षित: ${trainedRounds} ड्रा]।`;
   }
 
   return {

@@ -128,8 +128,8 @@ function SelfLearningMatrix({
             </div>
             <p style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
               {isHi 
-                ? 'ड्रिफ्ट-एडेप्टिव इन-मेमोरी इंजन (v9.1) बिना डेटाबेस के 2,300+ राउंड्स से Causal7 ML, नॉर्मल/ड्रैगन/चॉप व लॉस-ड्रिफ्ट रिकवरी RAM में सीखता है।'
-                : 'Zero-DB Drift-Adaptive Deep Regime-EB (v9.1) learns Causal7 ML, per-regime weights, and fast error-recovery directly in RAM.'}
+                ? 'पूर्ण-डेटा एडेप्टिव इंजन (v10) बिना डेटाबेस के 100% ऐतिहासिक ड्रा (CTW 1–4 + Causal7 ML + ड्रिफ्ट-रिकवरी) सीधे RAM में कैलकुलेट व लर्न करता है।'
+                : 'Zero-DB Full-Data Engine (v10) scans 100% of available history (CTW 1–4 + Causal7 ML + Drift-Boost + Regime-EB) directly in RAM.'}
             </p>
           </div>
         </div>

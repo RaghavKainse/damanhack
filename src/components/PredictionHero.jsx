@@ -712,6 +712,21 @@ function PredictionHero({
                     {isHi ? '🧠 इस राउंड का डीप एल्गोरिदम विश्लेषण:' : '🧠 Deep Pre-Prediction Analysis:'}
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    {predictionData.algorithmInsight.fullDataScan && (
+                      <span className="font-mono" style={{
+                        background: 'rgba(56, 189, 248, 0.14)',
+                        color: '#7dd3fc',
+                        border: '1px solid rgba(56, 189, 248, 0.35)',
+                        padding: '1px 6px',
+                        borderRadius: '5px',
+                        fontSize: '0.66rem',
+                        fontWeight: 800
+                      }}>
+                        {isHi
+                          ? `🔍 पूर्ण स्कैन: ${predictionData.algorithmInsight.fullDataScan.totalDrawsScanned} ड्रा (${predictionData.algorithmInsight.fullDataScan.computeMs}ms)`
+                          : `🔍 Full Scan: ${predictionData.algorithmInsight.fullDataScan.totalDrawsScanned}r / ${predictionData.algorithmInsight.fullDataScan.segmentsScanned}seg (${predictionData.algorithmInsight.fullDataScan.computeMs}ms)`}
+                      </span>
+                    )}
                     {typeof predictionData.algorithmInsight.contiguousCount === 'number' && (
                       <span className="font-mono" style={{
                         background: predictionData.algorithmInsight.hasRecentGap ? 'rgba(251, 133, 0, 0.18)' : 'rgba(0, 245, 155, 0.12)',
@@ -773,6 +788,23 @@ function PredictionHero({
                     {isHi
                       ? '🏓 पिंग-पोंग चॉप शील्ड सक्रिय: तेज़ अदला-बदली तरंग में स्लो ट्रेंड मॉडल्स शांत किए गए हैं (ML + मार्कोव प्राथमिकता)।'
                       : '🏓 Ping-Pong Chop Shield Active: Trend-chasing models damped (0.35x-0.50x) while ML, Markov, and 2-Gram lead alternation.'}
+                  </div>
+                )}
+
+                {predictionData.algorithmInsight.driftRecoveryActive && (
+                  <div style={{
+                    marginTop: '6px',
+                    padding: '5px 9px',
+                    borderRadius: '6px',
+                    background: 'rgba(245, 158, 11, 0.14)',
+                    border: '1px solid rgba(245, 158, 11, 0.38)',
+                    color: '#fbbf24',
+                    fontSize: '0.69rem',
+                    fontWeight: 800
+                  }}>
+                    {isHi
+                      ? `⚡ ड्रिफ्ट-बूस्ट स्व-सुधार (${predictionData.algorithmInsight.consecLossBefore || 0}L): तेज़ शॉर्ट-हॉरिज़न विनर्स पर वेट शिफ्ट सक्रिय है।`
+                      : `⚡ Drift-Boost Recovery (${predictionData.algorithmInsight.consecLossBefore || 0}L): Pivoted live weight smoothly onto recent winning specialists.`}
                   </div>
                 )}
 

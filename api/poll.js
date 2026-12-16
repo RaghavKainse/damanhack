@@ -65,7 +65,7 @@ export default async function handler(req, res) {
     }
 
     let newlyCommitted = 0;
-    let runningHistory = await storage.getHistory(3000, 0, gameCode);
+    let runningHistory = await storage.getHistory(25000, 0, gameCode);
     const bootWeights = getLearnedWeights();
     if (runningHistory.length >= 20 && needsInMemoryWarmup(bootWeights, runningHistory.length)) {
       const warmed = warmupInMemoryLearning(runningHistory, 'all');
