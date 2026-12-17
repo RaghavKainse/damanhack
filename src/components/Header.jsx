@@ -2,7 +2,6 @@ import React from 'react';
 import {
   PlusCircle,
   RefreshCw,
-  Globe,
   Sparkles,
   Moon,
   Sun
@@ -15,13 +14,10 @@ function Header({
   isLive,
   theme = 'light',
   onToggleTheme,
-  language,
-  onToggleLanguage,
   onOpenManual,
   onRefresh,
   isRefreshing
 }) {
-  const isHi = language === 'hi';
   const isDark = theme === 'dark';
   const winGoModes = Object.values(GAME_MODES).filter(g => g.id !== 'Aviator');
 
@@ -106,11 +102,11 @@ function Header({
           })}
         </div>
 
-        {/* Right: Refresh, White/Night Toggle, Lang & Add */}
+        {/* Right: Refresh, White/Night Toggle & Add */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <button
             onClick={onRefresh}
-            title={isHi ? 'ताज़ा करें' : 'Refresh Data'}
+            title="Refresh Data"
             className="btn-secondary"
             style={{ padding: '7px 10px', fontSize: '0.8rem' }}
           >
@@ -119,7 +115,7 @@ function Header({
 
           <button
             onClick={onToggleTheme}
-            title={isDark ? (isHi ? 'व्हाइट मोड' : 'White Mode') : (isHi ? 'नाइट मोड' : 'Night Mode')}
+            title={isDark ? 'Switch to Light Mode' : 'Switch to Night Mode'}
             className="btn-secondary"
             style={{
               padding: '7px 11px',
@@ -130,18 +126,8 @@ function Header({
           >
             {isDark ? <Sun size={14} /> : <Moon size={14} />}
             <span style={{ fontWeight: 700 }}>
-              {isDark ? (isHi ? 'व्हाइट' : 'Light') : (isHi ? 'नाइट' : 'Night')}
+              {isDark ? 'Light' : 'Night'}
             </span>
-          </button>
-
-          <button
-            onClick={onToggleLanguage}
-            title="Switch Language"
-            className="btn-secondary"
-            style={{ padding: '7px 11px', fontSize: '0.8rem', gap: '5px' }}
-          >
-            <Globe size={14} />
-            <span style={{ fontWeight: 700 }}>{isHi ? 'EN' : 'हिन्दी'}</span>
           </button>
 
           <button
@@ -150,7 +136,7 @@ function Header({
             style={{ padding: '7px 11px', fontSize: '0.8rem', gap: '5px' }}
           >
             <PlusCircle size={14} />
-            <span>{isHi ? 'जोड़ें' : 'Add'}</span>
+            <span>Add</span>
           </button>
         </div>
       </div>

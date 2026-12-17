@@ -41,10 +41,8 @@ function HistoryTable({
   historyList = [],
   liveAudits = [],
   targetType = 'bigSmall',
-  language,
   heroSidebar = false
 }) {
-  const isHi = language === 'hi';
   const [sourceTab, setSourceTab] = useState('WALK_FORWARD'); // 'WALK_FORWARD' | 'LIVE' | 'DRAWS'
   const [filterType, setFilterType] = useState('ALL'); // 'ALL', 'WINS', 'LOSSES', 'EXACT', 'BIG', 'SMALL', 'ODD', 'EVEN'
   const [searchQuery, setSearchQuery] = useState('');
@@ -191,7 +189,7 @@ function HistoryTable({
         marginBottom: '10px'
       }}>
         <h3 className="font-heading" style={{ fontSize: heroSidebar ? '0.96rem' : '1.05rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-          {isHi ? 'लाइव हिस्ट्री' : 'ROUND HISTORY'}
+          ROUND HISTORY
         </h3>
 
         {/* Source Toggle + Search + CSV */}
@@ -212,7 +210,7 @@ function HistoryTable({
                   cursor: 'pointer'
                 }}
               >
-                {isHi ? `ऑडिट (${historyLogs.length})` : `Audit (${historyLogs.length})`}
+                {`Audit (${historyLogs.length})`}
               </button>
               {liveDrawsFallbackRows.length > 0 && (
                 <button
@@ -229,7 +227,7 @@ function HistoryTable({
                     cursor: 'pointer'
                   }}
                 >
-                  {isHi ? `लाइव (${liveDrawsFallbackRows.length})` : `Draws (${liveDrawsFallbackRows.length})`}
+                  {`Draws (${liveDrawsFallbackRows.length})`}
                 </button>
               )}
               {normalizedLiveRows.length > 0 && (
@@ -247,7 +245,7 @@ function HistoryTable({
                     cursor: 'pointer'
                   }}
                 >
-                  {isHi ? `सेव्ड (${normalizedLiveRows.length})` : `Saved (${normalizedLiveRows.length})`}
+                  {`Saved (${normalizedLiveRows.length})`}
                 </button>
               )}
             </div>
@@ -262,7 +260,7 @@ function HistoryTable({
             <Search size={13} color="var(--text-muted)" style={{ position: 'absolute', left: '9px' }} />
             <input
               type="text"
-              placeholder={isHi ? 'पीरियड...' : 'Period...'}
+              placeholder="Period..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
@@ -314,7 +312,7 @@ function HistoryTable({
           alignItems: 'center',
           gap: '4px'
         }}>
-          <CheckCircle size={12} /> {isHi ? `जीत: ${totalWins}` : `Win: ${totalWins}`}
+          <CheckCircle size={12} /> {`Win: ${totalWins}`}
         </span>
 
         <span style={{
@@ -329,7 +327,7 @@ function HistoryTable({
           alignItems: 'center',
           gap: '4px'
         }}>
-          <XCircle size={12} /> {isHi ? `हार: ${totalLosses}` : `Loss: ${totalLosses}`}
+          <XCircle size={12} /> {`Loss: ${totalLosses}`}
         </span>
 
         <span style={{
@@ -382,10 +380,10 @@ function HistoryTable({
       }}>
         <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', flexWrap: 'wrap' }}>
           {[
-            { id: 'ALL', label: isHi ? 'सभी' : 'All' },
-            { id: 'WINS', label: isHi ? 'जीत' : 'Wins' },
-            { id: 'LOSSES', label: isHi ? 'हार' : 'Loss' },
-            { id: 'EXACT', label: isHi ? 'अंक #' : '#Hit' },
+            { id: 'ALL', label: 'All' },
+            { id: 'WINS', label: 'Wins' },
+            { id: 'LOSSES', label: 'Loss' },
+            { id: 'EXACT', label: '#Hit' },
             { id: 'BIG', label: 'BIG' },
             { id: 'SMALL', label: 'SMALL' }
           ].map(tab => (
@@ -426,7 +424,7 @@ function HistoryTable({
                 cursor: 'pointer'
               }}
             >
-              {ps === 'ALL' ? (isHi ? 'सब' : 'All') : `${ps}`}
+              {ps === 'ALL' ? 'All' : `${ps}`}
             </button>
           ))}
         </div>
@@ -456,13 +454,13 @@ function HistoryTable({
               textTransform: 'uppercase',
               letterSpacing: '0.4px'
             }}>
-              <th style={{ padding: heroSidebar ? '8px 8px' : '10px 12px' }}>{isHi ? 'पीरियड' : 'Period'}</th>
-              <th style={{ padding: heroSidebar ? '8px 6px' : '10px 12px' }}>{isHi ? 'रिजल्ट' : 'Result #'}</th>
-              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'ओड/ईवन' : 'Odd / Even'}</th>}
-              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'साइज' : 'Size'}</th>}
-              <th style={{ padding: heroSidebar ? '8px 6px' : '10px 12px' }}>{isHi ? 'अनुमान' : 'Pred'}</th>
-              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'कॉन्फिडेंस' : 'Conf'}</th>}
-              <th style={{ padding: heroSidebar ? '8px 8px' : '10px 12px', textAlign: heroSidebar ? 'right' : 'left' }}>{isHi ? 'स्टेटस' : 'Status'}</th>
+              <th style={{ padding: heroSidebar ? '8px 8px' : '10px 12px' }}>Period</th>
+              <th style={{ padding: heroSidebar ? '8px 6px' : '10px 12px' }}>Result #</th>
+              {!heroSidebar && <th style={{ padding: '10px 12px' }}>Odd / Even</th>}
+              {!heroSidebar && <th style={{ padding: '10px 12px' }}>Size</th>}
+              <th style={{ padding: heroSidebar ? '8px 6px' : '10px 12px' }}>Pred</th>
+              {!heroSidebar && <th style={{ padding: '10px 12px' }}>Conf</th>}
+              <th style={{ padding: heroSidebar ? '8px 8px' : '10px 12px', textAlign: heroSidebar ? 'right' : 'left' }}>Status</th>
             </tr>
           </thead>
           <tbody>
@@ -649,14 +647,14 @@ function HistoryTable({
               className="btn-secondary"
               style={{ padding: '6px 18px', fontSize: '0.8rem' }}
             >
-              {isHi ? `और राउंड्स लोड करें (30 और दिखाएं) - कुल ${filtered.length}` : `Load More Rounds (+30) - ${filtered.length} total`}
+              {`Load More Rounds (+30) - ${filtered.length} total`}
             </button>
           </div>
         )}
 
         {filtered.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '30px', color: '#64748b' }}>
-            {isHi ? 'कोई मेल नहीं मिला' : 'No records match your criteria'}
+          <div style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
+            No records match your criteria
           </div>
         )}
       </div>

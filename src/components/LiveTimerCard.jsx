@@ -4,13 +4,10 @@ import { classifyNumber } from '../utils/engine';
 
 function LiveTimerCard({ 
   currentPeriod, 
-  nextPeriod, 
   remainingSeconds, 
   totalDuration = 30, 
-  lastResult, 
-  language 
+  lastResult
 }) {
-  const isHi = language === 'hi';
   const isLocked = remainingSeconds <= 5;
   const isResetting = remainingSeconds >= totalDuration - 1;
   const progressPercent = (remainingSeconds / totalDuration) * 100;
@@ -46,7 +43,7 @@ function LiveTimerCard({
               color: 'var(--text-secondary)',
               fontFamily: 'var(--font-mono)'
             }}>
-              {isHi ? 'पीरियड' : 'PERIOD'}
+              PERIOD
             </span>
             <span className="font-mono" style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-primary)' }}>
               {currentPeriod || '---'}
@@ -68,7 +65,7 @@ function LiveTimerCard({
                 fontSize: '0.78rem'
               }} className="pulse-badge">
                 <ShieldAlert size={15} />
-                <span>{isHi ? 'बेट लॉक' : 'LOCKED'}</span>
+                <span>LOCKED</span>
               </div>
             ) : (
               <div style={{
@@ -84,7 +81,7 @@ function LiveTimerCard({
                 fontSize: '0.78rem'
               }}>
                 <Zap size={15} />
-                <span>{isHi ? 'बेटिंग ओपन' : 'BETTING OPEN'}</span>
+                <span>BETTING OPEN</span>
               </div>
             )}
           </div>
@@ -158,7 +155,7 @@ function LiveTimerCard({
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <History size={12} /> {isHi ? 'पिछला रिजल्ट' : 'Last Result'}
+                <History size={12} /> Last Result
               </span>
               <span className="font-mono" style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
                 #{lastResult?.issueNumber?.slice(-4)}

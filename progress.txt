@@ -249,3 +249,10 @@
 - Files Touched: `progress.txt`, `src/App.jsx`, `src/components/Header.jsx`, `src/components/HistoryTable.jsx`, `src/components/LiveTimerCard.jsx`, `src/components/ManualModal.jsx`, `src/components/PredictionHero.jsx`, `src/index.css`
 - Verification: `npm test` passed (`41/41` `prediction_engine.test.js`, `6/6` `aviator_engine.test.js`, `walkforward_1000.js` `1000/1000` at `55.8%` / `558W 442L`, Golden Basket `370/1000 = 37.0%`, Exact VIP `143/1000 = 14.3%`, `0` contradictions, Mean Brier `0.2464`, `2.06 ms/round`), `npx oxlint` (`0` errors, `110` warnings across `106` files in `195ms`), and `npm run build` (`2225` modules built in `1.17s`, client JS `398.43 kB`, CSS `7.16 kB`).
 - Next Recommended Task: Reload `http://localhost:5173/` (`Ctrl+Shift+R`) and test the White / Night toggle in Header; push to `origin/main` when explicitly requested.
+
+## [2026-12-17 19:08:00] - Iteration #28: English-Only UI & Language Toggle Removal
+- Status: COMPLETED
+- Summary: Removed the bilingual Hindi/English toggle button and stripped all Hindi UI strings so the entire application renders strictly in crisp English (`App.jsx`, `Header.jsx`, `LiveTimerCard.jsx`, `PredictionHero.jsx`, `HistoryTable.jsx`, `ManualModal.jsx`).
+- Files Touched: `progress.txt`, `src/App.jsx`, `src/components/Header.jsx`, `src/components/HistoryTable.jsx`, `src/components/LiveTimerCard.jsx`, `src/components/ManualModal.jsx`, `src/components/PredictionHero.jsx`
+- Verification: `npm test` passed (`41/41` `prediction_engine.test.js`, `6/6` `aviator_engine.test.js`, `walkforward_1000.js` `1000/1000` at `56.4%` / `564W 436L`, Golden Basket `385/1000 = 38.5%`, Exact VIP `136/1000 = 13.6%`, `0` contradictions, Mean Brier `0.2464`, `1.73 ms/round`), `npx oxlint` (`0` errors, `109` warnings across `106` files in `151ms`), and `npm run build` (`2225` modules built in `1.19s`, client JS `395.62 kB`, CSS `7.16 kB`).
+- Next Recommended Task: Reload `http://localhost:5173/` (`Ctrl+Shift+R`) to verify English-only Light/Night UI; push to `origin/main` only when explicitly requested.

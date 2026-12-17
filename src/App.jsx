@@ -124,7 +124,6 @@ export default function App() {
   const [isLive, setIsLive] = useState(true);
   const [dataSource, setDataSource] = useState('Connecting to Daman...');
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [language, setLanguage] = useState('hi'); // Default Hindi per user request
   const [theme, setTheme] = useState(() => {
     if (typeof window === 'undefined') return 'light';
     try {
@@ -706,10 +705,6 @@ export default function App() {
     setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
-  const handleToggleLanguage = useCallback(() => {
-    setLanguage(prev => (prev === 'hi' ? 'en' : 'hi'));
-  }, []);
-
   const handleOpenManual = useCallback(() => setIsManualOpen(true), []);
   const handleRefresh = useCallback(() => loadData(true), [loadData]);
 
@@ -738,8 +733,6 @@ export default function App() {
         isLive={isLive}
         theme={theme}
         onToggleTheme={handleToggleTheme}
-        language={language}
-        onToggleLanguage={handleToggleLanguage}
         onOpenManual={handleOpenManual}
         onRefresh={handleRefresh}
         isRefreshing={isRefreshing}
@@ -752,7 +745,6 @@ export default function App() {
         remainingSeconds={remainingSeconds}
         totalDuration={totalDuration}
         lastResult={historyList[0]}
-        language={language}
       />
 
       {/* 2. Hero Prediction Showcase (BIG/SMALL + Numbers Left) + Live Round History & Audit (Right) */}
@@ -760,7 +752,6 @@ export default function App() {
         <PredictionHero
           predictionData={prediction}
           targetPeriod={currentPeriod}
-          language={language}
           predictionMode={predictionMode}
           onTogglePredictionMode={setPredictionMode}
         />
@@ -771,7 +762,6 @@ export default function App() {
           historyLogs={performance?.logs}
           liveAudits={liveAudits}
           targetType={targetType}
-          language={language}
         />
       </div>
 
@@ -780,21 +770,18 @@ export default function App() {
         onClose={() => setIsManualOpen(false)}
         onAddResult={handleAddManualResult}
         lastPeriod={currentPeriod}
-        language={language}
       />
 
       {/* Footer Disclaimer */}
       <footer style={{
         textAlign: 'center',
         padding: '14px 0 6px',
-        borderTop: '1px solid #e2e8f0',
+        borderTop: '1px solid var(--border-subtle)',
         fontSize: '0.72rem',
-        color: '#64748b'
+        color: 'var(--text-muted)'
       }}>
         <p>
-          {language === 'hi' 
-            ? 'केवल सांख्यिकीय BIG/SMALL व नंबर विश्लेषण — किसी जीत की गारंटी नहीं।'
-            : 'Statistical BIG/SMALL & digit analytics only — no guaranteed wins.'}
+          Statistical BIG/SMALL &amp; digit analytics only — no guaranteed wins.
         </p>
       </footer>
 

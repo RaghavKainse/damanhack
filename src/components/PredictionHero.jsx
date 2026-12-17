@@ -16,18 +16,16 @@ import {
 function PredictionHero({
   predictionData,
   targetPeriod,
-  language,
   predictionMode = 'all',
   onTogglePredictionMode
 }) {
-  const isHi = language === 'hi';
   const [showAllNumbers, setShowAllNumbers] = useState(true);
 
   if (!predictionData) {
     return (
       <div className="glass-panel" style={{ padding: '30px', textAlign: 'center' }}>
         <p style={{ color: 'var(--text-muted)' }}>
-          {isHi ? 'डेटा गणना हो रही है...' : 'Calculating prediction...'}
+          Calculating prediction...
         </p>
       </div>
     );
@@ -104,7 +102,7 @@ function PredictionHero({
           }}
         >
           <Maximize2 size={13} color="var(--neon-cyan)" />
-          <span>{isHi ? 'BIG / SMALL व अंक (0–9)' : 'BIG / SMALL & NUMBERS (0–9)'}</span>
+          <span>BIG / SMALL &amp; NUMBERS (0–9)</span>
         </div>
 
         {/* Mode Switcher */}
@@ -136,7 +134,7 @@ function PredictionHero({
             }}
           >
             <Zap size={11} color="var(--neon-gold)" />
-            <span>{isHi ? 'सभी राउंड' : 'All'}</span>
+            <span>All</span>
           </button>
 
           <button
@@ -157,7 +155,7 @@ function PredictionHero({
             }}
           >
             <Crosshair size={11} color="var(--neon-cyan)" />
-            <span>{isHi ? 'संतुलित' : 'Balanced'}</span>
+            <span>Balanced</span>
           </button>
 
           <button
@@ -178,7 +176,7 @@ function PredictionHero({
             }}
           >
             <ShieldCheck size={11} color="var(--neon-green)" />
-            <span>{isHi ? 'हाई-एज' : 'Strict'}</span>
+            <span>Strict</span>
           </button>
         </div>
 
@@ -214,7 +212,7 @@ function PredictionHero({
                 background: 'var(--warn-bg)', border: '1px solid var(--warn-border)', color: 'var(--warn-text)',
                 padding: '3px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800
               }}>
-                <AlertTriangle size={12} /> {isHi ? 'कम साक्ष्य — रुकें' : 'No Clear Edge'}
+                <AlertTriangle size={12} /> No Clear Edge
               </span>
             ) : hasShieldAlert ? (
               <span style={{
@@ -223,9 +221,7 @@ function PredictionHero({
                 padding: '3px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800
               }}>
                 <ShieldCheck size={12} />
-                {shields?.isDragonActive
-                  ? (isHi ? 'ड्रैगन शील्ड सक्रिय' : 'Dragon Shield Active')
-                  : (isHi ? 'चॉप शील्ड सक्रिय' : 'Chop Shield Active')}
+                {shields?.isDragonActive ? 'Dragon Shield Active' : 'Chop Shield Active'}
               </span>
             ) : isLowEdgeCoinflip ? (
               <span style={{
@@ -233,7 +229,7 @@ function PredictionHero({
                 background: 'var(--warn-bg)', border: '1px solid var(--warn-border)', color: 'var(--warn-text)',
                 padding: '3px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800
               }}>
-                <AlertTriangle size={12} /> {isHi ? 'हल्का एज' : 'Low Edge'}
+                <AlertTriangle size={12} /> Low Edge
               </span>
             ) : (
               <span style={{
@@ -242,7 +238,7 @@ function PredictionHero({
                 padding: '3px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800
               }}>
                 <Sparkles size={12} />
-                {badge === 'ULTRA_SNIPER' ? (isHi ? 'उच्च सहमति' : 'High Consensus') : (isHi ? 'पुष्ट अनुमान' : 'Confirmed Signal')}
+                {badge === 'ULTRA_SNIPER' ? 'High Consensus' : 'Confirmed Signal'}
               </span>
             )}
           </div>
@@ -262,7 +258,7 @@ function PredictionHero({
 
           <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-secondary)', marginTop: '4px' }}>
             {(action === 'NO_CLEAR_SIGNAL' || prediction === 'NO CLEAR SIGNAL')
-              ? (isHi ? '50/50 समता' : '50/50 Equilibrium')
+              ? '50/50 Equilibrium'
               : (isBig ? '5, 6, 7, 8, 9' : '0, 1, 2, 3, 4')}
           </div>
 
@@ -287,7 +283,7 @@ function PredictionHero({
                 }}
               >
                 <span style={{ fontSize: '0.75rem', color: 'var(--warn-text)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Crown size={13} color="var(--neon-gold)" /> {isHi ? 'मुख्य VIP अंक' : 'VIP DIGIT'}
+                  <Crown size={13} color="var(--neon-gold)" /> VIP DIGIT
                 </span>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -307,7 +303,7 @@ function PredictionHero({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                   <span style={{ fontSize: '0.72rem', color: 'var(--neon-cyan)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <Award size={12} color="var(--neon-cyan)" />
-                    {isHi ? 'टॉप-3 अंक' : 'Top-3 Digits'}
+                    Top-3 Digits
                   </span>
                   <span className="font-mono" style={{ fontSize: '0.72rem', color: 'var(--neon-green)', fontWeight: 800 }}>
                     {goldenBasketCoverage}%
@@ -364,7 +360,7 @@ function PredictionHero({
                 gap: '4px'
               }}
             >
-              <span>{isHi ? '0–9 नंबर संभावना' : '0–9 Probabilities'}</span>
+              <span>0–9 Probabilities</span>
               {showAllNumbers ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
             </button>
           </div>
@@ -420,7 +416,7 @@ function PredictionHero({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
               <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
                 <TrendingUp size={14} color="var(--neon-green)" />
-                {isHi ? `${prediction} कॉन्फिडेंस` : 'Confidence'}
+                Confidence
               </span>
               <span className="font-mono" style={{ fontSize: '1.25rem', fontWeight: 900, color: primaryColor }}>
                 {probabilityPercent ?? confidence}%
@@ -467,7 +463,7 @@ function PredictionHero({
             </div>
 
             <div style={{ marginTop: '8px', fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
-              <span>{agreementCount}/{activeModelsCount} {isHi ? 'मॉडल एकमत' : 'Signals Aligned'}</span>
+              <span>{agreementCount}/{activeModelsCount} Signals Aligned</span>
               <span>{algorithmInsight?.fullDataScan?.totalDrawsScanned ? `${algorithmInsight.fullDataScan.totalDrawsScanned} draws` : 'Live'}</span>
             </div>
           </div>
@@ -484,7 +480,7 @@ function PredictionHero({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
                 <span style={{ color: 'var(--text-primary)', fontSize: '0.78rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px' }}>
                   <ShieldCheck size={14} color="var(--neon-green)" />
-                  {isHi ? '4-इंजन स्टेप-बाई-स्टेप जांच' : '4-Engine Step-by-Step Verification'}
+                  4-Engine Step-by-Step Verification
                 </span>
                 <span
                   className="font-mono"
@@ -515,13 +511,13 @@ function PredictionHero({
                     : 'var(--info-bg)';
                   const badgeCol = isStepFinal || isStepOk ? 'var(--win-text)' : (isStepWarn ? 'var(--warn-text)' : 'var(--info-text)');
                   const statusLabel = {
-                    PROPOSED: isHi ? 'स्टेप 1' : 'STEP 1',
-                    CONFIRMED: isHi ? '✓ पुष्ट' : '✓ OK',
-                    ADJUSTED: isHi ? '⚠ भिन्न' : '⚠ ADJ',
-                    APPROVED: isHi ? '✓ OK' : '✓ OK',
-                    PARTIAL_OK: isHi ? '✓ ठीक' : '✓ PART',
-                    CHALLENGED: isHi ? '⚠ अलर्ट' : '⚠ WARN',
-                    FINAL_ANSWER: isHi ? '★ फाइनल' : '★ FINAL'
+                    PROPOSED: 'STEP 1',
+                    CONFIRMED: '✓ OK',
+                    ADJUSTED: '⚠ ADJ',
+                    APPROVED: '✓ OK',
+                    PARTIAL_OK: '✓ PART',
+                    CHALLENGED: '⚠ WARN',
+                    FINAL_ANSWER: '★ FINAL'
                   }[st.status] || st.status;
 
                   return (
@@ -539,7 +535,7 @@ function PredictionHero({
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '4px' }}>
                         <span style={{ fontSize: '0.67rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                          {isHi ? st.nameHi : `${st.step}. ${st.name}`}
+                          {st.step}. {st.name}
                         </span>
                         <span
                           className="font-mono"

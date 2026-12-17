@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { X, PlusCircle, Check } from 'lucide-react';
 import { classifyNumber } from '../utils/engine';
 
-export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, language }) {
-  const isHi = language === 'hi';
+export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod }) {
   const [selectedNum, setSelectedNum] = useState(0);
   const [customPeriod, setCustomPeriod] = useState('');
 
@@ -90,7 +89,7 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
           </div>
           <div>
             <h3 className="font-heading" style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-              {isHi ? 'मैन्युअल राउंड जोड़ें' : 'Add Manual Result'}
+              Add Manual Result
             </h3>
           </div>
         </div>
@@ -99,7 +98,7 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
           {/* Period ID Input */}
           <div style={{ marginBottom: '14px' }}>
             <label style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
-              {isHi ? 'पीरियड नंबर' : 'Period Number'}
+              Period Number
             </label>
             <input
               type="text"
@@ -123,7 +122,7 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
           {/* Winning Number Selector */}
           <div style={{ marginBottom: '14px' }}>
             <label style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontWeight: 700, display: 'block', marginBottom: '8px' }}>
-              {isHi ? 'संख्या चुनें (0 - 9)' : 'Select Number (0 - 9)'}
+              Select Number (0 - 9)
             </label>
             <div style={{
               display: 'grid',
@@ -190,7 +189,7 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
             style={{ width: '100%', justifyContent: 'center', padding: '11px' }}
           >
             <Check size={16} />
-            <span>{isHi ? 'जोड़ें' : 'Add & Calculate'}</span>
+            <span>Add &amp; Calculate</span>
           </button>
         </form>
       </div>
