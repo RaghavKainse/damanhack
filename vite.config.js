@@ -221,6 +221,7 @@ function devApiPlugin() {
                   targetType,
                   signals: data.signals || {},
                   causal7Feat: Array.isArray(data.causal7Feat) ? data.causal7Feat : null,
+                  causal10Feat: Array.isArray(data.causal10Feat) ? data.causal10Feat : null,
                   algorithmInsight: data.algorithmInsight || null,
                   lastDrawnNumber: data.lastDrawnNumber,
                   rawDraw

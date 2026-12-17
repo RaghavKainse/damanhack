@@ -239,9 +239,15 @@ export default function App() {
               newDraws = [latestDraw];
             }
             newDraws.reverse(); // Chronological oldest-first order
+            let runningHist = historyListRef.current || [];
+            let runningWeights = learnedWeightsRef.current;
             for (const settledDraw of newDraws) {
               if (handleNewResultArrivalRef.current) {
-                handleNewResultArrivalRef.current(settledDraw);
+                const resStep = handleNewResultArrivalRef.current(settledDraw, runningHist, runningWeights);
+                if (resStep) {
+                  runningHist = resStep.updatedHist;
+                  runningWeights = resStep.updatedWeights;
+                }
               }
             }
           }
@@ -264,16 +270,16 @@ export default function App() {
           const activeCleanList = sortHistoryDesc(combined);
           if (!hasHistoryChanged(prev, activeCleanList)) return prev;
           try {
-            localStorage.setItem(getAccumStorageKey(activeGame), JSON.stringify(activeCleanList.slice(0, 1000)));
+            localStorage.setItem(getAccumStorageKey(activeGame), JSON.stringify(activeCleanList.slice(0, 2500)));
           } catch {}
           return activeCleanList;
         });
 
           if (isManualRefresh) {
           fetchServerLearningState().then(res => {
-            if (res?.success && res.weights && res.weights.engineVersion === 'v10-fulldata-selfopt') {
+            if (res?.success && res.weights && res.weights.engineVersion === 'v11-neural-decayed') {
               const localW = getLearnedWeights();
-              if ((res.weights.learningRounds || 0) >= (localW?.learningRounds || 0)) {
+              if ((res.weights.learningRounds || 0) > (localW?.learningRounds || 0)) {
                 saveLearnedWeights(res.weights);
                 if (Array.isArray(res.matrix)) saveBayesianTransitionMatrix(res.matrix);
                 setLearnedWeights({ ...getLearnedWeights() });
@@ -290,13 +296,13 @@ export default function App() {
     }
   }, [selectedGame, totalDuration]);
 
-  // Handle new round settlement & trigger self-learning adaptation
-  const handleNewResultArrival = (newDraw) => {
-    const currentWeights = learnedWeightsRef.current;
+  // Handle new round settlement & trigger self-learning adaptation (sequential-safe across multi-draw catchups)
+  const handleNewResultArrival = (newDraw, overrideHist = null, overrideWeights = null) => {
+    const currentWeights = overrideWeights || learnedWeightsRef.current;
     const currentMode = predictionModeRef.current;
     const currentTarget = targetTypeRef.current;
     const activeGame = selectedGameRef.current;
-    const currentHist = historyListRef.current;
+    const currentHist = Array.isArray(overrideHist) ? overrideHist : historyListRef.current;
     const settledIssue = String(newDraw.issueNumber);
 
     // Strictly match prediction generated FOR this exact settled issue (never mis-grade with stale prediction!)
@@ -321,12 +327,20 @@ export default function App() {
       const otherField = currentTarget === 'bigSmall' ? 'oddEven' : 'bigSmall';
       if (priorOnlySlice && priorOnlySlice.length >= 3) {
         try {
-          const otherPred = generatePrediction(priorOnlySlice, currentMode, otherField, freshWeights);
+          const otherPred = generatePrediction(priorOnlySlice, currentMode, otherField, freshWeights, { singleFieldOnly: true });
           freshWeights = updateLearningFromOutcome(otherPred, newDraw);
         } catch {}
       }
+      freshWeights = { ...freshWeights, activeField: currentTarget };
+      saveLearnedWeights(freshWeights);
+      learnedWeightsRef.current = freshWeights;
       setLearnedWeights({ ...freshWeights });
     }
+
+    const updatedHist = [
+      newDraw,
+      ...(currentHist || []).filter(h => h.issueNumber !== newDraw.issueNumber && matchesGamePrefix(h.issueNumber, activeGame))
+    ].slice(0, 25000);
 
     // 2. Continuous local data persistence: append confirmed result to game-scoped historical memory
     setHistoryList(currentHistory => {
@@ -335,7 +349,7 @@ export default function App() {
         ...currentHistory.filter(h => h.issueNumber !== newDraw.issueNumber && matchesGamePrefix(h.issueNumber, activeGame))
       ].slice(0, 25000);
       try {
-        localStorage.setItem(getAccumStorageKey(activeGame), JSON.stringify(merged.slice(0, 1000)));
+        localStorage.setItem(getAccumStorageKey(activeGame), JSON.stringify(merged.slice(0, 2500)));
       } catch {}
       return merged;
     });
@@ -384,6 +398,7 @@ export default function App() {
         targetType: currentTarget,
         signals: activePred?.signals || null,
         causal7Feat: activePred?.causal7Feat || null,
+        causal10Feat: activePred?.causal10Feat || null,
         algorithmInsight: activePred?.algorithmInsight || null,
         lastDrawnNumber: activePred?.lastDrawnNumber ?? currentHist?.[0]?.number ?? null,
         rawDraw: newDraw
@@ -408,7 +423,7 @@ export default function App() {
             ) {
               return prev;
             }
-            if (settleRes.learnedWeights.engineVersion === 'v10-fulldata-selfopt' && (srvRounds >= prevRounds || settleRes.alreadyTrained)) {
+            if (settleRes.learnedWeights.engineVersion === 'v11-neural-decayed' && srvRounds > prevRounds) {
               saveLearnedWeights(settleRes.learnedWeights);
               if (Array.isArray(settleRes.matrix)) saveBayesianTransitionMatrix(settleRes.matrix);
               return { ...settleRes.learnedWeights };
@@ -425,6 +440,7 @@ export default function App() {
     } catch (e) {
       console.warn('Real-time settlement sync error:', e);
     }
+    return { updatedWeights: freshWeights, updatedHist };
   };
   handleNewResultArrivalRef.current = handleNewResultArrival;
 
@@ -436,8 +452,8 @@ export default function App() {
       const localW = getLearnedWeights();
       const srvRounds = res.weights.learningRounds || 0;
       const locRounds = localW?.learningRounds || 0;
-      const isV8Server = res.weights.engineVersion === 'v10-fulldata-selfopt';
-      if (isV8Server && (srvRounds >= locRounds || localW?.engineVersion !== 'v10-fulldata-selfopt' || !(localW?.recentLearningReceipts?.length))) {
+      const isV11Server = res.weights.engineVersion === 'v11-neural-decayed';
+      if (isV11Server && (srvRounds > locRounds || localW?.engineVersion !== 'v11-neural-decayed' || !(localW?.recentLearningReceipts?.length))) {
         const mergedWeights = {
           ...localW,
           ...res.weights,
@@ -455,18 +471,6 @@ export default function App() {
         ) {
           setLearnedWeights({ ...cleanReloaded });
         }
-      } else if (!isV8Server && srvRounds >= locRounds) {
-        const mergedWeights = {
-          ...localW,
-          learningRounds: Math.max(srvRounds, locRounds),
-          dailyRoundsTrained: res.weights.dailyRoundsTrained || localW?.dailyRoundsTrained || 0,
-          lastTrainedIssue: res.weights.lastTrainedIssue || localW?.lastTrainedIssue || '',
-          lastTrainedByGame: res.weights.lastTrainedByGame || localW?.lastTrainedByGame || {},
-          recentLearningReceipts: (res.weights.recentLearningReceipts?.length ? res.weights.recentLearningReceipts : localW?.recentLearningReceipts) || []
-        };
-        saveLearnedWeights(mergedWeights);
-        if (Array.isArray(res.matrix)) saveBayesianTransitionMatrix(res.matrix);
-        setLearnedWeights({ ...getLearnedWeights() });
       }
     }).catch(() => {});
     return () => { isMounted = false; };
@@ -489,7 +493,8 @@ export default function App() {
           updated &&
           (updated.learningRounds !== curW?.learningRounds ||
            updated.fullHistoryWarmupCount !== curW?.fullHistoryWarmupCount ||
-           updated.engineVersion !== curW?.engineVersion)
+           updated.engineVersion !== curW?.engineVersion ||
+           (updated.neuralMlpByField?.bigSmall?.updates || 0) !== (curW?.neuralMlpByField?.bigSmall?.updates || 0))
         ) {
           setLearnedWeights({ ...updated });
         }
@@ -583,7 +588,7 @@ export default function App() {
         const activeCleanList = sortHistoryDesc(combined);
         if (!hasHistoryChanged(prev, activeCleanList)) return prev;
         try {
-          localStorage.setItem(getAccumStorageKey(selectedGame), JSON.stringify(activeCleanList.slice(0, 1000)));
+          localStorage.setItem(getAccumStorageKey(selectedGame), JSON.stringify(activeCleanList.slice(0, 2500)));
         } catch {}
         return activeCleanList;
       });

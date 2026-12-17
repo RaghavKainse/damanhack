@@ -58,7 +58,12 @@ import {
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward,
   warmupInMemoryLearning,
-  needsInMemoryWarmup
+  needsInMemoryWarmup,
+  createNeuralMlpWeights,
+  extractDeep10Features,
+  predictOnlineNeuralMLP,
+  trainOnlineNeuralMLPStep,
+  computeFullDatasetCTWAndScan
 } from '../src/utils/engine.js';
 
 import { DualStorageAdapter } from '../server/storage.js';
@@ -1150,7 +1155,7 @@ async function runTestSuite() {
       timestamp: 1797400000000 - idx * 30000
     }));
     const warmed = warmupInMemoryLearning(warmHist, 'all');
-    assert.strictEqual(warmed.engineVersion, 'v10-fulldata-selfopt');
+    assert.strictEqual(warmed.engineVersion, 'v11-neural-decayed');
     assert(warmed.learningRounds > 0, 'RAM warmup must calibrate learningRounds > 0');
     assert(warmed.recentLearningReceipts.length > 0, 'RAM warmup must produce in-memory receipts');
     assert(
@@ -1170,7 +1175,7 @@ async function runTestSuite() {
       number: String(num)
     }));
     const resOeAlt4 = generateCalibratedPrediction(oeAlt4Hist, 'oddEven', warmed, { alwaysPredict: true });
-    assert.strictEqual(resOeAlt4.selectedModel, 'DeepContiguousEnsemble_EveryRound_v10');
+    assert.strictEqual(resOeAlt4.selectedModel, 'DeepContiguousEnsemble_EveryRound_v11');
     assert.strictEqual(resOeAlt4.algorithmInsight.chopShieldActive, true, 'OE StrictAlt34 must activate ChopShield on pingPongLen === 4');
 
     // 6-step OE alternation at head: [7(O), 2(E), 9(O), 4(E), 5(O), 0(E), 2(E), ...] => pingPongLen === 6 (>4)
@@ -1328,7 +1333,7 @@ async function runTestSuite() {
 
     const wFull = warmupInMemoryLearning(bigMultiHist, 'all');
     const predBS = generateCalibratedPrediction(bigMultiHist, 'bigSmall', wFull, { alwaysPredict: true });
-    assert.strictEqual(predBS.selectedModel, 'DeepContiguousEnsemble_EveryRound_v10');
+    assert.strictEqual(predBS.selectedModel, 'DeepContiguousEnsemble_EveryRound_v11');
     assert.strictEqual(predBS.algorithmInsight.totalDrawsScanned, 1600, 'analyzeAlgorithmState must scan all 1,600 draws without 350/400 truncation');
     assert.strictEqual(predBS.algorithmInsight.segmentsFound, 2, 'Must detect both separated contiguous segments across full history');
     assert.strictEqual(predBS.algorithmInsight.fullDataScan.totalDrawsScanned, 1600);
@@ -1389,6 +1394,80 @@ async function runTestSuite() {
     assert.strictEqual(splitContiguousSegments(mutable)[0].length, 2);
     mutable.unshift({ issueNumber: '20261216100050011', number: '6' });
     assert.strictEqual(splitContiguousSegments(mutable)[0].length, 3, 'Cache must invalidate on in-place array growth');
+  });
+
+  console.log('\n📌 GROUP 35: Deep Neural MLP, Root-Cause Feature Forwarding & Long-Gap Catchup');
+  await itAsync('Exposes causal7Feat + causal10Feat from generatePrediction, trains AdaGrad Neural MLP live, weights recency, and catches up >120 missed rounds', async () => {
+    resetLearnedWeights();
+    const hist180 = Array.from({ length: 180 }, (_, i) => ({
+      issueNumber: (20261217100051800n - BigInt(i)).toString(),
+      number: String((i * 7 + (i % 3)) % 10)
+    }));
+
+    const warmed = warmupInMemoryLearning(hist180, 'all');
+    assert.strictEqual(warmed.engineVersion, 'v11-neural-decayed');
+    assert((warmed.causalMlByField?.bigSmall?.updates || 0) >= 15, 'Warmup must train Causal7 ML');
+    assert((warmed.neuralMlpByField?.bigSmall?.updates || 0) >= 20, 'Warmup must train 2-layer AdaGrad Neural MLP');
+    assert((warmed.neuralMlpByField?.oddEven?.updates || 0) >= 20, 'Warmup must train OE Neural MLP');
+
+    // 35a: Live generatePrediction must forward BOTH causal7Feat & causal10Feat, incrementing ML/MLP counts on outcome
+    const mlBefore = warmed.causalMlByField.bigSmall.updates;
+    const mlpBefore = warmed.neuralMlpByField.bigSmall.updates;
+    const livePred = generatePrediction(hist180, 'all', 'bigSmall', warmed);
+    assert(Array.isArray(livePred.causal7Feat) && livePred.causal7Feat.length === 7, 'generatePrediction must expose causal7Feat[7]');
+    assert(Array.isArray(livePred.causal10Feat) && livePred.causal10Feat.length === 10, 'generatePrediction must expose causal10Feat[10]');
+    assert.strictEqual(livePred.algorithmInsight.fullDataScan.mlpApplied, true, 'BS prediction must apply Neural MLP fusion once warmed');
+
+    const afterLive = updateLearningFromOutcome(livePred, {
+      issueNumber: '20261217100051801',
+      number: '8'
+    });
+    assert.strictEqual(afterLive.causalMlByField.bigSmall.updates, mlBefore + 1, 'Live update must increment Causal7 updates by +1');
+    assert.strictEqual(afterLive.neuralMlpByField.bigSmall.updates, mlpBefore + 1, 'Live update must increment Neural MLP updates by +1');
+
+    // 35b: Decayed CTW & Markov prioritize recent segment patterns over stale historical opposite regime
+    const staleAllSmall = Array.from({ length: 300 }, (_, i) => ({
+      issueNumber: (20261214100050300n - BigInt(i)).toString(),
+      number: '1' // old regime strongly SMALL
+    }));
+    const recentAllBig = Array.from({ length: 180 }, (_, i) => ({
+      issueNumber: (20261217100050180n - BigInt(i)).toString(),
+      number: '8' // active recent segment strongly BIG
+    }));
+    const mixedSegs = [...recentAllBig, ...staleAllSmall];
+    const mkDecayed = modelMarkovTransition(mixedSegs, 'bigSmall');
+    const ctwDecayed = computeFullDatasetCTWAndScan(mixedSegs, 'bigSmall');
+    assert(mkDecayed.probA > 0.65, `Decayed Markov must follow active recent BIG regime over stale SMALL (got ${mkDecayed.probA.toFixed(3)})`);
+    assert(ctwDecayed.probA > 0.55, `Decayed CTW must follow active recent BIG regime over stale SMALL (got ${ctwDecayed.probA.toFixed(3)})`);
+
+    // 35c: Online AdaGrad Neural MLP stability & numeric bounds
+    const testMlp = createNeuralMlpWeights();
+    const x10 = extractDeep10Features(hist180, 'bigSmall');
+    assert.strictEqual(x10.length, 10, 'extractDeep10Features must return length-10 vector');
+    for (let k = 0; k < 50; k++) {
+      trainOnlineNeuralMLPStep(testMlp, x10, k % 2, 0.07, 0.015);
+    }
+    const mlpOut = predictOnlineNeuralMLP(testMlp, x10, 'bigSmall');
+    assert(!Number.isNaN(mlpOut.probA) && mlpOut.probA >= 0.38 && mlpOut.probA <= 0.62, 'Neural MLP probA must stay cleanly bounded in [0.38, 0.62]');
+    assert.strictEqual(predictOnlineNeuralMLP(null, x10, 'bigSmall').probA, 0.50, 'Invalid MLP state must safely fall back to 0.50');
+
+    // 35d: replayUntrainedHistory > 120 missed rounds catches up deep ML/MLP counts (no silent truncation drop)
+    resetLearnedWeights();
+    const gapSeed = Array.from({ length: 60 }, (_, i) => ({
+      issueNumber: (20261217100050060n - BigInt(i)).toString(),
+      number: String((i * 3 + 1) % 10)
+    }));
+    const wSeed = warmupInMemoryLearning(gapSeed, 'all');
+    const preMlpU = wSeed.neuralMlpByField.bigSmall.updates;
+    const expanded260 = Array.from({ length: 260 }, (_, i) => ({
+      issueNumber: (20261217100050260n - BigInt(i)).toString(),
+      number: String((i * 3 + 1) % 10)
+    }));
+    const afterGapReplay = replayUntrainedHistory(expanded260, 'all', 'bigSmall');
+    assert(
+      afterGapReplay.neuralMlpByField.bigSmall.updates >= preMlpU + 195,
+      `Gap catchup over 200 missed rounds must train >=195 MLP steps (got delta ${afterGapReplay.neuralMlpByField.bigSmall.updates - preMlpU})`
+    );
   });
 
   console.log('\n======================================================');

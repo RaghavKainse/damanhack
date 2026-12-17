@@ -99,18 +99,22 @@ export class DualStorageAdapter {
     // 2. Read-only bootstrap of initial rounds into RAM once (never mutates DB or disk in Zero-DB mode)
     if (!this._initialized) {
       this._loadWalCache();
-      if (!this.enableDbStorage && this.enableDiskWal === false && this.walCache.rounds.length < 50 && Array.isArray(INITIAL_SEED_HISTORY)) {
+      if (!this.enableDbStorage && this.enableDiskWal === false && Array.isArray(INITIAL_SEED_HISTORY)) {
+        let mergedAny = false;
         for (const item of INITIAL_SEED_HISTORY) {
           const iss = String(item?.issueNumber || '');
           if (iss && !this.walCache.seenIssues.has(iss)) {
             this.walCache.seenIssues.add(iss);
             this.walCache.rounds.push(item);
+            mergedAny = true;
           }
         }
-        this.walCache.rounds.sort((a, b) => {
-          try { return BigInt(b.issueNumber) > BigInt(a.issueNumber) ? 1 : -1; }
-          catch { return String(b.issueNumber).localeCompare(String(a.issueNumber)); }
-        });
+        if (mergedAny) {
+          this.walCache.rounds.sort((a, b) => {
+            try { return BigInt(b.issueNumber) > BigInt(a.issueNumber) ? 1 : -1; }
+            catch { return String(b.issueNumber).localeCompare(String(a.issueNumber)); }
+          });
+        }
       }
       this._initialized = true;
     }
@@ -741,7 +745,7 @@ export class DualStorageAdapter {
       try {
         const raw = fs.readFileSync(this.learningStatePath, 'utf8');
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.weights) {
+        if (parsed && parsed.weights && (this.enableDiskWal || parsed.weights.engineVersion === 'v11-neural-decayed')) {
           this.walCache.learningState = parsed;
           return {
             weights: parsed.weights,

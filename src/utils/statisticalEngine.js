@@ -296,29 +296,37 @@ export function modelMarkovTransition(historyList, field = 'bigSmall') {
   const curChron = [...curSegDesc].reverse().map(h => classifyNumber(h.number)[field]);
   const nCur = curChron.length;
   const last1 = curChron[nCur - 1];
-  const last2 = nCur >= 2 ? `${curChron[nCur - 2]}->${curChron[nCur - 1]}` : null;
+  const last2A = nCur >= 2 ? curChron[nCur - 2] : null;
+  const last2B = last1;
 
-  let trans1A = 0, trans1Total = 0;
-  let trans2A = 0, trans2Total = 0;
+  const decay = isBS ? 0.992 : 0.994;
+  let wBase = 1.0;
+  let trans1WA = 0, trans1WTotal = 0, trans1Total = 0;
+  let trans2WA = 0, trans2WTotal = 0, trans2Total = 0;
 
   for (const segDesc of segs) {
     const seq = [...segDesc].reverse().map(h => classifyNumber(h.number)[field]);
     const len = seq.length;
-    for (let i = 0; i < len - 1; i++) {
+    let w = wBase;
+    for (let i = len - 2; i >= 0; i--) {
       if (seq[i] === last1) {
         trans1Total++;
-        if (seq[i + 1] === valA) trans1A++;
+        trans1WTotal += w;
+        if (seq[i + 1] === valA) trans1WA += w;
       }
-      if (last2 && i < len - 2 && `${seq[i]}->${seq[i + 1]}` === last2) {
+      if (last2A && i < len - 2 && seq[i] === last2A && seq[i + 1] === last2B) {
         trans2Total++;
-        if (seq[i + 2] === valA) trans2A++;
+        trans2WTotal += w;
+        if (seq[i + 2] === valA) trans2WA += w;
       }
+      w *= decay;
     }
+    wBase *= 0.65; // Additional session-gap discount across non-contiguous breaks without starving older days
   }
 
-  // Empirical shrinkage priors avoid overfitting tiny random fluctuations
-  const p1 = (trans1A + 12) / (trans1Total + 24);
-  const p2 = trans2Total >= 8 ? (trans2A + 8) / (trans2Total + 16) : p1;
+  // Exponentially time-decayed empirical shrinkage avoids stale-regime dilution across full history
+  const p1 = (trans1WA + 10) / (trans1WTotal + 20);
+  const p2 = trans2WTotal >= 8 ? (trans2WA + 8) / (trans2WTotal + 16) : p1;
 
   const probA = p1 * 0.45 + p2 * 0.55;
   const probB = 1 - probA;
@@ -380,34 +388,47 @@ export function modelPatternSequence(historyList, field = 'bigSmall') {
     else break;
   }
 
-  let streakMatches = 0;
-  let streakContinued = 0;
-  let ngramA = 0, ngramTotal = 0;
-  const lastPattern = nCur >= 2 ? `${curSeq[nCur - 2]}->${curSeq[nCur - 1]}` : null;
+  const hasLastPat = nCur >= 2;
+  const patA = hasLastPat ? curSeq[nCur - 2] : null;
+  const patB = hasLastPat ? curSeq[nCur - 1] : null;
+  const decay = isBS ? 0.991 : 0.994;
+
+  let wBase = 1.0;
+  let streakMatchesW = 0;
+  let streakContinuedW = 0;
+  let ngramAW = 0;
+  let ngramTotalW = 0;
 
   for (const segDesc of segs) {
     const seq = [...segDesc].reverse().map(h => classifyNumber(h.number)[field]);
     const len = seq.length;
+    if (len < 2) {
+      wBase *= 0.65;
+      continue;
+    }
+    const runBefore = new Uint16Array(len);
     let runLen = 1;
     for (let i = 1; i < len; i++) {
-      if (runLen === currentStreak) {
-        streakMatches++;
-        if (seq[i] === seq[i - 1]) streakContinued++;
-      }
+      runBefore[i] = runLen;
       runLen = seq[i] === seq[i - 1] ? runLen + 1 : 1;
     }
-    if (lastPattern && len >= 3) {
-      for (let i = 0; i < len - 2; i++) {
-        if (`${seq[i]}->${seq[i + 1]}` === lastPattern) {
-          ngramTotal++;
-          if (seq[i + 2] === valA) ngramA++;
-        }
+    let w = wBase;
+    for (let i = len - 1; i >= 1; i--) {
+      if (runBefore[i] === currentStreak) {
+        streakMatchesW += w;
+        if (seq[i] === seq[i - 1]) streakContinuedW += w;
       }
+      if (hasLastPat && i >= 2 && seq[i - 2] === patA && seq[i - 1] === patB) {
+        ngramTotalW += w;
+        if (seq[i] === valA) ngramAW += w;
+      }
+      w *= decay;
     }
+    wBase *= 0.65;
   }
 
-  const pNgram = ngramTotal >= 4 ? (ngramA + 6) / (ngramTotal + 12) : 0.50;
-  const pStreakCont = streakMatches >= 4 ? (streakContinued + 6) / (streakMatches + 12) : 0.50;
+  const pNgram = ngramTotalW >= 4 ? (ngramAW + 6) / (ngramTotalW + 12) : 0.50;
+  const pStreakCont = streakMatchesW >= 4 ? (streakContinuedW + 6) / (streakMatchesW + 12) : 0.50;
   const pStreakA = lastVal === valA ? pStreakCont : (1 - pStreakCont);
 
   const probA = Math.max(0.10, Math.min(0.90, pNgram * 0.55 + pStreakA * 0.45));
@@ -528,9 +549,9 @@ const SIGNAL_SHRINK_ALPHA = {
   rollingTrend: 0.35,
   bayesianTrans: 0.65,
   poissonWait: 0.70,
-  nGram: 0.85,
-  decisionTree: 0.85,
-  logisticML: 0.90,
+  nGram: 0.90,
+  decisionTree: 0.90,
+  logisticML: 0.95,
   markov2: 1.0,
   dragonTrend: 1.0,
   clusterParity: 1.0,
@@ -587,6 +608,146 @@ export function predictCausal7Probability(mlWeights, historyList, field = 'bigSm
     choice: probA >= 0.50 ? valA : valB,
     confidence: Math.round(Math.max(probA, probB) * 1000) / 10
   };
+}
+
+/**
+ * Online AdaGrad 2-Layer Deep Neural MLP (10 inputs -> 6 tanh hidden -> 1 sigmoid):
+ * Captures non-linear interactions across lags, streak exhaustion, imbalance, decayed Markov,
+ * decayed CTW context trees, and decayed Bayes digit conditionals with L2 weight decay.
+ */
+export function createNeuralMlpWeights() {
+  const D = 10;
+  const H = 6;
+  const W1 = Array.from({ length: H * D }, (_, idx) => {
+    const h = Math.floor(idx / D);
+    const j = idx % D;
+    return Math.round(Math.sin((h + 1) * 7 + (j + 1) * 13) * 0.12 * 1e6) / 1e6;
+  });
+  const W2 = Array.from({ length: H }, (_, h) => Math.round(Math.cos((h + 2) * 11) * 0.14 * 1e6) / 1e6);
+  return {
+    D,
+    H,
+    W1,
+    b1: Array(H).fill(0),
+    W2,
+    b2: 0,
+    gW1: Array(H * D).fill(0.05),
+    gb1: Array(H).fill(0.05),
+    gW2: Array(H).fill(0.05),
+    gb2: 0.05,
+    updates: 0
+  };
+}
+
+export function extractDeep10Features(historyList, field = 'bigSmall', auxSignals = null) {
+  if (!historyList || historyList.length === 0) return [1.0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const c7 = Array.isArray(auxSignals?.causal7) && auxSignals.causal7.length === 7
+    ? auxSignals.causal7
+    : extractCausal7Features(historyList, field);
+  const mkProbA = typeof auxSignals?.mkProbA === 'number'
+    ? auxSignals.mkProbA
+    : modelMarkovTransition(historyList, field).probA;
+  const ctwProbA = typeof auxSignals?.ctwProbA === 'number'
+    ? auxSignals.ctwProbA
+    : computeFullDatasetCTWAndScan(historyList, field).probA;
+  const dbProbA = typeof auxSignals?.dbProbA === 'number'
+    ? auxSignals.dbProbA
+    : computeDecayedBayesDigitProbA(historyList, field, 0.992).probA;
+
+  return [
+    1.0,
+    c7[1],
+    c7[2],
+    c7[3],
+    c7[4],
+    c7[5],
+    c7[6],
+    (mkProbA - 0.50) * 4.0,
+    (ctwProbA - 0.50) * 4.0,
+    (dbProbA - 0.50) * 3.0
+  ];
+}
+
+export function predictOnlineNeuralMLP(mlpState, x10, field = 'bigSmall') {
+  const isBS = field === 'bigSmall';
+  const valA = isBS ? 'BIG' : 'ODD';
+  const valB = isBS ? 'SMALL' : 'EVEN';
+  const D = 10;
+  const H = 6;
+  const x = Array.isArray(x10) && x10.length === D ? x10 : [1.0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const hasState = mlpState && Array.isArray(mlpState.W1) && mlpState.W1.length === H * D
+    && Array.isArray(mlpState.b1) && mlpState.b1.length === H
+    && Array.isArray(mlpState.W2) && mlpState.W2.length === H;
+
+  if (!hasState) {
+    return { model: 'OnlineNeuralMLP_10_6_1', probA: 0.50, probB: 0.50, pRaw: 0.50, hidden: Array(H).fill(0), x, choice: valA, confidence: 50.0 };
+  }
+
+  const hidden = new Array(H);
+  let z2 = Number(mlpState.b2) || 0;
+  for (let j = 0; j < H; j++) {
+    let s = Number(mlpState.b1[j]) || 0;
+    const base = j * D;
+    for (let i = 0; i < D; i++) {
+      s += (Number(mlpState.W1[base + i]) || 0) * (Number(x[i]) || 0);
+    }
+    const hVal = Math.tanh(Math.max(-6, Math.min(6, s)));
+    hidden[j] = hVal;
+    z2 += (Number(mlpState.W2[j]) || 0) * hVal;
+  }
+
+  const pRaw = 1 / (1 + Math.exp(-Math.max(-5, Math.min(5, z2))));
+  const probA = Math.max(0.38, Math.min(0.62, pRaw));
+  const probB = 1 - probA;
+  return {
+    model: 'OnlineNeuralMLP_10_6_1',
+    probA,
+    probB,
+    pRaw,
+    hidden,
+    x,
+    choice: probA >= 0.50 ? valA : valB,
+    confidence: Math.round(Math.max(probA, probB) * 1000) / 10
+  };
+}
+
+export function trainOnlineNeuralMLPStep(mlpState, x10, actualBit, lr = 0.07, l2 = 0.015) {
+  if (!mlpState || !Array.isArray(mlpState.W1) || mlpState.W1.length !== 60 || !Array.isArray(x10) || x10.length !== 10) {
+    return null;
+  }
+  const D = 10;
+  const H = 6;
+  const fwd = predictOnlineNeuralMLP(mlpState, x10);
+  const errMlp = (actualBit ? 1.0 : 0.0) - fwd.pRaw;
+  const dz = -errMlp;
+
+  // Smooth bias learning rate avoids AdaGrad intercept spike; AdaGrad adapts weights with L2 decay
+  mlpState.b2 = Math.max(-3.0, Math.min(3.0, (mlpState.b2 || 0) + 0.02 * errMlp));
+
+  for (let j = 0; j < H; j++) {
+    const hVal = fwd.hidden[j];
+    const wOld2 = mlpState.W2[j] || 0;
+    const grad = dz * hVal + l2 * wOld2;
+    mlpState.gW2[j] = (mlpState.gW2[j] || 0.05) + grad * grad;
+    const wNew2 = Math.max(-3.0, Math.min(3.0, wOld2 - (lr / Math.sqrt(mlpState.gW2[j] + 1e-6)) * grad));
+    mlpState.W2[j] = wNew2;
+
+    // Backprop through tanh hidden layer
+    const dh = dz * wNew2 * (1.0 - hVal * hVal);
+    mlpState.b1[j] = Math.max(-3.0, Math.min(3.0, (mlpState.b1[j] || 0) - 0.02 * dh));
+
+    const base = j * D;
+    for (let i = 0; i < D; i++) {
+      const idx = base + i;
+      const wOld1 = mlpState.W1[idx] || 0;
+      const gW = dh * (Number(x10[i]) || 0) + l2 * wOld1;
+      mlpState.gW1[idx] = (mlpState.gW1[idx] || 0.05) + gW * gW;
+      mlpState.W1[idx] = Math.max(-3.0, Math.min(3.0, wOld1 - (lr / Math.sqrt(mlpState.gW1[idx] + 1e-6)) * gW));
+    }
+  }
+
+  mlpState.updates = (mlpState.updates || 0) + 1;
+  return fwd;
 }
 
 /**
@@ -1720,7 +1881,8 @@ export function computeFullDatasetCTWAndScan(historyList, field = 'bigSmall') {
   if (!Array.isArray(historyList) || historyList.length < 4) {
     return { probA: 0.50, totalDrawsScanned: historyList?.length || 0, segmentsScanned: 0, transitionsAnalyzed: 0 };
   }
-  const valA = field === 'bigSmall' ? 'BIG' : 'ODD';
+  const isBS = field === 'bigSmall';
+  const valA = isBS ? 'BIG' : 'ODD';
   const orderedDesc = normalizeHistoryDesc(historyList);
   const segsDesc = splitContiguousSegments(orderedDesc);
   const ctx1 = [{ a: 0, t: 0 }, { a: 0, t: 0 }];
@@ -1728,30 +1890,35 @@ export function computeFullDatasetCTWAndScan(historyList, field = 'bigSmall') {
   const ctx3 = Array.from({ length: 8 }, () => ({ a: 0, t: 0 }));
   const ctx4 = Array.from({ length: 16 }, () => ({ a: 0, t: 0 }));
 
+  const decay = isBS ? 0.993 : 0.995;
+  let wBase = 1.0;
   let transitionsAnalyzed = 0;
   let latestChron = null;
 
   for (let sIdx = 0; sIdx < segsDesc.length; sIdx++) {
     const chron = [...segsDesc[sIdx]].reverse().map(d => (classifyNumber(d.number)[field] === valA ? 1 : 0));
     if (sIdx === 0) latestChron = chron;
-    for (let i = 1; i < chron.length; i++) {
+    let w = wBase;
+    for (let i = chron.length - 1; i >= 1; i--) {
       const y = chron[i];
       transitionsAnalyzed++;
       const l1 = chron[i - 1];
-      ctx1[l1].t++; ctx1[l1].a += y;
+      ctx1[l1].t += w; ctx1[l1].a += w * y;
       if (i >= 2) {
         const k2 = chron[i - 2] * 2 + l1;
-        ctx2[k2].t++; ctx2[k2].a += y;
+        ctx2[k2].t += w; ctx2[k2].a += w * y;
         if (i >= 3) {
           const k3 = chron[i - 3] * 4 + k2;
-          ctx3[k3].t++; ctx3[k3].a += y;
+          ctx3[k3].t += w; ctx3[k3].a += w * y;
           if (i >= 4) {
             const k4 = chron[i - 4] * 8 + k3;
-            ctx4[k4].t++; ctx4[k4].a += y;
+            ctx4[k4].t += w; ctx4[k4].a += w * y;
           }
         }
       }
+      w *= decay;
     }
+    wBase *= 0.65;
   }
 
   if (!latestChron || latestChron.length < 2) {
@@ -1759,16 +1926,16 @@ export function computeFullDatasetCTWAndScan(historyList, field = 'bigSmall') {
   }
   const m = latestChron.length;
   const c1 = latestChron[m - 1];
-  const p1 = (ctx1[c1].a + 20) / (ctx1[c1].t + 40);
+  const p1 = (ctx1[c1].a + 12) / (ctx1[c1].t + 24);
   const k2 = m >= 2 ? (latestChron[m - 2] * 2 + c1) : 0;
-  const p2 = m >= 2 ? (ctx2[k2].a + 18) / (ctx2[k2].t + 36) : p1;
+  const p2 = m >= 2 ? (ctx2[k2].a + 10) / (ctx2[k2].t + 20) : p1;
   const k3 = m >= 3 ? (latestChron[m - 3] * 4 + k2) : 0;
-  const p3 = m >= 3 ? (ctx3[k3].a + 16) / (ctx3[k3].t + 32) : p2;
+  const p3 = m >= 3 ? (ctx3[k3].a + 8) / (ctx3[k3].t + 16) : p2;
   const k4 = m >= 4 ? (latestChron[m - 4] * 8 + k3) : 0;
-  const p4 = m >= 4 ? (ctx4[k4].a + 16) / (ctx4[k4].t + 32) : p3;
+  const p4 = m >= 4 ? (ctx4[k4].a + 8) / (ctx4[k4].t + 16) : p3;
 
   return {
-    probA: Math.max(0.35, Math.min(0.65, 0.20 * p1 + 0.30 * p2 + 0.25 * p3 + 0.25 * p4)),
+    probA: Math.max(0.35, Math.min(0.65, 0.25 * p1 + 0.30 * p2 + 0.25 * p3 + 0.20 * p4)),
     totalDrawsScanned: orderedDesc.length,
     segmentsScanned: segsDesc.length,
     transitionsAnalyzed
@@ -1815,6 +1982,18 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
   const causal7Eval = predictCausal7Probability(mlStateForField?.w, historyList, field);
   const effectiveML = hasDeepML ? { ...mML, ...causal7Eval } : mML;
 
+  const causal10Eval = extractDeep10Features(historyList, field, {
+    causal7: causal7Eval.x,
+    mkProbA: mMarkov.probA,
+    ctwProbA: fullCtw.probA,
+    dbProbA: mDecayedBayes.probA
+  });
+  const mlpStateForField = rawW?.neuralMlpByField?.[field];
+  const hasNeuralMLP = Boolean(
+    mlpStateForField && Array.isArray(mlpStateForField.W1) && mlpStateForField.W1.length === 60 && (mlpStateForField.updates || 0) >= 20
+  );
+  const neuralMlpEval = predictOnlineNeuralMLP(mlpStateForField, causal10Eval, field);
+
   const algorithmInsight = analyzeAlgorithmState(historyList, field, customWeights, {
     dbRes: mDecayedBayes,
     mkRes: mMarkov
@@ -1855,13 +2034,13 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
     rollingTrend: 0.60,
     ewma: 0.45,
     poissonWait: 1.05,
-    markov2: 1.00,
-    dragonTrend: 1.00,
+    markov2: 1.15,
+    dragonTrend: 0.95,
     clusterParity: 0.95,
     omissionRev: 0.95,
-    nGram: 0.90,
+    nGram: 0.95,
     decisionTree: 1.05,
-    logisticML: 1.15
+    logisticML: 1.25
   };
 
   const shieldMap = {
@@ -1976,10 +2155,14 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
     }
   }
 
-  // Full-Dataset Context Tree Weighted (1-4-gram) scan fusion on BIG/SMALL (empirically lifts accuracy & tail performance)
+  // Full-Dataset Time-Decayed Context Tree Weighted (1-4-gram) + Online 2-Layer Neural MLP Fusion on BIG/SMALL
   const ctwApplied = Boolean(isBS && fullCtw.totalDrawsScanned >= 60 && fullCtw.transitionsAnalyzed >= 30);
   if (ctwApplied) {
-    ensembleProbA = 0.85 * ensembleProbA + 0.15 * fullCtw.probA;
+    ensembleProbA = 0.80 * ensembleProbA + 0.20 * fullCtw.probA;
+  }
+  const mlpApplied = Boolean(isBS && hasNeuralMLP && hasDeepRegimeEb);
+  if (mlpApplied) {
+    ensembleProbA = 0.80 * ensembleProbA + 0.20 * neuralMlpEval.probA;
   }
 
   // Empirical Anti-Dragon-Fade Guard:
@@ -2015,6 +2198,9 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
     transitionsAnalyzed: fullCtw.transitionsAnalyzed,
     ctwProbA: Math.round(fullCtw.probA * 1000) / 10,
     ctwApplied,
+    mlpApplied,
+    neuralMlpProbA: Math.round(neuralMlpEval.probA * 1000) / 10,
+    neuralMlpUpdates: mlpStateForField?.updates || 0,
     computeMs: deepComputeMs
   };
 
@@ -2065,10 +2251,12 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
     numActive,
     signals,
     causal7Feat: causal7Eval.x,
+    causal10Feat: causal10Eval,
     deepRegimeEbActive: hasDeepRegimeEb,
     deepMlActive: hasDeepML,
+    deepMlpActive: hasNeuralMLP,
     algorithmInsight,
-    models: { mHist, mRoll, mBayes, mMarkov, mRev30, mDecayedBayes, mEWMA, mPat, mML: effectiveML, mDT, mPoiss, mBase, aux }
+    models: { mHist, mRoll, mBayes, mMarkov, mRev30, mDecayedBayes, mEWMA, mPat, mML: effectiveML, neuralMLP: neuralMlpEval, mDT, mPoiss, mBase, aux }
   };
 }
 
@@ -2143,7 +2331,7 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     rawDelta: Math.round(rawDelta * 10000) / 100,
     entropy,
     evidenceLevel,
-    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v10' : 'DeepContiguousEnsemble_v10',
+    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v11' : 'DeepContiguousEnsemble_v11',
     modelAgreement: `${agreementCount}/${numActive}`,
     observationsUsed: historyList?.length || 0,
     digitForecast,
@@ -2151,6 +2339,7 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     algorithmInsight,
     signals,
     causal7Feat: deep.causal7Feat,
+    causal10Feat: deep.causal10Feat,
     subModels: {
       historicalFrequency: { probA: Math.round(models.mHist.probA * 1000) / 10, choice: models.mHist.choice },
       rollingWindow: { probA: Math.round(models.mRoll.probA * 1000) / 10, choice: models.mRoll.choice },

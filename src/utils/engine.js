@@ -45,6 +45,10 @@ export {
   shrinkSignalProbA,
   extractCausal7Features,
   predictCausal7Probability,
+  createNeuralMlpWeights,
+  extractDeep10Features,
+  predictOnlineNeuralMLP,
+  trainOnlineNeuralMLPStep,
   computeFullDatasetCTWAndScan,
   isContiguousIssueDesc,
   compareIssueAsc
@@ -68,6 +72,9 @@ import {
   splitContiguousSegments,
   runDeepPrePredictionAnalysis,
   shrinkSignalProbA,
+  createNeuralMlpWeights,
+  computeFullDatasetCTWAndScan,
+  trainOnlineNeuralMLPStep,
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward,
   isContiguousIssueDesc,
@@ -181,12 +188,32 @@ function createEmptyCausalMlState() {
   return { w: [0, 0, 0, 0, 0, 0, 0], updates: 0 };
 }
 
+function cloneNeuralMlp(src) {
+  const base = createNeuralMlpWeights();
+  if (!src || typeof src !== 'object' || !Array.isArray(src.W1) || src.W1.length !== 60) {
+    return base;
+  }
+  return {
+    D: 10,
+    H: 6,
+    W1: src.W1.map(Number),
+    b1: Array.isArray(src.b1) && src.b1.length === 6 ? src.b1.map(Number) : base.b1,
+    W2: Array.isArray(src.W2) && src.W2.length === 6 ? src.W2.map(Number) : base.W2,
+    b2: Number(src.b2) || 0,
+    gW1: Array.isArray(src.gW1) && src.gW1.length === 60 ? src.gW1.map(Number) : base.gW1,
+    gb1: Array.isArray(src.gb1) && src.gb1.length === 6 ? src.gb1.map(Number) : base.gb1,
+    gW2: Array.isArray(src.gW2) && src.gW2.length === 6 ? src.gW2.map(Number) : base.gW2,
+    gb2: Number(src.gb2) || 0.05,
+    updates: Number(src.updates) || 0
+  };
+}
+
 function createEmptyDriftState() {
   return { consecLoss: 0, trail8: [], fastSkill: {} };
 }
 
 const DEFAULT_LEARNED_WEIGHTS = {
-  engineVersion: 'v10-fulldata-selfopt',
+  engineVersion: 'v11-neural-decayed',
   activeField: 'bigSmall',
   ...MODEL_BASE_PRIORS,
   weightsByField: {
@@ -212,6 +239,10 @@ const DEFAULT_LEARNED_WEIGHTS = {
   causalMlByField: {
     bigSmall: createEmptyCausalMlState(),
     oddEven: createEmptyCausalMlState()
+  },
+  neuralMlpByField: {
+    bigSmall: createNeuralMlpWeights(),
+    oddEven: createNeuralMlpWeights()
   },
   driftStateByField: {
     bigSmall: createEmptyDriftState(),
@@ -277,8 +308,8 @@ function cloneDriftState(src) {
 
 function normalizeLoadedWeights(raw) {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_LEARNED_WEIGHTS };
-  // Migrate pre-v10 weights onto full-dataset zero-truncation Regime-EB + CTW priors in RAM
-  if (raw.engineVersion !== 'v10-fulldata-selfopt') {
+  // Migrate pre-v11 weights onto full-dataset time-decayed Regime-EB + Causal7 + 2-layer AdaGrad Neural MLP priors
+  if (raw.engineVersion !== 'v11-neural-decayed') {
     return {
       ...DEFAULT_LEARNED_WEIGHTS,
       weightsByField: {
@@ -304,6 +335,10 @@ function normalizeLoadedWeights(raw) {
       causalMlByField: {
         bigSmall: createEmptyCausalMlState(),
         oddEven: createEmptyCausalMlState()
+      },
+      neuralMlpByField: {
+        bigSmall: createNeuralMlpWeights(),
+        oddEven: createNeuralMlpWeights()
       },
       driftStateByField: {
         bigSmall: createEmptyDriftState(),
@@ -347,6 +382,10 @@ function normalizeLoadedWeights(raw) {
     causalMlByField: {
       bigSmall: cloneCausalMl(raw.causalMlByField?.bigSmall),
       oddEven: cloneCausalMl(raw.causalMlByField?.oddEven)
+    },
+    neuralMlpByField: {
+      bigSmall: cloneNeuralMlp(raw.neuralMlpByField?.bigSmall),
+      oddEven: cloneNeuralMlp(raw.neuralMlpByField?.oddEven)
     },
     driftStateByField: {
       bigSmall: cloneDriftState(raw.driftStateByField?.bigSmall),
@@ -697,7 +736,7 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
   if (signals.fourierCycle) evaluate('fourierCycle', signals.fourierCycle);
   weights.activeField = resolvedTargetType;
 
-  // Update persistent Causal7 Deep Logistic Regression incrementally across live stream
+  // Update persistent Causal7 Logistic Regression + 2-Layer AdaGrad Neural MLP incrementally across live stream
   const mlFeat = Array.isArray(lastPredictions.causal7Feat) && lastPredictions.causal7Feat.length === 7
     ? lastPredictions.causal7Feat
     : null;
@@ -712,6 +751,19 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
       mlSt.w[j] = Math.round(Math.max(-1.0, Math.min(1.0, nw)) * 100000) / 100000;
     }
     mlSt.updates = (mlSt.updates || 0) + 1;
+  }
+
+  const mlpFeat = Array.isArray(lastPredictions.causal10Feat) && lastPredictions.causal10Feat.length === 10
+    ? lastPredictions.causal10Feat
+    : null;
+  if (mlpFeat) {
+    if (!weights.neuralMlpByField || typeof weights.neuralMlpByField !== 'object') {
+      weights.neuralMlpByField = { bigSmall: createNeuralMlpWeights(), oddEven: createNeuralMlpWeights() };
+    }
+    if (!weights.neuralMlpByField[resolvedTargetType] || !Array.isArray(weights.neuralMlpByField[resolvedTargetType].W1)) {
+      weights.neuralMlpByField[resolvedTargetType] = createNeuralMlpWeights();
+    }
+    trainOnlineNeuralMLPStep(weights.neuralMlpByField[resolvedTargetType], mlpFeat, actualBinary, 0.07, 0.015);
   }
 
   // 2. Rolling Accuracy Tracking (Only for Confirmed Settled Bets, NEVER for Skips/Abstentions)
@@ -837,13 +889,16 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
 }
 
 export function needsInMemoryWarmup(w, availableHistoryLen = 0) {
-  if (!w || w.engineVersion !== 'v10-fulldata-selfopt' || !(w.learningRounds > 0)) return true;
+  if (!w || w.engineVersion !== 'v11-neural-decayed' || !(w.learningRounds > 0)) return true;
   const bsTot = Object.values(w.regimePerformanceByField?.bigSmall || {}).reduce((s, x) => s + (x?.total || 0), 0);
   const oeTot = Object.values(w.regimePerformanceByField?.oddEven || {}).reduce((s, x) => s + (x?.total || 0), 0);
   if (bsTot === 0 || oeTot === 0) return true;
   const bsMlU = w.causalMlByField?.bigSmall?.updates || 0;
   const oeMlU = w.causalMlByField?.oddEven?.updates || 0;
   if (bsMlU < 10 || oeMlU < 10) return true;
+  const bsMlpU = w.neuralMlpByField?.bigSmall?.updates || 0;
+  const oeMlpU = w.neuralMlpByField?.oddEven?.updates || 0;
+  if (bsMlpU < 10 || oeMlpU < 10) return true;
   // Re-warmup cleanly if initial seed history grew substantially (e.g. 50 -> 2,300 draws arrived asynchronously)
   if (availableHistoryLen >= 200 && (w.fullHistoryWarmupCount || 0) < Math.floor(availableHistoryLen * 0.55)) {
     return true;
@@ -853,11 +908,11 @@ export function needsInMemoryWarmup(w, availableHistoryLen = 0) {
 
 /**
  * Fast O(N) Deep Chronological Pre-Training Across ALL Contiguous History (Zero Lookahead):
- * Learns persistent Causal7 Logistic ML weights, Dual-Timescale Per-Regime (NORMAL/DRAGON/CHOP) EB skills,
- * and global Brier skill across thousands of historical draws in ~25ms inside RAM.
+ * Learns persistent Causal7 Logistic ML, 2-Layer AdaGrad Neural MLP (10->6->1), Time-Decayed CTW/Markov/Pattern,
+ * and Dual-Timescale Per-Regime (NORMAL/DRAGON/CHOP) EB skills in ~20ms inside RAM without train/serve skew.
  */
-function deepChronologicalPretrain(chronological, weights, endIdxExclusive) {
-  if (!Array.isArray(chronological) || endIdxExclusive < 12) return;
+function deepChronologicalPretrain(chronological, weights, endIdxExclusive, startIdx = 0, singleField = null) {
+  if (!Array.isArray(chronological) || endIdxExclusive < 12) return 0;
   const totalLen = Math.min(chronological.length, endIdxExclusive);
   const nums = new Int8Array(totalLen);
   for (let i = 0; i < totalLen; i++) {
@@ -866,8 +921,13 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive) {
   }
 
   let pretrainTrainedCount = 0;
+  const targetFields = singleField ? [singleField] : ['bigSmall', 'oddEven'];
 
-  for (const field of ['bigSmall', 'oddEven']) {
+  if (!weights.neuralMlpByField || typeof weights.neuralMlpByField !== 'object') {
+    weights.neuralMlpByField = { bigSmall: createNeuralMlpWeights(), oddEven: createNeuralMlpWeights() };
+  }
+
+  for (const field of targetFields) {
     const isBS = field === 'bigSmall';
     const valA = isBS ? 'BIG' : 'ODD';
     const isAVec = new Uint8Array(totalLen);
@@ -882,10 +942,18 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive) {
     const globEb = weights.globalDeepEbByField[field];
     const mlSt = weights.causalMlByField[field];
     const mlW = mlSt.w;
+    if (!weights.neuralMlpByField[field] || !Array.isArray(weights.neuralMlpByField[field].W1)) {
+      weights.neuralMlpByField[field] = createNeuralMlpWeights();
+    }
+    const mlpSt = weights.neuralMlpByField[field];
     const dSt = weights.driftStateByField[field];
     const fSkill = dSt.fastSkill;
-    let consecLossPre = 0;
-    const trail8Pre = [];
+    let consecLossPre = startIdx > 0 ? (dSt.consecLoss || 0) : 0;
+    const trail8Pre = startIdx > 0 && Array.isArray(dSt.trail8) ? [...dSt.trail8] : [];
+
+    const mkDecay = isBS ? 0.992 : 0.994;
+    const patDecay = isBS ? 0.991 : 0.994;
+    const ctwDecay = isBS ? 0.993 : 0.995;
 
     const digitWinA = Array(10).fill(6.0);
     const digitWinTot = Array(10).fill(12.0);
@@ -897,6 +965,10 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive) {
     const dragTot = Array(6).fill(0);
     const ngA = Array(4).fill(0);
     const ngT = Array(4).fill(0);
+    const ctw1A = Float64Array.from([0, 0]), ctw1T = Float64Array.from([0, 0]);
+    const ctw2A = new Float64Array(4), ctw2T = new Float64Array(4);
+    const ctw3A = new Float64Array(8), ctw3T = new Float64Array(8);
+    const ctw4A = new Float64Array(16), ctw4T = new Float64Array(16);
     let dtSame = 0, dtSameT = 0, dtStrC = 0, dtStrT = 0, dtAltC = 0, dtAltT = 0;
     let segStart = 0;
 
@@ -904,42 +976,51 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive) {
       const isContig = t > 0 && isContiguousIssueDesc(chronological[t].issueNumber, chronological[t - 1].issueNumber);
 
       if (t > 0 && !isContig) {
-        // Session break: isolate contiguous run stats & soft-decay fast intraday memory, keep deep ML + slow regime memory!
+        // Session break: isolate contiguous run stats & apply 0.65 session-gap decay matching statisticalEngine
         segStart = t;
         ewmaVal = 0.50;
         runLen = 1;
         altLen = 1;
+        mkSameA *= 0.65; mkSameT *= 0.65; mkDiffA *= 0.65; mkDiffT *= 0.65;
+        for (let b = 0; b < 6; b++) { dragCont[b] *= 0.65; dragTot[b] *= 0.65; }
+        for (let b = 0; b < 4; b++) { ngA[b] *= 0.65; ngT[b] *= 0.65; ctw2A[b] *= 0.65; ctw2T[b] *= 0.65; }
+        for (let b = 0; b < 2; b++) { ctw1A[b] *= 0.65; ctw1T[b] *= 0.65; }
+        for (let b = 0; b < 8; b++) { ctw3A[b] *= 0.65; ctw3T[b] *= 0.65; }
+        for (let b = 0; b < 16; b++) { ctw4A[b] *= 0.65; ctw4T[b] *= 0.65; }
         consecLossPre = 0;
         trail8Pre.length = 0;
-        for (const rk of ['DRAGON', 'CHOP', 'NORMAL']) {
-          const b = regEb[rk];
-          if (!b) continue;
-          for (const mk of Object.keys(b)) {
-            if (b[mk]) {
-              b[mk].fastAccS *= 0.35;
-              b[mk].fastAccN *= 0.35;
-              b[mk].fastBrierG *= 0.35;
-              b[mk].fastBrierN *= 0.35;
+        if (t >= startIdx) {
+          for (const rk of ['DRAGON', 'CHOP', 'NORMAL']) {
+            const b = regEb[rk];
+            if (!b) continue;
+            for (const mk of Object.keys(b)) {
+              if (b[mk]) {
+                b[mk].fastAccS *= 0.35;
+                b[mk].fastAccN *= 0.35;
+                b[mk].fastBrierG *= 0.35;
+                b[mk].fastBrierN *= 0.35;
+              }
             }
           }
-        }
-        for (const mk of Object.keys(fSkill)) {
-          if (fSkill[mk]) {
-            fSkill[mk].s *= 0.35;
-            fSkill[mk].n *= 0.35;
+          for (const mk of Object.keys(fSkill)) {
+            if (fSkill[mk]) {
+              fSkill[mk].s *= 0.35;
+              fSkill[mk].n *= 0.35;
+            }
           }
         }
       }
 
       const contigLen = t - segStart;
-      if (isContig && contigLen >= 8 && t >= 4) {
+      if (isContig && contigLen >= 8 && t >= 4 && t >= startIdx) {
         const y = isAVec[t];
         const prevA = isAVec[t - 1];
         const prev2A = t - 2 >= segStart ? isAVec[t - 2] : prevA;
         const prev3A = t - 3 >= segStart ? isAVec[t - 3] : prev2A;
+        const prev4A = t - 4 >= segStart ? isAVec[t - 4] : prev3A;
         const prevNum = nums[t - 1];
 
-        // Sub-model zero-lookahead probabilities strictly from [0..t-1]
+        // Sub-model zero-lookahead probabilities strictly from [0..t-1] (synced with statisticalEngine)
         const rStart = Math.max(segStart, t - 16);
         const pRoll = ((prefixA[t] - prefixA[rStart]) + 2) / ((t - rStart) + 4);
         const pEwma = Math.max(0.15, Math.min(0.85, ewmaVal));
@@ -959,15 +1040,28 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive) {
         const dragonHold = runLen >= 3 ? (prevA ? 0.015 : -0.015) : 0;
         const pPoiss = Math.max(0.44, Math.min(0.56, pEmp30 + dragonHold));
 
-        const pMk = prevA ? ((mkSameA + 10) / (mkSameT + 20)) : ((mkDiffA + 10) / (mkDiffT + 20));
+        const mkK2 = prev2A * 2 + prevA;
+        const pMk1 = prevA ? ((mkSameA + 10) / (mkSameT + 20)) : ((mkDiffA + 10) / (mkDiffT + 20));
+        const pMk2 = (ngT[mkK2] >= 8) ? ((ngA[mkK2] + 8) / (ngT[mkK2] + 16)) : pMk1;
+        const pMk = pMk1 * 0.45 + pMk2 * 0.55;
+
         const pDigit = prevNum >= 0 && prevNum <= 9 ? (digitWinA[prevNum] / digitWinTot[prevNum]) : 0.50;
+
+        const ck1 = prevA;
+        const ck2 = prev2A * 2 + ck1;
+        const ck3 = prev3A * 4 + ck2;
+        const ck4 = prev4A * 8 + ck3;
+        const cp1 = (ctw1A[ck1] + 12) / (ctw1T[ck1] + 24);
+        const cp2 = (ctw2A[ck2] + 10) / (ctw2T[ck2] + 20);
+        const cp3 = (ctw3A[ck3] + 8) / (ctw3T[ck3] + 16);
+        const cp4 = (ctw4A[ck4] + 8) / (ctw4T[ck4] + 16);
+        const pCtw = Math.max(0.35, Math.min(0.65, 0.25 * cp1 + 0.30 * cp2 + 0.25 * cp3 + 0.20 * cp4));
 
         const bIdx = Math.min(5, runLen);
         const pDragCont = (dragCont[bIdx] + 8) / (dragTot[bIdx] + 16);
         const pDrag = Math.max(0.42, Math.min(0.58, prevA ? pDragCont : (1 - pDragCont)));
 
-        const ngKey = prev2A * 2 + prevA;
-        const pNg = (ngA[ngKey] + 6) / (ngT[ngKey] + 12);
+        const pNg = (ngA[mkK2] + 6) / (ngT[mkK2] + 12);
         const pPatStCont = (dragCont[bIdx] + 6) / (dragTot[bIdx] + 12);
         const pNgram = Math.max(0.10, Math.min(0.90, pNg * 0.55 + (prevA ? pPatStCont : (1 - pPatStCont)) * 0.45));
 
@@ -990,14 +1084,27 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive) {
         }
         const mBias = lagTot >= 4 ? (lagSame / lagTot) - 0.50 : 0;
         const lagRate20 = lagTot > 0 ? lagSame / lagTot : 0.50;
-        const x7 = [1.0, l1, l2, l3, (l1 * Math.min(runLen, 5)) / 5.0, imb15, mBias * l1];
+        const streakFeat = (l1 * Math.min(runLen, 5)) / 5.0;
+        const x7 = [1.0, l1, l2, l3, streakFeat, imb15, mBias * l1];
+        const x10 = [
+          1.0,
+          l1,
+          l2,
+          l3,
+          streakFeat,
+          imb15,
+          mBias * l1,
+          (pMk - 0.50) * 4.0,
+          (pCtw - 0.50) * 4.0,
+          (pDigit - 0.50) * 3.0
+        ];
 
         let zML = 0;
         for (let j = 0; j < 7; j++) zML += mlW[j] * x7[j];
         const pRawML = 1 / (1 + Math.exp(-Math.max(-5, Math.min(5, zML))));
         const pML = Math.max(0.40, Math.min(0.60, pRawML));
 
-        // Exact v9 regime classification (matches runDeepPrePredictionAnalysis!)
+        // Exact regime classification (matches runDeepPrePredictionAnalysis!)
         const isDrag = runLen >= 3;
         const isChop = !isDrag && (isBS ? (altLen >= 4 || (lagTot >= 12 && lagRate20 <= 0.38)) : (altLen === 3 || altLen === 4));
         const regKey = isDrag ? 'DRAGON' : (isChop ? 'CHOP' : 'NORMAL');
@@ -1062,28 +1169,52 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive) {
         trail8Pre.push(preWin ? 1 : 0);
         if (trail8Pre.length > 8) trail8Pre.shift();
 
-        // Update Causal7 ML weights sequentially
+        // Update Causal7 Logistic ML + 2-Layer AdaGrad Neural MLP sequentially (zero lookahead!)
         const errML = y - pRawML;
         for (let j = 0; j < 7; j++) {
           mlW[j] = Math.max(-1.0, Math.min(1.0, mlW[j] + 0.035 * (errML * x7[j] - 0.02 * mlW[j])));
         }
         mlSt.updates++;
-        if (field === 'bigSmall') pretrainTrainedCount++;
+        trainOnlineNeuralMLPStep(mlpSt, x10, y, 0.07, 0.015);
+        if (!singleField ? field === 'bigSmall' : true) pretrainTrainedCount++;
       }
 
-      // Advance incremental state strictly AFTER evaluating draw t
+      // Advance time-decayed incremental state strictly AFTER evaluating draw t
       ewmaVal = 0.10 * isAVec[t] + 0.90 * ewmaVal;
       if (t > 0 && isContig) {
         const pA = isAVec[t - 1];
-        if (pA) { mkSameT++; if (isAVec[t]) mkSameA++; }
-        else { mkDiffT++; if (isAVec[t]) mkDiffA++; }
+        mkSameA *= mkDecay; mkSameT *= mkDecay; mkDiffA *= mkDecay; mkDiffT *= mkDecay;
+        if (pA) { mkSameT += 1.0; if (isAVec[t]) mkSameA += 1.0; }
+        else { mkDiffT += 1.0; if (isAVec[t]) mkDiffA += 1.0; }
+
+        for (let b = 0; b < 6; b++) { dragCont[b] *= patDecay; dragTot[b] *= patDecay; }
         const bIdx = Math.min(5, runLen);
-        dragTot[bIdx]++;
-        if (isAVec[t] === pA) dragCont[bIdx]++;
+        dragTot[bIdx] += 1.0;
+        if (isAVec[t] === pA) dragCont[bIdx] += 1.0;
+
+        ctw1A[0] *= ctwDecay; ctw1T[0] *= ctwDecay; ctw1A[1] *= ctwDecay; ctw1T[1] *= ctwDecay;
+        ctw1T[pA] += 1.0; if (isAVec[t]) ctw1A[pA] += 1.0;
+
+        for (let b = 0; b < 4; b++) {
+          ngA[b] *= patDecay; ngT[b] *= patDecay;
+          ctw2A[b] *= ctwDecay; ctw2T[b] *= ctwDecay;
+        }
         if (t - segStart >= 2) {
           const ngK = isAVec[t - 2] * 2 + pA;
-          ngT[ngK]++;
-          if (isAVec[t]) ngA[ngK]++;
+          ngT[ngK] += 1.0; ctw2T[ngK] += 1.0;
+          if (isAVec[t]) { ngA[ngK] += 1.0; ctw2A[ngK] += 1.0; }
+
+          for (let b = 0; b < 8; b++) { ctw3A[b] *= ctwDecay; ctw3T[b] *= ctwDecay; }
+          if (t - segStart >= 3) {
+            const k3 = isAVec[t - 3] * 4 + ngK;
+            ctw3T[k3] += 1.0; if (isAVec[t]) ctw3A[k3] += 1.0;
+            for (let b = 0; b < 16; b++) { ctw4A[b] *= ctwDecay; ctw4T[b] *= ctwDecay; }
+            if (t - segStart >= 4) {
+              const k4 = isAVec[t - 4] * 8 + k3;
+              ctw4T[k4] += 1.0; if (isAVec[t]) ctw4A[k4] += 1.0;
+            }
+          }
+
           const rw = 0.985;
           dtSame = dtSame * rw + (isAVec[t] === pA ? 1 : 0);
           dtSameT = dtSameT * rw + 1;
@@ -1116,7 +1247,10 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive) {
     dSt.trail8 = [...trail8Pre];
   }
 
-  weights.fullHistoryWarmupCount = pretrainTrainedCount;
+  if (startIdx === 0 && !singleField) {
+    weights.fullHistoryWarmupCount = pretrainTrainedCount;
+  }
+  return pretrainTrainedCount;
 }
 
 /**
@@ -1233,7 +1367,7 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
     return weights;
   }
 
-  // Catch up Bayesian 10x10 matrix cleanly across ALL contiguous missed transitions beyond the active replay tail
+  // Catch up Bayesian 10x10 matrix AND deep Regime-EB + Causal7 + Neural MLP across ALL missed rounds beyond latest 120
   if (untrainedDraws.length > 120) {
     const headMissed = untrainedDraws.slice(0, untrainedDraws.length - 120);
     let matUpdated = false;
@@ -1249,6 +1383,24 @@ export function replayUntrainedHistory(historyList, mode = 'all', targetType = '
       }
     }
     if (matUpdated) saveBayesianTransitionMatrix(matrix);
+
+    const headStartIdx = issueToIdx.get(String(headMissed[0].issueNumber)) ?? 0;
+    const headEndIdx = (issueToIdx.get(String(headMissed[headMissed.length - 1].issueNumber)) ?? 0) + 1;
+    if (headEndIdx > headStartIdx) {
+      const gapTrained = deepChronologicalPretrain(chronological, weights, headEndIdx, headStartIdx, resolvedField);
+      if (gapTrained > 0) {
+        weights.learningRounds = (weights.learningRounds || 0) + (resolvedField === 'bigSmall' ? gapTrained : 0);
+        weights.fullHistoryWarmupCount = (weights.fullHistoryWarmupCount || 0) + (resolvedField === 'bigSmall' ? gapTrained : 0);
+        const tailHeadIssue = String(headMissed[headMissed.length - 1].issueNumber);
+        weights.lastTrainedByFieldGame = weights.lastTrainedByFieldGame || {};
+        weights.lastTrainedByFieldGame[fieldGameKey] = tailHeadIssue;
+        if (resolvedField === 'bigSmall') {
+          weights.lastTrainedIssue = tailHeadIssue;
+          weights.lastTrainedByGame[gamePrefix] = tailHeadIssue;
+        }
+        saveLearnedWeights(weights);
+      }
+    }
   }
 
   // Full Ensemble + Empirical-Bayes replay over up to latest 120 contiguous untrained draws
@@ -1791,6 +1943,7 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     regime: algorithmInsight.regimeTag || analysis.regime,
     algorithmInsight,
     causal7Feat: deep.causal7Feat,
+    causal10Feat: deep.causal10Feat,
     learnedWeights: learnedW,
     isBettingAligned: false,
     crowdExposure
@@ -1973,6 +2126,8 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
     badge: primary.badge,
     regime: algorithmInsight.regimeTag || primary.regime,
     algorithmInsight,
+    causal7Feat: primary.causal7Feat,
+    causal10Feat: primary.causal10Feat,
     learnedWeights: primary.learnedWeights,
     shields: primary.shields,
     lastDrawnNumber: historyList[0]?.number,
