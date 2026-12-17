@@ -63,6 +63,7 @@ import {
   extractDeep10Features,
   predictOnlineNeuralMLP,
   trainOnlineNeuralMLPStep,
+  computeFourEngineMetaSkillWeight,
   computeFullDatasetCTWAndScan
 } from '../src/utils/engine.js';
 
@@ -1155,7 +1156,7 @@ async function runTestSuite() {
       timestamp: 1797400000000 - idx * 30000
     }));
     const warmed = warmupInMemoryLearning(warmHist, 'all');
-    assert.strictEqual(warmed.engineVersion, 'v11-neural-decayed');
+    assert.strictEqual(warmed.engineVersion, 'v12-4engine-selfopt');
     assert(warmed.learningRounds > 0, 'RAM warmup must calibrate learningRounds > 0');
     assert(warmed.recentLearningReceipts.length > 0, 'RAM warmup must produce in-memory receipts');
     assert(
@@ -1175,7 +1176,7 @@ async function runTestSuite() {
       number: String(num)
     }));
     const resOeAlt4 = generateCalibratedPrediction(oeAlt4Hist, 'oddEven', warmed, { alwaysPredict: true });
-    assert.strictEqual(resOeAlt4.selectedModel, 'DeepContiguousEnsemble_EveryRound_v11');
+    assert.strictEqual(resOeAlt4.selectedModel, 'DeepContiguousEnsemble_EveryRound_v12');
     assert.strictEqual(resOeAlt4.algorithmInsight.chopShieldActive, true, 'OE StrictAlt34 must activate ChopShield on pingPongLen === 4');
 
     // 6-step OE alternation at head: [7(O), 2(E), 9(O), 4(E), 5(O), 0(E), 2(E), ...] => pingPongLen === 6 (>4)
@@ -1333,7 +1334,7 @@ async function runTestSuite() {
 
     const wFull = warmupInMemoryLearning(bigMultiHist, 'all');
     const predBS = generateCalibratedPrediction(bigMultiHist, 'bigSmall', wFull, { alwaysPredict: true });
-    assert.strictEqual(predBS.selectedModel, 'DeepContiguousEnsemble_EveryRound_v11');
+    assert.strictEqual(predBS.selectedModel, 'DeepContiguousEnsemble_EveryRound_v12');
     assert.strictEqual(predBS.algorithmInsight.totalDrawsScanned, 1600, 'analyzeAlgorithmState must scan all 1,600 draws without 350/400 truncation');
     assert.strictEqual(predBS.algorithmInsight.segmentsFound, 2, 'Must detect both separated contiguous segments across full history');
     assert.strictEqual(predBS.algorithmInsight.fullDataScan.totalDrawsScanned, 1600);
@@ -1405,7 +1406,7 @@ async function runTestSuite() {
     }));
 
     const warmed = warmupInMemoryLearning(hist180, 'all');
-    assert.strictEqual(warmed.engineVersion, 'v11-neural-decayed');
+    assert.strictEqual(warmed.engineVersion, 'v12-4engine-selfopt');
     assert((warmed.causalMlByField?.bigSmall?.updates || 0) >= 15, 'Warmup must train Causal7 ML');
     assert((warmed.neuralMlpByField?.bigSmall?.updates || 0) >= 20, 'Warmup must train 2-layer AdaGrad Neural MLP');
     assert((warmed.neuralMlpByField?.oddEven?.updates || 0) >= 20, 'Warmup must train OE Neural MLP');
@@ -1468,6 +1469,66 @@ async function runTestSuite() {
       afterGapReplay.neuralMlpByField.bigSmall.updates >= preMlpU + 195,
       `Gap catchup over 200 missed rounds must train >=195 MLP steps (got delta ${afterGapReplay.neuralMlpByField.bigSmall.updates - preMlpU})`
     );
+  });
+
+  console.log('\n📌 GROUP 36: 4-Engine Step-by-Step Verification Pipeline & Continuous Meta-Learning');
+  await itAsync('Executes 4 sequential check stages (E1->E2->E3->E4), exposes pipeline status, and continuously learns all 4 engines', async () => {
+    resetLearnedWeights();
+    const hist200 = Array.from({ length: 200 }, (_, i) => ({
+      issueNumber: (20261217100052000n - BigInt(i)).toString(),
+      number: String((i * 7 + (i % 5)) % 10)
+    }));
+
+    const warmed = warmupInMemoryLearning(hist200, 'all');
+    assert.strictEqual(warmed.engineVersion, 'v12-4engine-selfopt');
+    for (const eid of ['E1', 'E2', 'E3', 'E4']) {
+      assert((warmed.fourEngineStatsByField?.bigSmall?.metrics?.[eid]?.total || 0) >= 100, `Warmup must pre-train 4-Engine counter ${eid} for BS`);
+      assert((warmed.fourEngineStatsByField?.oddEven?.metrics?.[eid]?.total || 0) >= 100, `Warmup must pre-train 4-Engine counter ${eid} for OE`);
+    }
+
+    const livePred = generatePrediction(hist200, 'all', 'bigSmall', warmed);
+    const pipe = livePred.fourEnginePipeline;
+    assert(pipe && Array.isArray(pipe.steps) && pipe.steps.length === 4, 'generatePrediction must expose 4-step fourEnginePipeline');
+    assert.deepStrictEqual(pipe.steps.map(s => s.id), ['E1', 'E2', 'E3', 'E4']);
+    assert.strictEqual(pipe.steps[0].status, 'PROPOSED');
+    assert(['CONFIRMED', 'ADJUSTED'].includes(pipe.steps[1].status), 'Step 2 must audit Step 1 as CONFIRMED or ADJUSTED');
+    assert(['APPROVED', 'PARTIAL_OK', 'CHALLENGED'].includes(pipe.steps[2].status), 'Step 3 must audit Steps 1-2 cleanly');
+    assert.strictEqual(pipe.steps[3].status, 'FINAL_ANSWER');
+    assert.strictEqual(pipe.steps[3].choice, livePred.prediction, 'Step 4 Final Judge choice must match final prediction');
+    assert.strictEqual(pipe.finalChoice, livePred.prediction);
+
+    const calPred = generateCalibratedPrediction(hist200, 'bigSmall', warmed, { alwaysPredict: true });
+    assert(calPred.fourEnginePipeline && calPred.fourEnginePipeline.steps.length === 4, 'generateCalibratedPrediction must expose 4-step pipeline');
+
+    // Live post-outcome update must increment all 4 engines by +1 cleanly
+    const beforeTot = {};
+    for (const eid of ['E1', 'E2', 'E3', 'E4']) {
+      beforeTot[eid] = warmed.fourEngineStatsByField.bigSmall.metrics[eid].total;
+    }
+    const updatedW = updateLearningFromOutcome(livePred, {
+      issueNumber: '20261217100052001',
+      number: '8'
+    });
+    for (const eid of ['E1', 'E2', 'E3', 'E4']) {
+      assert.strictEqual(
+        updatedW.fourEngineStatsByField.bigSmall.metrics[eid].total,
+        beforeTot[eid] + 1,
+        `Post-round learning must increment ${eid} total by +1`
+      );
+    }
+
+    // Meta-Judge skill scaling raises stronger engine weight and lowers weaker engine weight
+    const mockStats = {
+      byRegime: {
+        NORMAL: {
+          E1: { fast: 0.4, fn: 8, slow: 1.5, sn: 40 },
+          E2: { fast: -0.4, fn: 8, slow: -1.5, sn: 40 }
+        }
+      }
+    };
+    const wStrong = computeFourEngineMetaSkillWeight(mockStats, 'NORMAL', 'E1', 1.0);
+    const wWeak = computeFourEngineMetaSkillWeight(mockStats, 'NORMAL', 'E2', 1.0);
+    assert(wStrong > 1.05 && wWeak < 0.95, `Meta-Judge skill weighting must differentiate strong (${wStrong.toFixed(2)}) vs weak (${wWeak.toFixed(2)}) engine`);
   });
 
   console.log('\n======================================================');

@@ -277,7 +277,7 @@ export default function App() {
 
           if (isManualRefresh) {
           fetchServerLearningState().then(res => {
-            if (res?.success && res.weights && res.weights.engineVersion === 'v11-neural-decayed') {
+            if (res?.success && res.weights && res.weights.engineVersion === 'v12-4engine-selfopt') {
               const localW = getLearnedWeights();
               if ((res.weights.learningRounds || 0) > (localW?.learningRounds || 0)) {
                 saveLearnedWeights(res.weights);
@@ -399,6 +399,7 @@ export default function App() {
         signals: activePred?.signals || null,
         causal7Feat: activePred?.causal7Feat || null,
         causal10Feat: activePred?.causal10Feat || null,
+        fourEnginePipeline: activePred?.fourEnginePipeline || null,
         algorithmInsight: activePred?.algorithmInsight || null,
         lastDrawnNumber: activePred?.lastDrawnNumber ?? currentHist?.[0]?.number ?? null,
         rawDraw: newDraw
@@ -423,7 +424,7 @@ export default function App() {
             ) {
               return prev;
             }
-            if (settleRes.learnedWeights.engineVersion === 'v11-neural-decayed' && srvRounds > prevRounds) {
+            if (settleRes.learnedWeights.engineVersion === 'v12-4engine-selfopt' && srvRounds > prevRounds) {
               saveLearnedWeights(settleRes.learnedWeights);
               if (Array.isArray(settleRes.matrix)) saveBayesianTransitionMatrix(settleRes.matrix);
               return { ...settleRes.learnedWeights };
@@ -452,8 +453,8 @@ export default function App() {
       const localW = getLearnedWeights();
       const srvRounds = res.weights.learningRounds || 0;
       const locRounds = localW?.learningRounds || 0;
-      const isV11Server = res.weights.engineVersion === 'v11-neural-decayed';
-      if (isV11Server && (srvRounds > locRounds || localW?.engineVersion !== 'v11-neural-decayed' || !(localW?.recentLearningReceipts?.length))) {
+      const isV12Server = res.weights.engineVersion === 'v12-4engine-selfopt';
+      if (isV12Server && (srvRounds > locRounds || localW?.engineVersion !== 'v12-4engine-selfopt' || !(localW?.recentLearningReceipts?.length))) {
         const mergedWeights = {
           ...localW,
           ...res.weights,
@@ -494,7 +495,8 @@ export default function App() {
           (updated.learningRounds !== curW?.learningRounds ||
            updated.fullHistoryWarmupCount !== curW?.fullHistoryWarmupCount ||
            updated.engineVersion !== curW?.engineVersion ||
-           (updated.neuralMlpByField?.bigSmall?.updates || 0) !== (curW?.neuralMlpByField?.bigSmall?.updates || 0))
+           (updated.neuralMlpByField?.bigSmall?.updates || 0) !== (curW?.neuralMlpByField?.bigSmall?.updates || 0) ||
+           (updated.fourEngineStatsByField?.bigSmall?.metrics?.E4?.total || 0) !== (curW?.fourEngineStatsByField?.bigSmall?.metrics?.E4?.total || 0))
         ) {
           setLearnedWeights({ ...updated });
         }

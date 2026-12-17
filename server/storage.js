@@ -745,7 +745,7 @@ export class DualStorageAdapter {
       try {
         const raw = fs.readFileSync(this.learningStatePath, 'utf8');
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.weights && (this.enableDiskWal || parsed.weights.engineVersion === 'v11-neural-decayed')) {
+        if (parsed && parsed.weights && (this.enableDiskWal || parsed.weights.engineVersion === 'v12-4engine-selfopt')) {
           this.walCache.learningState = parsed;
           return {
             weights: parsed.weights,

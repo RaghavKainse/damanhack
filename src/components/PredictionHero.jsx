@@ -49,8 +49,10 @@ function PredictionHero({
     goldenBasket = [],
     goldenBasketCoverage = 30,
     numberProbabilities = [],
+    fourEnginePipeline: topPipeline,
     algorithmInsight
   } = predictionData;
+  const fourEnginePipeline = topPipeline || algorithmInsight?.fourEnginePipeline || null;
 
   const hasShieldAlert = Boolean(shields?.isStreakExhausted || shields?.isChopRegime || shields?.isPingPongTrap || shields?.shieldAlert);
   const isLowEdgeCoinflip = Boolean(shields?.isLowDeltaNoise || algorithmInsight?.isEquilibriumCoinflip || predictionData?.evidenceLevel === 'EQUILIBRIUM');
@@ -620,6 +622,135 @@ function PredictionHero({
               <strong>{isHi ? 'विश्लेषण:' : 'Analysis:'}</strong> {reason}
             </p>
           </div>
+
+          {fourEnginePipeline && Array.isArray(fourEnginePipeline.steps) && fourEnginePipeline.steps.length === 4 && (
+            <div
+              style={{
+                padding: '12px 14px',
+                background: 'rgba(11, 18, 32, 0.85)',
+                border: `1px solid ${fourEnginePipeline.allAligned ? 'rgba(52, 211, 153, 0.36)' : 'rgba(56, 189, 248, 0.25)'}`,
+                borderRadius: '14px'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+                <span style={{ color: '#e2e8f0', fontSize: '0.76rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <ShieldCheck size={14} color="#34d399" />
+                  {isHi ? '🔬 4-इंजन स्टेप-बाई-स्टेप जांच व लर्निंग' : '🔬 4-Engine Step-by-Step Verification'}
+                </span>
+                <span
+                  className="font-mono"
+                  style={{
+                    fontSize: '0.67rem',
+                    fontWeight: 800,
+                    padding: '2px 8px',
+                    borderRadius: '6px',
+                    background: fourEnginePipeline.allAligned ? 'rgba(16, 185, 129, 0.16)' : 'rgba(56, 189, 248, 0.14)',
+                    border: `1px solid ${fourEnginePipeline.allAligned ? 'rgba(52, 211, 153, 0.42)' : 'rgba(56, 189, 248, 0.35)'}`,
+                    color: fourEnginePipeline.allAligned ? '#6ee7b7' : '#7dd3fc'
+                  }}
+                >
+                  {isHi
+                    ? `✓ ${fourEnginePipeline.consensusCount}/${fourEnginePipeline.totalCheckers} चेकर्स एकमत → ${fourEnginePipeline.finalChoice}`
+                    : `✓ ${fourEnginePipeline.consensusCount}/${fourEnginePipeline.totalCheckers} Aligned → ${fourEnginePipeline.finalChoice}`}
+                </span>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px' }}>
+                {fourEnginePipeline.steps.map((st) => {
+                  const isStepFinal = st.status === 'FINAL_ANSWER';
+                  const isStepOk = ['CONFIRMED', 'APPROVED', 'FINAL_ANSWER'].includes(st.status);
+                  const isStepWarn = ['ADJUSTED', 'CHALLENGED'].includes(st.status);
+                  const stChoiceBig = st.choice === 'BIG';
+                  const badgeBg = isStepFinal
+                    ? 'rgba(16, 185, 129, 0.2)'
+                    : isStepOk
+                    ? 'rgba(52, 211, 153, 0.14)'
+                    : isStepWarn
+                    ? 'rgba(245, 158, 11, 0.16)'
+                    : 'rgba(56, 189, 248, 0.14)';
+                  const badgeCol = isStepFinal || isStepOk ? '#6ee7b7' : (isStepWarn ? '#fbbf24' : '#7dd3fc');
+                  const statusLabel = {
+                    PROPOSED: isHi ? 'स्टेप 1' : 'PROPOSED',
+                    CONFIRMED: isHi ? '✓ पुष्ट' : '✓ CONFIRMED',
+                    ADJUSTED: isHi ? '⚠ जांच भिन्न' : '⚠ ADJUSTED',
+                    APPROVED: isHi ? '✓ ऑडिट OK' : '✓ APPROVED',
+                    PARTIAL_OK: isHi ? '✓ आंशिक' : '✓ PARTIAL',
+                    CHALLENGED: isHi ? '⚠ अलर्ट' : '⚠ CHALLENGED',
+                    FINAL_ANSWER: isHi ? '★ फाइनल' : '★ FINAL'
+                  }[st.status] || st.status;
+
+                  return (
+                    <div
+                      key={st.id}
+                      style={{
+                        background: isStepFinal ? 'rgba(16, 185, 129, 0.08)' : 'rgba(255, 255, 255, 0.03)',
+                        border: `1px solid ${isStepFinal ? 'rgba(52, 211, 153, 0.42)' : 'rgba(148, 163, 184, 0.16)'}`,
+                        borderRadius: '10px',
+                        padding: '8px 9px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '4px'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ fontSize: '0.67rem', fontWeight: 800, color: '#cbd5e1' }}>
+                          {isHi ? st.nameHi : `${st.step}. ${st.name}`}
+                        </span>
+                        <span
+                          className="font-mono"
+                          style={{
+                            fontSize: '0.6rem',
+                            fontWeight: 800,
+                            padding: '1px 5px',
+                            borderRadius: '4px',
+                            background: badgeBg,
+                            color: badgeCol
+                          }}
+                        >
+                          {statusLabel}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                        <span
+                          className="font-heading"
+                          style={{
+                            fontSize: '0.92rem',
+                            fontWeight: 900,
+                            color: stChoiceBig ? '#34d399' : '#60a5fa'
+                          }}
+                        >
+                          {st.choice}
+                        </span>
+                        <span className="font-mono" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#e2e8f0' }}>
+                          {st.probSidePct}%
+                        </span>
+                      </div>
+
+                      <div style={{ fontSize: '0.61rem', color: '#94a3b8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {st.role}
+                      </div>
+
+                      <div
+                        className="font-mono"
+                        style={{
+                          fontSize: '0.6rem',
+                          color: st.learnedWinRate >= 51.5 ? '#6ee7b7' : '#94a3b8',
+                          paddingTop: '3px',
+                          borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                          display: 'flex',
+                          justifyContent: 'space-between'
+                        }}
+                      >
+                        <span>Win: {st.learnedWinRate}%</span>
+                        <span>{st.id === 'E4' ? `${st.totalLearned || 0}r` : `W:${st.metaWeight}x`}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {algorithmInsight && (
             <div

@@ -49,6 +49,7 @@ export {
   extractDeep10Features,
   predictOnlineNeuralMLP,
   trainOnlineNeuralMLPStep,
+  computeFourEngineMetaSkillWeight,
   computeFullDatasetCTWAndScan,
   isContiguousIssueDesc,
   compareIssueAsc
@@ -73,8 +74,10 @@ import {
   runDeepPrePredictionAnalysis,
   shrinkSignalProbA,
   createNeuralMlpWeights,
+  predictOnlineNeuralMLP,
   computeFullDatasetCTWAndScan,
   trainOnlineNeuralMLPStep,
+  computeFourEngineMetaSkillWeight,
   analyzeFullHistoricalDataset,
   optimizeEnsembleWalkForward,
   isContiguousIssueDesc,
@@ -208,12 +211,95 @@ function cloneNeuralMlp(src) {
   };
 }
 
+function createEmptyFourEngineStats() {
+  const mkReg = () => ({
+    E1: { slow: 0, sn: 0, fast: 0, fn: 0 },
+    E2: { slow: 0, sn: 0, fast: 0, fn: 0 },
+    E3: { slow: 0, sn: 0, fast: 0, fn: 0 },
+    E4: { slow: 0, sn: 0, fast: 0, fn: 0 }
+  });
+  const mkMet = () => ({
+    E1: { wins: 0, total: 0, recentAccEMA: 0.50 },
+    E2: { wins: 0, total: 0, recentAccEMA: 0.50 },
+    E3: { wins: 0, total: 0, recentAccEMA: 0.50 },
+    E4: { wins: 0, total: 0, recentAccEMA: 0.50 }
+  });
+  return {
+    byRegime: {
+      NORMAL: mkReg(),
+      DRAGON: mkReg(),
+      CHOP: mkReg()
+    },
+    metrics: mkMet()
+  };
+}
+
+function cloneFourEngineStats(src) {
+  const base = createEmptyFourEngineStats();
+  if (!src || typeof src !== 'object') return base;
+  for (const reg of ['NORMAL', 'DRAGON', 'CHOP']) {
+    for (const eid of ['E1', 'E2', 'E3', 'E4']) {
+      const rSrc = src.byRegime?.[reg]?.[eid];
+      if (rSrc && typeof rSrc === 'object') {
+        base.byRegime[reg][eid] = {
+          slow: Number(rSrc.slow) || 0,
+          sn: Number(rSrc.sn) || 0,
+          fast: Number(rSrc.fast) || 0,
+          fn: Number(rSrc.fn) || 0
+        };
+      }
+    }
+  }
+  for (const eid of ['E1', 'E2', 'E3', 'E4']) {
+    const mSrc = src.metrics?.[eid];
+    if (mSrc && typeof mSrc === 'object') {
+      base.metrics[eid] = {
+        wins: Number(mSrc.wins) || 0,
+        total: Number(mSrc.total) || 0,
+        recentAccEMA: typeof mSrc.recentAccEMA === 'number' ? mSrc.recentAccEMA : 0.50
+      };
+    }
+  }
+  return base;
+}
+
+function updateFourEngineLearningStep(fourStats, regBucket, stepProbs, actualBinary) {
+  if (!fourStats || typeof fourStats !== 'object') return;
+  if (!fourStats.byRegime[regBucket]) fourStats.byRegime[regBucket] = createEmptyFourEngineStats().byRegime.NORMAL;
+  if (!fourStats.metrics) fourStats.metrics = createEmptyFourEngineStats().metrics;
+
+  for (const eid of ['E1', 'E2', 'E3', 'E4']) {
+    const pr = Number(stepProbs[eid]);
+    if (Number.isNaN(pr)) continue;
+    const isHit = (pr >= 0.50 ? 1 : 0) === actualBinary;
+    const ws = isHit ? 1.0 : -1.0;
+    const bg = 0.25 - Math.pow(Math.max(0.05, Math.min(0.95, pr)) - actualBinary, 2);
+    const comb = 0.60 * (ws * 0.08) + 0.40 * (bg * 4.0);
+
+    const rSt = fourStats.byRegime[regBucket][eid];
+    if (rSt) {
+      rSt.fast = Math.round(((rSt.fast || 0) * 0.92 + comb) * 100000) / 100000;
+      rSt.fn = Math.round(((rSt.fn || 0) * 0.92 + 1.0) * 10000) / 10000;
+      rSt.slow = Math.round(((rSt.slow || 0) * 0.992 + comb) * 100000) / 100000;
+      rSt.sn = Math.round(((rSt.sn || 0) * 0.992 + 1.0) * 10000) / 10000;
+    }
+
+    const mSt = fourStats.metrics[eid];
+    if (mSt) {
+      mSt.total = (mSt.total || 0) + 1;
+      if (isHit) mSt.wins = (mSt.wins || 0) + 1;
+      const ema = typeof mSt.recentAccEMA === 'number' ? mSt.recentAccEMA : 0.50;
+      mSt.recentAccEMA = Math.round((ema * 0.95 + (isHit ? 0.05 : 0.0)) * 10000) / 10000;
+    }
+  }
+}
+
 function createEmptyDriftState() {
   return { consecLoss: 0, trail8: [], fastSkill: {} };
 }
 
 const DEFAULT_LEARNED_WEIGHTS = {
-  engineVersion: 'v11-neural-decayed',
+  engineVersion: 'v12-4engine-selfopt',
   activeField: 'bigSmall',
   ...MODEL_BASE_PRIORS,
   weightsByField: {
@@ -243,6 +329,10 @@ const DEFAULT_LEARNED_WEIGHTS = {
   neuralMlpByField: {
     bigSmall: createNeuralMlpWeights(),
     oddEven: createNeuralMlpWeights()
+  },
+  fourEngineStatsByField: {
+    bigSmall: createEmptyFourEngineStats(),
+    oddEven: createEmptyFourEngineStats()
   },
   driftStateByField: {
     bigSmall: createEmptyDriftState(),
@@ -308,8 +398,8 @@ function cloneDriftState(src) {
 
 function normalizeLoadedWeights(raw) {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_LEARNED_WEIGHTS };
-  // Migrate pre-v11 weights onto full-dataset time-decayed Regime-EB + Causal7 + 2-layer AdaGrad Neural MLP priors
-  if (raw.engineVersion !== 'v11-neural-decayed') {
+  // Migrate pre-v12 weights onto 4-Engine Step-by-Step Meta-Judge + Time-Decayed Regime-EB + Neural MLP priors
+  if (raw.engineVersion !== 'v12-4engine-selfopt') {
     return {
       ...DEFAULT_LEARNED_WEIGHTS,
       weightsByField: {
@@ -339,6 +429,10 @@ function normalizeLoadedWeights(raw) {
       neuralMlpByField: {
         bigSmall: createNeuralMlpWeights(),
         oddEven: createNeuralMlpWeights()
+      },
+      fourEngineStatsByField: {
+        bigSmall: createEmptyFourEngineStats(),
+        oddEven: createEmptyFourEngineStats()
       },
       driftStateByField: {
         bigSmall: createEmptyDriftState(),
@@ -386,6 +480,10 @@ function normalizeLoadedWeights(raw) {
     neuralMlpByField: {
       bigSmall: cloneNeuralMlp(raw.neuralMlpByField?.bigSmall),
       oddEven: cloneNeuralMlp(raw.neuralMlpByField?.oddEven)
+    },
+    fourEngineStatsByField: {
+      bigSmall: cloneFourEngineStats(raw.fourEngineStatsByField?.bigSmall),
+      oddEven: cloneFourEngineStats(raw.fourEngineStatsByField?.oddEven)
     },
     driftStateByField: {
       bigSmall: cloneDriftState(raw.driftStateByField?.bigSmall),
@@ -766,6 +864,21 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
     trainOnlineNeuralMLPStep(weights.neuralMlpByField[resolvedTargetType], mlpFeat, actualBinary, 0.07, 0.015);
   }
 
+  // Update 4-Engine Step-by-Step Meta-Judge skills & per-engine accuracy metrics cleanly
+  if (Array.isArray(lastPredictions.fourEnginePipeline?.steps) && lastPredictions.fourEnginePipeline.steps.length === 4) {
+    if (!weights.fourEngineStatsByField || typeof weights.fourEngineStatsByField !== 'object') {
+      weights.fourEngineStatsByField = { bigSmall: createEmptyFourEngineStats(), oddEven: createEmptyFourEngineStats() };
+    }
+    if (!weights.fourEngineStatsByField[resolvedTargetType]) {
+      weights.fourEngineStatsByField[resolvedTargetType] = createEmptyFourEngineStats();
+    }
+    const stepProbs = {};
+    for (const stItem of lastPredictions.fourEnginePipeline.steps) {
+      if (stItem?.id && typeof stItem.probA === 'number') stepProbs[stItem.id] = stItem.probA;
+    }
+    updateFourEngineLearningStep(weights.fourEngineStatsByField[resolvedTargetType], regimeKey, stepProbs, actualBinary);
+  }
+
   // 2. Rolling Accuracy Tracking (Only for Confirmed Settled Bets, NEVER for Skips/Abstentions)
   const isSkip = lastPredictions.action === 'NO_CLEAR_SIGNAL' ||
                  lastPredictions.action === 'WAIT_SKIP' ||
@@ -889,7 +1002,7 @@ export function updateLearningFromOutcome(lastPredictions, actualDraw) {
 }
 
 export function needsInMemoryWarmup(w, availableHistoryLen = 0) {
-  if (!w || w.engineVersion !== 'v11-neural-decayed' || !(w.learningRounds > 0)) return true;
+  if (!w || w.engineVersion !== 'v12-4engine-selfopt' || !(w.learningRounds > 0)) return true;
   const bsTot = Object.values(w.regimePerformanceByField?.bigSmall || {}).reduce((s, x) => s + (x?.total || 0), 0);
   const oeTot = Object.values(w.regimePerformanceByField?.oddEven || {}).reduce((s, x) => s + (x?.total || 0), 0);
   if (bsTot === 0 || oeTot === 0) return true;
@@ -899,6 +1012,9 @@ export function needsInMemoryWarmup(w, availableHistoryLen = 0) {
   const bsMlpU = w.neuralMlpByField?.bigSmall?.updates || 0;
   const oeMlpU = w.neuralMlpByField?.oddEven?.updates || 0;
   if (bsMlpU < 10 || oeMlpU < 10) return true;
+  const e4TotBS = w.fourEngineStatsByField?.bigSmall?.metrics?.E4?.total || 0;
+  const e4TotOE = w.fourEngineStatsByField?.oddEven?.metrics?.E4?.total || 0;
+  if (e4TotBS < 10 || e4TotOE < 10) return true;
   // Re-warmup cleanly if initial seed history grew substantially (e.g. 50 -> 2,300 draws arrived asynchronously)
   if (availableHistoryLen >= 200 && (w.fullHistoryWarmupCount || 0) < Math.floor(availableHistoryLen * 0.55)) {
     return true;
@@ -926,6 +1042,9 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive, star
   if (!weights.neuralMlpByField || typeof weights.neuralMlpByField !== 'object') {
     weights.neuralMlpByField = { bigSmall: createNeuralMlpWeights(), oddEven: createNeuralMlpWeights() };
   }
+  if (!weights.fourEngineStatsByField || typeof weights.fourEngineStatsByField !== 'object') {
+    weights.fourEngineStatsByField = { bigSmall: createEmptyFourEngineStats(), oddEven: createEmptyFourEngineStats() };
+  }
 
   for (const field of targetFields) {
     const isBS = field === 'bigSmall';
@@ -946,6 +1065,10 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive, star
       weights.neuralMlpByField[field] = createNeuralMlpWeights();
     }
     const mlpSt = weights.neuralMlpByField[field];
+    if (!weights.fourEngineStatsByField[field]) {
+      weights.fourEngineStatsByField[field] = createEmptyFourEngineStats();
+    }
+    const fourStats = weights.fourEngineStatsByField[field];
     const dSt = weights.driftStateByField[field];
     const fSkill = dSt.fastSkill;
     let consecLossPre = startIdx > 0 ? (dSt.consecLoss || 0) : 0;
@@ -1164,18 +1287,50 @@ function deepChronologicalPretrain(chronological, weights, endIdxExclusive, star
           fSkill[mk].s = fSkill[mk].s * fastDecPre + winSign;
           fSkill[mk].n = fSkill[mk].n * fastDecPre + 1.0;
         }
-        const preWin = ((preSumW > 0 ? preSumA / preSumW : 0.5) >= 0.5 ? 1 : 0) === y;
+        const preBaseP = preSumW > 0 ? (preSumA / preSumW) : 0.50;
+        const preWin = (preBaseP >= 0.5 ? 1 : 0) === y;
         consecLossPre = preWin ? 0 : (consecLossPre + 1);
         trail8Pre.push(preWin ? 1 : 0);
         if (trail8Pre.length > 8) trail8Pre.shift();
 
-        // Update Causal7 Logistic ML + 2-Layer AdaGrad Neural MLP sequentially (zero lookahead!)
+        // Pre-train Stage 1..4 sequential Meta-Judge before updating weights on draw y
+        const mlpFwdPre = predictOnlineNeuralMLP(mlpSt, x10, field);
+        const pE1Pre = isBS
+          ? (0.35 * pCtw + 0.30 * pMk + 0.20 * pNgram + 0.15 * pDigit)
+          : (0.40 * pMk + 0.30 * pNgram + 0.30 * pDigit);
+        const e2PreArr = [
+          ['rollingTrend', pRoll],
+          ['ewma', pEwma],
+          ['poissonWait', pPoiss],
+          ['dragonTrend', pDrag],
+          ['clusterParity', isDrag ? null : pRev30],
+          ['omissionRev', isDrag ? null : pOm50]
+        ];
+        let e2SumPre = 0, e2CntPre = 0;
+        for (const [mk2, valP] of e2PreArr) {
+          if (valP === null) continue;
+          e2SumPre += (isBS ? shrinkSignalProbA(mk2, valP) : valP);
+          e2CntPre++;
+        }
+        const pE2Pre = e2CntPre > 0 ? (e2SumPre / e2CntPre) : 0.50;
+        const hasMlpPre = (mlpSt.updates || 0) >= 20;
+        const pE3Pre = isBS
+          ? (hasMlpPre ? (0.45 * mlpFwdPre.probA + 0.30 * pML + 0.25 * pDt) : (0.55 * pML + 0.45 * pDt))
+          : (hasMlpPre ? (0.30 * mlpFwdPre.probA + 0.40 * pML + 0.30 * pDt) : (0.55 * pML + 0.45 * pDt));
+        const w1Pre = computeFourEngineMetaSkillWeight(fourStats, regKey, 'E1', isBS ? 1.35 : 1.05);
+        const w2Pre = computeFourEngineMetaSkillWeight(fourStats, regKey, 'E2', isBS ? 0.85 : 1.05);
+        const w3Pre = computeFourEngineMetaSkillWeight(fourStats, regKey, 'E3', isBS ? 1.15 : 1.00);
+        const pMetaPre = (pE1Pre * w1Pre + pE2Pre * w2Pre + pE3Pre * w3Pre) / (w1Pre + w2Pre + w3Pre);
+        const pE4Pre = (1 - (isBS ? 0.20 : 0.05)) * preBaseP + (isBS ? 0.20 : 0.05) * pMetaPre;
+
+        // Update Causal7 Logistic ML + 2-Layer AdaGrad Neural MLP + 4-Engine Meta-Judge sequentially (zero lookahead!)
         const errML = y - pRawML;
         for (let j = 0; j < 7; j++) {
           mlW[j] = Math.max(-1.0, Math.min(1.0, mlW[j] + 0.035 * (errML * x7[j] - 0.02 * mlW[j])));
         }
         mlSt.updates++;
-        trainOnlineNeuralMLPStep(mlpSt, x10, y, 0.07, 0.015);
+        trainOnlineNeuralMLPStep(mlpSt, x10, y, 0.07, 0.015, mlpFwdPre);
+        updateFourEngineLearningStep(fourStats, regKey, { E1: pE1Pre, E2: pE2Pre, E3: pE3Pre, E4: pE4Pre }, y);
         if (!singleField ? field === 'bigSmall' : true) pretrainTrainedCount++;
       }
 
@@ -1942,6 +2097,7 @@ export function generateFieldPrediction(historyList, field = 'bigSmall', mode = 
     badge,
     regime: algorithmInsight.regimeTag || analysis.regime,
     algorithmInsight,
+    fourEnginePipeline: deep.fourEnginePipeline,
     causal7Feat: deep.causal7Feat,
     causal10Feat: deep.causal10Feat,
     learnedWeights: learnedW,
@@ -2126,6 +2282,7 @@ export function generatePrediction(historyList, mode = 'ultra_sniper', targetTyp
     badge: primary.badge,
     regime: algorithmInsight.regimeTag || primary.regime,
     algorithmInsight,
+    fourEnginePipeline: primary.fourEnginePipeline,
     causal7Feat: primary.causal7Feat,
     causal10Feat: primary.causal10Feat,
     learnedWeights: primary.learnedWeights,

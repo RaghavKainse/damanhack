@@ -711,13 +711,13 @@ export function predictOnlineNeuralMLP(mlpState, x10, field = 'bigSmall') {
   };
 }
 
-export function trainOnlineNeuralMLPStep(mlpState, x10, actualBit, lr = 0.07, l2 = 0.015) {
+export function trainOnlineNeuralMLPStep(mlpState, x10, actualBit, lr = 0.07, l2 = 0.015, precomputedFwd = null) {
   if (!mlpState || !Array.isArray(mlpState.W1) || mlpState.W1.length !== 60 || !Array.isArray(x10) || x10.length !== 10) {
     return null;
   }
   const D = 10;
   const H = 6;
-  const fwd = predictOnlineNeuralMLP(mlpState, x10);
+  const fwd = precomputedFwd && Array.isArray(precomputedFwd.hidden) ? precomputedFwd : predictOnlineNeuralMLP(mlpState, x10);
   const errMlp = (actualBit ? 1.0 : 0.0) - fwd.pRaw;
   const dz = -errMlp;
 
@@ -748,6 +748,13 @@ export function trainOnlineNeuralMLPStep(mlpState, x10, actualBit, lr = 0.07, l2
 
   mlpState.updates = (mlpState.updates || 0) + 1;
   return fwd;
+}
+
+export function computeFourEngineMetaSkillWeight(fourFieldStats, regBucket, engineId, prior = 1.0) {
+  const st = fourFieldStats?.byRegime?.[regBucket]?.[engineId];
+  if (!st || (st.sn || 0) < 10) return prior;
+  const sk = 0.45 * ((st.fast || 0) / ((st.fn || 0) + 10)) + 0.55 * ((st.slow || 0) / ((st.sn || 0) + 30));
+  return prior * Math.max(0.30, Math.min(2.60, Math.exp(sk * 11.0)));
 }
 
 /**
@@ -2155,7 +2162,6 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
     }
   }
 
-  // Full-Dataset Time-Decayed Context Tree Weighted (1-4-gram) + Online 2-Layer Neural MLP Fusion on BIG/SMALL
   const ctwApplied = Boolean(isBS && fullCtw.totalDrawsScanned >= 60 && fullCtw.transitionsAnalyzed >= 30);
   if (ctwApplied) {
     ensembleProbA = 0.80 * ensembleProbA + 0.20 * fullCtw.probA;
@@ -2164,6 +2170,54 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
   if (mlpApplied) {
     ensembleProbA = 0.80 * ensembleProbA + 0.20 * neuralMlpEval.probA;
   }
+
+  // =========================================================================
+  // 4-ENGINE STEP-BY-STEP SEQUENTIAL VERIFICATION & ADAPTIVE META-JUDGE
+  // Step 1: E1 Pattern & Contiguous Tree Engine
+  // Step 2: E2 Regime, Dragon/Chop Shield & Reversion Verifier
+  // Step 3: E3 Deep Online AdaGrad Neural MLP & ML Auditor
+  // Step 4: E4 Adaptive Meta-Judge Arbiter & Anti-Dragon Final Guard
+  // =========================================================================
+  const pE1 = isBS
+    ? (0.35 * fullCtw.probA + 0.30 * mMarkov.probA + 0.20 * mPat.probA + 0.15 * mDecayedBayes.probA)
+    : (0.40 * mMarkov.probA + 0.30 * mPat.probA + 0.30 * mDecayedBayes.probA);
+
+  const e2Components = [
+    ['rollingTrend', mRoll.probA, wRoll],
+    ['ewma', mEWMA.probA, wEwma],
+    ['poissonWait', mPoiss.probA, wPoiss],
+    ['dragonTrend', aux.dragonTrend.probA, wDrag],
+    ['clusterParity', mRev30.probA, wClust],
+    ['omissionRev', aux.omissionRev.probA, wOmis]
+  ];
+  let e2Sum = 0, e2W = 0;
+  for (const [k, rawP, wt] of e2Components) {
+    if (wt > 0) {
+      const usedP = isBS ? shrinkSignalProbA(k, rawP) : rawP;
+      e2Sum += usedP * wt;
+      e2W += wt;
+    }
+  }
+  const pE2 = e2W > 0 ? (e2Sum / e2W) : 0.50;
+
+  const pE3 = isBS
+    ? (hasNeuralMLP
+      ? (0.45 * neuralMlpEval.probA + 0.30 * effectiveML.probA + 0.25 * mDT.probA)
+      : (0.55 * effectiveML.probA + 0.45 * mDT.probA))
+    : (hasNeuralMLP
+      ? (0.30 * neuralMlpEval.probA + 0.40 * effectiveML.probA + 0.30 * mDT.probA)
+      : (0.55 * effectiveML.probA + 0.45 * mDT.probA));
+
+  const fourStatsField = rawW?.fourEngineStatsByField?.[field];
+  const wE1Meta = computeFourEngineMetaSkillWeight(fourStatsField, regBucket, 'E1', isBS ? 1.35 : 1.05);
+  const wE2Meta = computeFourEngineMetaSkillWeight(fourStatsField, regBucket, 'E2', isBS ? 0.85 : 1.05);
+  const wE3Meta = computeFourEngineMetaSkillWeight(fourStatsField, regBucket, 'E3', isBS ? 1.15 : 1.00);
+  const wMetaSum = wE1Meta + wE2Meta + wE3Meta;
+  const pMetaRaw = wMetaSum > 0 ? ((pE1 * wE1Meta + pE2 * wE2Meta + pE3 * wE3Meta) / wMetaSum) : ensembleProbA;
+
+  // Stage 4 blends verified 4-Engine Meta-Judge dynamically before applying the Dragon Clamp
+  const metaAlpha = isBS ? 0.20 : 0.05;
+  ensembleProbA = (1 - metaAlpha) * ensembleProbA + metaAlpha * pMetaRaw;
 
   // Empirical Anti-Dragon-Fade Guard:
   // On BIG/SMALL, k=3 continues 51.8-53.3% and k>=5 continues 52.7-54.0%; on ODD/EVEN only k>=5 shows persistence (k=3 breaks >51%).
@@ -2186,12 +2240,107 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
   const ensembleProbB = 1 - ensembleProbA;
   const rawDelta = Math.abs(ensembleProbA - 0.50);
   const entropy = calculateShannonEntropy(ensembleProbA);
+
+  let prediction;
+  if (rawDelta < 1e-9 && historyList && historyList.length > 0) {
+    const lastN = parseInt(historyList[0].number, 10);
+    prediction = (lastN % 2 === 0) ? valB : valA;
+  } else {
+    prediction = ensembleProbA >= 0.5 ? valA : valB;
+  }
+
+  const sideE1 = pE1 >= 0.50 ? valA : valB;
+  const sideE2 = pE2 >= 0.50 ? valA : valB;
+  const sideE3 = pE3 >= 0.50 ? valA : valB;
+  const step2Status = sideE2 === sideE1 ? 'CONFIRMED' : 'ADJUSTED';
+  const step3Status = (sideE3 === sideE1 && sideE3 === sideE2)
+    ? 'APPROVED'
+    : ((sideE3 === sideE1 || sideE3 === sideE2) ? 'PARTIAL_OK' : 'CHALLENGED');
+  const checkerConsensus = (sideE1 === prediction ? 1 : 0) + (sideE2 === prediction ? 1 : 0) + (sideE3 === prediction ? 1 : 0);
+
+  const eMetrics = fourStatsField?.metrics || {};
+  const fmtEngineStat = (id, pVal, wMeta) => {
+    const m = eMetrics[id];
+    const conf = Math.min(65.0, Math.max(50.0, Math.round(Math.max(pVal, 1 - pVal) * 1000) / 10));
+    const tot = m?.total || 0;
+    const winR = tot > 0 ? Math.round(((m.wins || 0) / tot) * 1000) / 10 : 50.0;
+    const recR = (tot > 0 && typeof m?.recentAccEMA === 'number') ? Math.round(m.recentAccEMA * 1000) / 10 : winR;
+    return {
+      probA: Math.round(pVal * 10000) / 10000,
+      probSidePct: conf,
+      confidence: conf,
+      metaWeight: Math.round((wMeta || 1.0) * 100) / 100,
+      learnedWinRate: winR,
+      learnedRecentAcc: recR,
+      totalLearned: tot
+    };
+  };
+
+  const s1Stat = fmtEngineStat('E1', pE1, wE1Meta);
+  const s2Stat = fmtEngineStat('E2', pE2, wE2Meta);
+  const s3Stat = fmtEngineStat('E3', pE3, wE3Meta);
+  const s4Stat = fmtEngineStat('E4', ensembleProbA, 1.0);
+
+  const fourEnginePipeline = {
+    version: '4Engine-StepCheck-v12',
+    regime: regBucket,
+    consensusCount: checkerConsensus,
+    totalCheckers: 3,
+    allAligned: checkerConsensus === 3,
+    pMetaRaw: Math.round(pMetaRaw * 10000) / 10000,
+    finalChoice: prediction,
+    finalProbA: Math.round(ensembleProbA * 10000) / 10000,
+    steps: [
+      {
+        step: 1,
+        id: 'E1',
+        name: 'Pattern & Tree',
+        nameHi: '1. पैटर्न व CTW इंजन',
+        role: 'CTW 1-4 + Markov + N-Gram + Digit',
+        choice: sideE1,
+        status: 'PROPOSED',
+        ...s1Stat
+      },
+      {
+        step: 2,
+        id: 'E2',
+        name: 'Regime & Shield',
+        nameHi: '2. रेजीम व शील्ड चेकर',
+        role: isDragonActive ? `Dragon ${streakCount}x Guard` : (isChopRegime ? 'Chop Shield Check' : 'Physics & Reversion'),
+        choice: sideE2,
+        status: step2Status,
+        ...s2Stat
+      },
+      {
+        step: 3,
+        id: 'E3',
+        name: 'Neural MLP & ML',
+        nameHi: '3. न्यूरल MLP ऑडिटर',
+        role: hasNeuralMLP ? `MLP(${mlpStateForField?.updates || 0}u) + Causal7` : 'Causal7 + Trees',
+        choice: sideE3,
+        status: step3Status,
+        ...s3Stat
+      },
+      {
+        step: 4,
+        id: 'E4',
+        name: 'Meta-Judge Arbiter',
+        nameHi: '4. फाइनल मेटा-जज',
+        role: dragonAligned ? 'Consensus + Dragon Guard' : (inDrift ? 'Consensus + Drift-Boost' : `${checkerConsensus}/3 Verified Fusion`),
+        choice: prediction,
+        status: 'FINAL_ANSWER',
+        ...s4Stat
+      }
+    ]
+  };
+
   algorithmInsight.entropy = entropy;
   algorithmInsight.dragonShieldActive = isDragonActive;
   algorithmInsight.dragonAligned = dragonAligned;
   algorithmInsight.chopShieldActive = isChopRegime;
   algorithmInsight.driftRecoveryActive = inDrift;
   algorithmInsight.consecLossBefore = dState?.consecLoss || 0;
+  algorithmInsight.fourEnginePipeline = fourEnginePipeline;
   algorithmInsight.fullDataScan = {
     totalDrawsScanned: fullCtw.totalDrawsScanned,
     segmentsScanned: fullCtw.segmentsScanned,
@@ -2201,16 +2350,9 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
     mlpApplied,
     neuralMlpProbA: Math.round(neuralMlpEval.probA * 1000) / 10,
     neuralMlpUpdates: mlpStateForField?.updates || 0,
+    fourEngineConsensus: `${checkerConsensus}/3`,
     computeMs: deepComputeMs
   };
-
-  let prediction;
-  if (rawDelta < 1e-9 && historyList && historyList.length > 0) {
-    const lastN = parseInt(historyList[0].number, 10);
-    prediction = (lastN % 2 === 0) ? valB : valA;
-  } else {
-    prediction = ensembleProbA >= 0.5 ? valA : valB;
-  }
 
   const deciderCount = votesA + votesB;
   const agreementCount = prediction === valA
@@ -2255,6 +2397,7 @@ export function runDeepPrePredictionAnalysis(historyList, field = 'bigSmall', cu
     deepRegimeEbActive: hasDeepRegimeEb,
     deepMlActive: hasDeepML,
     deepMlpActive: hasNeuralMLP,
+    fourEnginePipeline,
     algorithmInsight,
     models: { mHist, mRoll, mBayes, mMarkov, mRev30, mDecayedBayes, mEWMA, mPat, mML: effectiveML, neuralMLP: neuralMlpEval, mDT, mPoiss, mBase, aux }
   };
@@ -2331,12 +2474,13 @@ export function generateCalibratedPrediction(historyList, field = 'bigSmall', cu
     rawDelta: Math.round(rawDelta * 10000) / 100,
     entropy,
     evidenceLevel,
-    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v11' : 'DeepContiguousEnsemble_v11',
+    selectedModel: alwaysPredict ? 'DeepContiguousEnsemble_EveryRound_v12' : 'DeepContiguousEnsemble_v12',
     modelAgreement: `${agreementCount}/${numActive}`,
     observationsUsed: historyList?.length || 0,
     digitForecast,
     lastDrawnNumber: historyList?.[0]?.number,
     algorithmInsight,
+    fourEnginePipeline: deep.fourEnginePipeline,
     signals,
     causal7Feat: deep.causal7Feat,
     causal10Feat: deep.causal10Feat,
