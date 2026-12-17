@@ -6,6 +6,7 @@ import LiveTimerCard from './components/LiveTimerCard';
 import PredictionHero from './components/PredictionHero';
 import HistoryTable from './components/HistoryTable';
 import ManualModal from './components/ManualModal';
+import { BacktestBanner } from './components/BacktestReport';
 
 import {
   fetchLiveHistory,
@@ -738,6 +739,8 @@ export default function App() {
         onRefresh={handleRefresh}
         isRefreshing={isRefreshing}
       />
+
+      <BacktestBanner />
 
       {/* 1. Live Countdown & Period Bar (Synced to Daman Server) */}
       <LiveTimerCard

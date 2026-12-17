@@ -10,9 +10,9 @@ function normalizeAuditRows(liveAudits = [], fallbackTargetType = 'bigSmall') {
       const num = hasNum ? Number(a.actualNumber) : (a.rawDraw?.number !== undefined ? Number(a.rawDraw.number) : null);
       const cls = num !== null ? classifyNumber(num) : null;
       const tType = a.targetType || fallbackTargetType;
-      const probA = typeof a.probA === 'number' ? a.probA : 0.5;
+      const probA = Number.isFinite(a.probA) && a.probA >= 0 && a.probA <= 1 ? a.probA : null;
       const predictedSide = a.predicted || '---';
-      const defaultSideProb = tType === 'bigSmall'
+      const defaultSideProb = probA === null ? null : tType === 'bigSmall'
         ? (predictedSide === 'BIG' ? Math.round(probA * 1000) / 10 : Math.round((1 - probA) * 1000) / 10)
         : (predictedSide === 'ODD' ? Math.round(probA * 1000) / 10 : Math.round((1 - probA) * 1000) / 10);
 
@@ -27,11 +27,11 @@ function normalizeAuditRows(liveAudits = [], fallbackTargetType = 'bigSmall') {
         predictedNumber: predNum,
         predictedNumberProb: a.predictedNumberProb ?? null,
         probabilityPercent: a.probabilityPercent ?? defaultSideProb,
-        confidence: a.confidence ?? 50,
+        confidence: a.confidence ?? null,
         action: a.action || (a.isWin === null ? 'NO_CLEAR_SIGNAL' : 'CONFIRMED_BET'),
         isWin: a.isWin,
         exactHit: Boolean(a.exactHit || (predNum !== null && num !== null && predNum === num)),
-        pattern: a.action === 'NO_CLEAR_SIGNAL' ? 'Legacy Skip' : 'Live Pre-Draw Prediction'
+        pattern: a.action === 'NO_CLEAR_SIGNAL' ? 'Legacy Skip' : 'Stored prediction record'
       };
     });
 }
@@ -55,17 +55,9 @@ function HistoryTable({
 
   const liveDrawsFallbackRows = useMemo(() => {
     if (!Array.isArray(historyList) || historyList.length === 0) return [];
-    const auditByIssue = new Map();
-    for (const r of (historyLogs || [])) {
-      if (r?.issueNumber) auditByIssue.set(String(r.issueNumber), r);
-    }
-    for (const r of normalizedLiveRows) {
-      if (r?.issueNumber) auditByIssue.set(String(r.issueNumber), r);
-    }
+    // Draws are actual results only. Never mix replay or saved predictions into their accuracy.
     return historyList.slice(0, 150).map(item => {
       const issue = String(item.issueNumber || '');
-      const matched = auditByIssue.get(issue);
-      if (matched) return matched;
       const cls = classifyNumber(item.number);
       return {
         issueNumber: issue,
@@ -75,15 +67,15 @@ function HistoryTable({
         actualColor: cls.color,
         predicted: '---',
         predictedNumber: null,
-        probabilityPercent: 50.0,
-        confidence: 50.0,
+        probabilityPercent: null,
+        confidence: null,
         action: 'LIVE_DRAW',
         isWin: null,
         exactHit: false,
         pattern: 'Official Live Result'
       };
     });
-  }, [historyList, historyLogs, normalizedLiveRows]);
+  }, [historyList]);
 
   const effectiveTab = useMemo(() => {
     if (sourceTab === 'LIVE' && normalizedLiveRows.length > 0) return 'LIVE';
@@ -107,7 +99,7 @@ function HistoryTable({
     for (const l of activeRows) {
       if (l.isWin === true) totalWins++;
       else if (l.isWin === false && l.action !== 'NO_CLEAR_SIGNAL' && l.action !== 'SKIP' && l.action !== 'LIVE_DRAW') totalLosses++;
-      else if (l.action === 'NO_CLEAR_SIGNAL' || l.action === 'SKIP' || l.isWin === null || l.isWin === undefined) totalSkips++;
+      else if (l.action === 'NO_CLEAR_SIGNAL' || l.action === 'SKIP') totalSkips++;
       if (l.exactHit === true) exactDigitHits++;
     }
     const decidedRounds = totalWins + totalLosses;
@@ -123,7 +115,7 @@ function HistoryTable({
       if (filterType === 'WINS') return log.isWin === true;
       if (filterType === 'LOSSES') return log.isWin === false && log.action !== 'NO_CLEAR_SIGNAL' && log.action !== 'SKIP' && log.action !== 'LIVE_DRAW';
       if (filterType === 'EXACT') return log.exactHit === true;
-      if (filterType === 'SKIPS') return log.action === 'NO_CLEAR_SIGNAL' || log.action === 'SKIP' || log.isWin === null || log.isWin === undefined;
+      if (filterType === 'SKIPS') return log.action === 'NO_CLEAR_SIGNAL' || log.action === 'SKIP';
       if (filterType === 'BIG') return log.actualBigSmall === 'BIG';
       if (filterType === 'SMALL') return log.actualBigSmall === 'SMALL';
       if (filterType === 'ODD') return log.actualOddEven === 'ODD';
@@ -149,10 +141,10 @@ function HistoryTable({
       log.actualBigSmall,
       log.predicted,
       log.predictedNumber !== null && log.predictedNumber !== undefined ? log.predictedNumber : '---',
-      `${log.probabilityPercent ?? log.confidence}%`,
-      `${log.confidence}%`,
+      Number.isFinite(log.probabilityPercent) ? `${log.probabilityPercent}%` : '',
+      Number.isFinite(log.confidence) ? `${log.confidence}%` : '',
       log.exactHit ? 'YES' : 'NO',
-      (log.action === 'SKIP' || log.action === 'NO_CLEAR_SIGNAL' || log.isWin === null) ? 'SKIPPED' : (log.isWin ? 'WIN' : 'LOSS'),
+      (log.action === 'SKIP' || log.action === 'NO_CLEAR_SIGNAL') ? 'SKIPPED' : (log.isWin === true ? 'HIT' : log.isWin === false ? 'MISS' : 'UNSCORED'),
       `"${(log.pattern || '').replace(/"/g, '""')}"`
     ]);
 
@@ -210,7 +202,7 @@ function HistoryTable({
                   cursor: 'pointer'
                 }}
               >
-                {`Audit (${historyLogs.length})`}
+                {`Replay (${historyLogs.length})`}
               </button>
               {liveDrawsFallbackRows.length > 0 && (
                 <button
@@ -339,7 +331,7 @@ function HistoryTable({
           fontSize: '0.72rem',
           fontWeight: 800
         }}>
-          {actualAccuracy}% ({decidedRounds}/{totalAudited})
+          {decidedRounds ? `${actualAccuracy}% (${totalWins}/${decidedRounds})` : 'No scored predictions'}
         </span>
 
         <span style={{
@@ -469,7 +461,7 @@ function HistoryTable({
               const num = parseInt(log.number, 10);
               const hasValidNum = !Number.isNaN(num);
               const isMixed = num === 0 || num === 5;
-              const probDisplay = log.probabilityPercent ?? log.confidence;
+              const probDisplay = Number.isFinite(log.probabilityPercent) ? `${log.probabilityPercent}%` : '—';
               const cellPad = heroSidebar ? '7px 8px' : '10px 12px';
 
               return (
@@ -559,7 +551,7 @@ function HistoryTable({
                       )}
                       {heroSidebar && log.predicted !== '---' && (
                         <span className="font-mono" style={{ fontSize: '0.64rem', color: 'var(--text-muted)' }}>
-                          {probDisplay}%
+                          {probDisplay}
                         </span>
                       )}
                     </div>
@@ -567,7 +559,7 @@ function HistoryTable({
 
                   {!heroSidebar && (
                     <td className="font-mono" style={{ padding: cellPad, color: 'var(--text-muted)' }}>
-                      <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>{probDisplay}%</span>
+                      <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>{probDisplay}</span>
                     </td>
                   )}
 

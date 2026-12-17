@@ -34,7 +34,6 @@ function PredictionHero({
   const {
     action,
     prediction,
-    confidence,
     signals = {},
     agreementCount = 0,
     badge,
@@ -416,10 +415,10 @@ function PredictionHero({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
               <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
                 <TrendingUp size={14} color="var(--neon-green)" />
-                Confidence
+                Model score (unvalidated)
               </span>
               <span className="font-mono" style={{ fontSize: '1.25rem', fontWeight: 900, color: primaryColor }}>
-                {probabilityPercent ?? confidence}%
+                {Number.isFinite(probabilityPercent) ? `${probabilityPercent}%` : '—'}
               </span>
             </div>
 
@@ -451,7 +450,7 @@ function PredictionHero({
             >
               <div
                 style={{
-                  width: `${confidence}%`,
+                  width: `${Number.isFinite(probabilityPercent) ? Math.max(0, Math.min(100, probabilityPercent)) : 0}%`,
                   height: '100%',
                   background: isBig
                     ? 'linear-gradient(90deg, var(--neon-cyan) 0%, var(--neon-green) 100%)'
