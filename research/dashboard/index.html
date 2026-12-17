@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="A simulation-only audit of historical Big–Small and exact-number model performance.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>WinGo Backtest Lab</title>
+  <link rel="stylesheet" href="./lab.css">
+  <script src="./lab.js" defer></script>
+</head>
+<body>
+  <header class="wrap mast"><span class="mark" aria-hidden="true">W</span><span>WinGo Backtest Lab</span><span class="tag">SIMULATION ONLY</span></header>
+  <main class="wrap">
+    <section class="intro" aria-labelledby="title">
+      <p class="kicker">HISTORICAL VALIDATION</p>
+      <h1 id="title">Can the models beat chance?</h1>
+      <p class="lead">A chronological backtest for Big–Small and exact-number accuracy. Reported results aren’t live predictions or a betting signal.</p>
+    </section>
+    <p id="load-status" role="status">Loading the backtest report…</p>
+    <div id="content" hidden>
+      <section class="decision" aria-labelledby="decision-title">
+        <div><p class="kicker">THE 70% TARGET</p><h2 id="decision-title"></h2><p id="decision-detail"></p></div>
+        <div class="target" aria-label="Target accuracy 70 percent">70<small>%</small></div>
+      </section>
+      <section class="metrics" aria-label="Holdout results">
+        <article><h2>Big–Small</h2><p class="value" id="binary"></p><p class="detail" id="binary-detail"></p></article>
+        <article><h2>Exact number · predictive model</h2><p class="value" id="exact"></p><p class="detail" id="exact-detail"></p></article>
+        <article><h2>Final holdout</h2><p class="value" id="holdout"></p><p class="detail" id="holdout-detail"></p></article>
+      </section>
+      <section class="panel" aria-labelledby="experiments-title">
+        <div class="section-head"><div><p class="kicker">EXPERIMENT LOG</p><h2 id="experiments-title">Every model, not just the winners</h2></div>
+        <div class="select"><label for="split">Data split</label><select id="split"><option value="holdout">Final holdout</option><option value="validation">Validation</option></select></div></div>
+        <p class="muted">Accuracy shows hits on the chosen split. The 95% intervals describe sampling uncertainty under an independence assumption; they do not guarantee future accuracy. Lower log loss and Brier scores are better.</p>
+        <div class="scroll" tabindex="0" aria-label="Scrollable experiment comparison"><table><thead><tr><th scope="col">Experiment</th><th scope="col">Big–Small</th><th scope="col">Exact number</th><th scope="col">Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+      </section>
+      <section class="panel review" aria-labelledby="data-title">
+        <p class="kicker">DATA &amp; METHOD</p>
+        <h2 id="data-title">What went into this run</h2>
+        <dl id="data-list"></dl>
+        <p>Big–Small uses the repository’s rule: 0–4 is Small, 5–9 is Big. Uniform chance is 50% for Big–Small and 10% for an exact digit. Empirical baselines also account for observed imbalance.</p>
+        <p>The tested models only learn from earlier rounds. Model selection happens in validation; final holdout results are reported without tuning to them. The holdout is historical and unseen to this protocol, not an independently collected future sample.</p>
+        <p>A chance-level result does not prove that the generator is random. It means this dataset and these methods found no reliable predictive edge.</p>
+        <p class="links"><a href="./report.json" download>Download results JSON</a><a href="https://github.com/RaghavKainse/damanhack/tree/research/wingo-simulation-2026-12-17">Review the research branch</a></p>
+      </section>
+    </div>
+  </main>
+  <footer class="wrap">Historical data only. No live feeds or wagering.</footer>
+</body>
+</html>

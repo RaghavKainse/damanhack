@@ -17,7 +17,7 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import os from 'node:os';
 
 import {
   classifyNumber,
@@ -70,13 +70,13 @@ import {
 import { DualStorageAdapter } from '../server/storage.js';
 import { LearningDaemon } from '../server/learningDaemon.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-// Test isolation: run local WAL unit tests without contaminating production database
-process.env.NODE_ENV = 'test';
-const savedMongoUri = process.env.MONGODB_URI;
-delete process.env.MONGODB_URI;
+// Never read or overwrite repository snapshots or connect to a database during tests.
+const testDataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daman-unit-'));
+const createTestStorage = name => new DualStorageAdapter({
+  dataDir: path.join(testDataRoot, name),
+  enableDiskWal: true,
+  enableDbStorage: false
+});
 
 // Mock browser localStorage for Node test runner
 const storageMap = {};
@@ -144,11 +144,7 @@ async function runTestSuite() {
   console.log('\n📌 GROUP 2: Duplicate Detection & Idempotency');
 
   await itAsync('Verifies storage adapter ignores duplicate incoming draws', async () => {
-    const testStorage = new DualStorageAdapter();
-    testStorage.walFilePath = path.join(__dirname, '../data/test_wal.json');
-    testStorage.modelRegistryPath = path.join(__dirname, '../data/test_registry.json');
-    if (fs.existsSync(testStorage.walFilePath)) fs.unlinkSync(testStorage.walFilePath);
-    if (fs.existsSync(testStorage.modelRegistryPath)) fs.unlinkSync(testStorage.modelRegistryPath);
+    const testStorage = createTestStorage('duplicate');
     await testStorage.init();
 
     const draw1 = { issueNumber: '20261105100059999', number: '5', color: 'green' };
@@ -157,10 +153,8 @@ async function runTestSuite() {
 
     assert.strictEqual(firstInsert, true, 'First insert should succeed');
     assert.strictEqual(secondInsert, false, 'Duplicate insert must be rejected');
+    await testStorage.close();
 
-    // Clean test file
-    if (fs.existsSync(testStorage.walFilePath)) fs.unlinkSync(testStorage.walFilePath);
-    if (fs.existsSync(testStorage.modelRegistryPath)) fs.unlinkSync(testStorage.modelRegistryPath);
   });
 
   // -------------------------------------------------------------
@@ -314,11 +308,7 @@ async function runTestSuite() {
   console.log('\n📌 GROUP 8: Server Restart & State Persistence');
 
   await itAsync('Recovers persisted state and issue history cleanly across simulated restarts', async () => {
-    const testStorage = new DualStorageAdapter();
-    testStorage.walFilePath = path.join(__dirname, '../data/test_restart_wal.json');
-    testStorage.modelRegistryPath = path.join(__dirname, '../data/test_restart_registry.json');
-    if (fs.existsSync(testStorage.walFilePath)) fs.unlinkSync(testStorage.walFilePath);
-    if (fs.existsSync(testStorage.modelRegistryPath)) fs.unlinkSync(testStorage.modelRegistryPath);
+    const testStorage = createTestStorage('restart');
     await testStorage.init();
 
     // Commit 5 rounds
@@ -334,19 +324,15 @@ async function runTestSuite() {
     await testStorage.close();
 
     // Spawn new instance (restart)
-    const restartedStorage = new DualStorageAdapter();
-    restartedStorage.walFilePath = testStorage.walFilePath;
-    restartedStorage.modelRegistryPath = testStorage.modelRegistryPath;
+    const restartedStorage = createTestStorage('restart');
     const status = await restartedStorage.init();
 
     assert.strictEqual(status.roundsStored, 5, 'Restarted storage must recover all 5 rounds');
     const history = await restartedStorage.getHistory(10);
     assert.strictEqual(history.length, 5);
     assert.strictEqual(history[0].issueNumber, '20261105100050004', 'Latest round must be first');
+    await restartedStorage.close();
 
-    // Clean test files
-    if (fs.existsSync(testStorage.walFilePath)) fs.unlinkSync(testStorage.walFilePath);
-    if (fs.existsSync(testStorage.modelRegistryPath)) fs.unlinkSync(testStorage.modelRegistryPath);
   });
 
   // -------------------------------------------------------------
@@ -542,7 +528,7 @@ async function runTestSuite() {
   });
 
   await itAsync('Executes safe atomic model rollback upon degradation', async () => {
-    const testStorage = new DualStorageAdapter();
+    const testStorage = createTestStorage('rollback');
     await testStorage.init();
 
     // Promote a new version
@@ -573,11 +559,7 @@ async function runTestSuite() {
   console.log('\n📌 GROUP 15: Full-Day Continuous Learning Rollup & State Persistence');
 
   await itAsync('Maintains full-day progress tracking toward 2,880 rounds with hourly breakdown', async () => {
-    const testStorage = new DualStorageAdapter();
-    testStorage.walFilePath = path.join(__dirname, '../data/test_daily_wal.json');
-    testStorage.learningStatePath = path.join(__dirname, '../data/test_daily_learning_state.json');
-    if (fs.existsSync(testStorage.walFilePath)) fs.unlinkSync(testStorage.walFilePath);
-    if (fs.existsSync(testStorage.learningStatePath)) fs.unlinkSync(testStorage.learningStatePath);
+    const testStorage = createTestStorage('daily');
     await testStorage.init();
 
     // 1. Test saving and loading online learning state
@@ -621,9 +603,6 @@ async function runTestSuite() {
 
     await testStorage.close();
 
-    // Clean test files
-    if (fs.existsSync(testStorage.walFilePath)) fs.unlinkSync(testStorage.walFilePath);
-    if (fs.existsSync(testStorage.learningStatePath)) fs.unlinkSync(testStorage.learningStatePath);
   });
 
   // -------------------------------------------------------------
@@ -960,16 +939,13 @@ async function runTestSuite() {
     assert.strictEqual(updated1M.learningRounds, 2, 'Different game prefix must continue learning independently');
 
     // 5. Audit deduplication on DualStorageAdapter WAL
-    const walStorage = new DualStorageAdapter();
-    walStorage.walFilePath = path.join(__dirname, '../data/test_dedup_wal.json');
-    if (fs.existsSync(walStorage.walFilePath)) fs.unlinkSync(walStorage.walFilePath);
+    const walStorage = createTestStorage('dedup');
     await walStorage.init();
     await walStorage.savePredictionAudit({ targetIssue: '20261125100050700', predicted: 'BIG', actual: 'BIG', isWin: true, timestamp: 1000 });
     await walStorage.savePredictionAudit({ targetIssue: '20261125100050700', predicted: 'BIG', actual: 'BIG', isWin: true, timestamp: 2000 });
     const audits = await walStorage.getPredictionAudits(10, 'WinGo_30S');
     assert.strictEqual(audits.filter(a => a.targetIssue === '20261125100050700').length, 1, 'Audits must deduplicate by targetIssue');
     await walStorage.close();
-    if (fs.existsSync(walStorage.walFilePath)) fs.unlinkSync(walStorage.walFilePath);
   });
 
   // -------------------------------------------------------------
@@ -1103,7 +1079,8 @@ async function runTestSuite() {
 
   await itAsync('Zero-DB In-Memory mode avoids Mongo/disk writes, warms RAM, and uses OE StrictAlt34 + k>=5 Dragon clamp', async () => {
     // 30a: Zero-DB DualStorageAdapter must ignore even a populated MONGODB_URI and skip WAL file writes
-    const testZeroDbDir = path.join(__dirname, `test_zerodb_${Date.now()}`);
+    const testZeroDbDir = path.join(testDataRoot, 'zero-db');
+    const previousMongoUri = process.env.MONGODB_URI;
     process.env.MONGODB_URI = 'mongodb+srv://invalid:invalid@127.0.0.1:1/nope';
     try {
       const zeroStore = new DualStorageAdapter({
@@ -1136,7 +1113,8 @@ async function runTestSuite() {
       assert.strictEqual(fs.existsSync(path.join(testZeroDbDir, 'learning_state.json')), false, 'Zero-DB mode must not write learning_state.json');
       assert.strictEqual(fs.existsSync(testZeroDbDir), false, 'Zero-DB mode must not even create disk directories');
     } finally {
-      delete process.env.MONGODB_URI;
+      if (previousMongoUri === undefined) delete process.env.MONGODB_URI;
+      else process.env.MONGODB_URI = previousMongoUri;
       try { fs.rmSync(testZeroDbDir, { recursive: true, force: true }); } catch {}
     }
 
@@ -1536,7 +1514,11 @@ async function runTestSuite() {
   console.log('======================================================\n');
 }
 
-runTestSuite().catch(err => {
+try {
+  await runTestSuite();
+} catch (err) {
   console.error('Fatal test runner error:', err);
-  process.exit(1);
-});
+  process.exitCode = 1;
+} finally {
+  fs.rmSync(testDataRoot, { recursive: true, force: true });
+}

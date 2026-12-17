@@ -535,14 +535,15 @@ export default function App() {
     setPrediction(pred);
 
     const headIssue = String(historyList[0]?.issueNumber || '');
-    const perfKey = `${headIssue}_${historyList.length}_${predictionMode}_bigSmall_${learnedWeights?.learningRounds || 0}`;
+    const perfKey = `${headIssue}_${historyList.length}_${predictionMode}_bigSmall_baseline_replay`;
     if (perfCacheRef.current.has(perfKey)) {
       setPerformance(perfCacheRef.current.get(perfKey));
       return;
     }
 
     let cancelled = false;
-    evaluateHistoryPerformanceAsync(historyList, predictionMode, 'bigSmall', learnedWeights, 500, {
+    // A replay must not apply weights learned after the historical rounds it scores.
+    evaluateHistoryPerformanceAsync(historyList, predictionMode, 'bigSmall', {}, 500, {
       chunkBudgetMs: 10,
       shouldCancel: () => cancelled
     }).then(perf => {

@@ -1,0 +1,32 @@
+name: WinGo offline backtest
+on:
+  push:
+    branches: [research/wingo-simulation-2026-12-17]
+    paths: ['research/**', 'data/learning_store.json', 'src/data/seedHistory.js', '.github/workflows/wingo-simulation.yml']
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Validate and evaluate the repository snapshot
+        run: |
+          set -eu
+          mkdir -p offline-results
+          python3 -m unittest discover -s research -p 'test_*.py' > offline-results/tests.log 2>&1 || { cat offline-results/tests.log; exit 1; }
+          cat offline-results/tests.log
+          python3 research/backtest.py --prior-report research/dashboard/report.json --output offline-results/report.json > offline-results/backtest.log 2>&1 || { cat offline-results/backtest.log; exit 1; }
+      - name: Save successful or failed experiment record
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wingo-offline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: offline-results/
+          if-no-files-found: warn
+          retention-days: 14

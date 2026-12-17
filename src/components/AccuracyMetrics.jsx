@@ -23,12 +23,14 @@ function AccuracyMetrics({ performance, liveAudits = [], language }) {
   const liveWinRate = liveDecided.length > 0 ? Math.round((liveWins / liveDecided.length) * 1000) / 10 : null;
 
   const hasData = totalBets > 0 && winRate !== null;
-  const pValue = significance?.pValue ?? 1.0;
-  const hasEdge = significance?.hasEdge ?? false;
+  const validInference = hasData && significance?.sampleSize === totalBets
+    && [significance.pValue, significance.ciLower, significance.ciUpper].every(Number.isFinite);
+  const pValue = validInference ? significance.pValue : null;
   const baselineDelta = hasData ? (winRate - 50.0).toFixed(1) : '0.0';
   const isPositiveDelta = parseFloat(baselineDelta) > 0;
-  const ciLower = significance?.ciLower ?? (hasData ? Math.max(0, winRate - 8.0).toFixed(1) : '--');
-  const ciUpper = significance?.ciUpper ?? (hasData ? Math.min(100, winRate + 8.0).toFixed(1) : '--');
+  const ciLower = validInference ? significance.ciLower : null;
+  const ciUpper = validInference ? significance.ciUpper : null;
+  const evaluated = totalBets + skippedRounds;
 
   return (
     <div style={{ marginBottom: '20px' }}>
@@ -57,14 +59,14 @@ function AccuracyMetrics({ performance, liveAudits = [], language }) {
           </div>
           <div>
             <span style={{ fontSize: '0.74rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: 700 }}>
-              {isHi ? 'आउट-ऑफ-सैंपल सटीकता' : 'Out-of-Sample Win Rate'}
+              {isHi ? 'ऐतिहासिक रीप्ले सटीकता' : 'Historical Replay Accuracy'}
             </span>
             <div className="font-mono" style={{ fontSize: '1.5rem', fontWeight: 900, lineHeight: 1.1, color: hasData ? (isPositiveDelta ? 'var(--neon-green)' : '#cbd5e1') : '#94a3b8' }}>
               {hasData ? `${winRate}%` : '--%'}
             </div>
             <span style={{ fontSize: '0.7rem', color: hasData ? (isPositiveDelta ? 'var(--neon-green)' : '#94a3b8') : '#64748b' }}>
               {hasData 
-                ? `${isPositiveDelta ? '+' : ''}${baselineDelta}% vs 50% बेसलाइन (N = ${totalBets})`
+                ? `${isPositiveDelta ? '+' : ''}${baselineDelta} pp vs 50% (N = ${totalBets})`
                 : (isHi ? 'पुष्ट ड्रॉ का इंतज़ार (N = 0)' : 'Awaiting Draws (N = 0)')}
             </span>
           </div>
@@ -76,12 +78,12 @@ function AccuracyMetrics({ performance, liveAudits = [], language }) {
             width: '46px',
             height: '46px',
             borderRadius: '12px',
-            background: hasEdge ? 'rgba(0, 245, 155, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-            border: `1px solid ${hasEdge ? 'rgba(0, 245, 155, 0.4)' : 'var(--border-subtle)'}`,
+            background: isPositiveDelta ? 'rgba(0, 245, 155, 0.15)' : 'rgba(255, 255, 255, 0.05)',
+            border: `1px solid ${isPositiveDelta ? 'rgba(0, 245, 155, 0.4)' : 'var(--border-subtle)'}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: hasEdge ? 'var(--neon-green)' : '#94a3b8'
+            color: isPositiveDelta ? 'var(--neon-green)' : '#94a3b8'
           }}>
             <Scale size={24} />
           </div>
@@ -89,12 +91,12 @@ function AccuracyMetrics({ performance, liveAudits = [], language }) {
             <span style={{ fontSize: '0.74rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: 700 }}>
               {isHi ? 'द्विपक्षीय p-मान (p-Value)' : 'Two-Tailed p-Value'}
             </span>
-            <div className="font-mono" style={{ fontSize: '1.5rem', fontWeight: 900, lineHeight: 1.1, color: hasEdge ? 'var(--neon-green)' : '#cbd5e1' }}>
-              {hasData ? `p = ${pValue.toFixed(4)}` : 'p = 1.0000'}
+            <div className="font-mono" style={{ fontSize: '1.5rem', fontWeight: 900, lineHeight: 1.1, color: isPositiveDelta ? 'var(--neon-green)' : '#cbd5e1' }}>
+              {validInference ? `p = ${pValue.toFixed(4)}` : '—'}
             </div>
             <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-              {hasData 
-                ? `95% CI: [${ciLower}%, ${ciUpper}%]`
+              {validInference
+                ? `Nominal 95% CI: [${ciLower}%, ${ciUpper}%]`
                 : (isHi ? 'अशक्त परिकल्पना H0: p = 0.50' : 'Null H0: p = 0.50')}
             </span>
           </div>
@@ -120,7 +122,7 @@ function AccuracyMetrics({ performance, liveAudits = [], language }) {
               {isHi ? 'ब्रायर स्कोर (Brier Score)' : 'Brier Calibration'}
             </span>
             <div className="font-mono glow-text-cyan" style={{ fontSize: '1.5rem', fontWeight: 900, lineHeight: 1.1 }}>
-              {hasData ? brierScore.toFixed(4) : '0.2500'}
+              {hasData && Number.isFinite(brierScore) ? brierScore.toFixed(4) : '—'}
             </div>
             <span style={{ fontSize: '0.7rem', color: '#64748b' }}>
               {isHi ? '0.2500 = रैंडम सिक्का उछाल (कमतर बेहतर)' : '0.2500 = Neutral Coin Toss'}
@@ -150,14 +152,14 @@ function AccuracyMetrics({ performance, liveAudits = [], language }) {
                 : (isHi ? 'अस्पष्ट सिग्नल (छोड़े गए राउंड)' : 'No Clear Signal (Abstain)')}
             </span>
             <div className="font-mono" style={{ fontSize: '1.35rem', fontWeight: 900, lineHeight: 1.1, color: skippedRounds === 0 ? 'var(--neon-green)' : 'var(--neon-amber)' }}>
-              {skippedRounds === 0 ? (
+              {evaluated === 0 ? '—' : skippedRounds === 0 ? (
                 <>100% <span style={{ fontSize: '0.78rem', color: 'var(--neon-gold)' }}>({exactNumberHitRate}% #{exactNumberHits})</span></>
               ) : (
                 <>{skippedRounds} <span style={{ fontSize: '0.85rem' }}>ROUNDS</span></>
               )}
             </div>
             <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-              {skippedRounds === 0
+              {evaluated === 0 ? (isHi ? 'कोई मूल्यांकित राउंड नहीं' : 'No evaluated rounds') : skippedRounds === 0
                 ? (isHi ? `Top-3 बास्केट हिट: ${goldenBasketHitRate}% • लाइव: ${liveWinRate !== null ? `${liveWinRate}% (${liveWins}/${liveDecided.length}, #${liveExactHits})` : 'Waiting'}` : `Top-3 Hit: ${goldenBasketHitRate}% • Live Audited: ${liveWinRate !== null ? `${liveWinRate}% (${liveWins}/${liveDecided.length})` : 'Pending'}`)
                 : (isHi ? 'अपर्याप्त साक्ष्य पर दांव से परहेज' : 'Abstained when signal is noise')}
             </span>
@@ -167,10 +169,10 @@ function AccuracyMetrics({ performance, liveAudits = [], language }) {
 
       {/* Honest Statistical Baseline Disclosure Banner */}
       <div style={{
-        background: hasEdge 
+        background: isPositiveDelta
           ? 'rgba(0, 245, 155, 0.08)' 
           : 'rgba(255, 183, 3, 0.08)',
-        border: `1px solid ${hasEdge ? 'rgba(0, 245, 155, 0.3)' : 'rgba(255, 183, 3, 0.3)'}`,
+        border: `1px solid ${isPositiveDelta ? 'rgba(0, 245, 155, 0.3)' : 'rgba(255, 183, 3, 0.3)'}`,
         borderRadius: '10px',
         padding: '10px 14px',
         display: 'flex',
@@ -181,22 +183,16 @@ function AccuracyMetrics({ performance, liveAudits = [], language }) {
         fontSize: '0.78rem'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {hasEdge ? (
+          {isPositiveDelta ? (
             <Sparkles size={16} color="var(--neon-green)" />
           ) : (
             <AlertTriangle size={16} color="var(--neon-gold)" />
           )}
           <span style={{ color: '#e2e8f0' }}>
             <strong>{isHi ? 'सांख्यिकीय ईमानदारी रिपोर्ट:' : 'Statistical Integrity Report:'}</strong>{' '}
-            {hasEdge ? (
-              isHi 
-                ? `सत्यापित N = ${totalBets} राउंड्स में मॉडल का प्रदर्शन 50% रैंडम बेसलाइन से सांख्यिकीय रूप से बेहतर है (p = ${pValue.toFixed(4)} < 0.05)। फिर भी किसी जीत की गारंटी नहीं है।`
-                : `Out-of-sample performance exceeds the 50% random baseline (p = ${pValue.toFixed(4)} < 0.05, N = ${totalBets}). Future outcomes remain stochastic and no wins are guaranteed.`
-            ) : (
-              isHi 
-                ? `वर्तमान N = ${totalBets} आउट-ऑफ-सैंपल राउंड्स में ऐतिहासिक परिणाम 50/50 रैंडम बेसलाइन के करीब हैं (p = ${pValue.toFixed(4)} ≥ 0.05)। हर राउंड का अनुमान कैलिब्रेटेड संभावना के साथ दिखाया जाता है और सभी WIN/LOSS पारदर्शी रहते हैं।`
-                : `Across N = ${totalBets} out-of-sample rounds, empirical outcomes remain close to a 50/50 baseline (p = ${pValue.toFixed(4)} >= 0.05). Every upcoming round receives a calibrated prediction with all wins and losses transparently tracked—no wins are guaranteed.`
-            )}
+            {isHi
+              ? 'यह ऐतिहासिक रीप्ले है, स्वतंत्र होल्डआउट नहीं। इन आँकड़ों से भविष्य की सटीकता साबित नहीं होती।'
+              : 'This is a historical replay, not an independent holdout. These numbers do not establish future accuracy.'}
             {confusionMatrix?.total > 0 && (
               <span className="font-mono" style={{ marginLeft: '8px', color: 'var(--neon-cyan)', fontSize: '0.72rem' }}>
                 [P: {confusionMatrix.precision}% • R: {confusionMatrix.recall}% • F1: {confusionMatrix.f1Score}% | TP:{confusionMatrix.tp} FP:{confusionMatrix.fp} TN:{confusionMatrix.tn} FN:{confusionMatrix.fn}]
@@ -210,10 +206,10 @@ function AccuracyMetrics({ performance, liveAudits = [], language }) {
             background: 'rgba(0, 0, 0, 0.4)',
             padding: '2px 8px',
             borderRadius: '6px',
-            color: hasEdge ? 'var(--neon-green)' : 'var(--neon-gold)',
+            color: isPositiveDelta ? 'var(--neon-green)' : 'var(--neon-gold)',
             fontWeight: 800
           }}>
-            {hasEdge ? 'EDGE DETECTED' : 'TRANSPARENT AUDIT'}
+            HISTORICAL ONLY
           </span>
         </div>
       </div>

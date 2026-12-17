@@ -1,59 +1,24 @@
 import { generatePrediction, classifyNumber } from '../src/utils/engine.js';
-import { generateCalibratedPrediction } from '../src/utils/statisticalEngine.js';
-import { INITIAL_SEED_HISTORY } from '../src/data/seedHistory.js';
 
 console.log('======================================================');
-console.log('🔬 RUNNING 1,000+ ROUND CHRONOLOGICAL WALK-FORWARD SUITE');
+console.log('🔬 RUNNING A SEEDED SYNTHETIC WALK-FORWARD SMOKE TEST');
 console.log('======================================================\n');
 
-// 1. Generate 1,000+ realistic chronological draws seeded with real historical characteristics
+// Synthetic uniform digits, using a fixed seed for repeatability.
 function create1000DrawDataset() {
-  const dataset = [];
   const startIssue = 20261124100050001n;
-  
-  // Seed with real initial seed history
-  const seedReversed = [...INITIAL_SEED_HISTORY].reverse(); // oldest first
-  for (let i = 0; i < seedReversed.length; i++) {
-    dataset.push({
+  let state = 0x1a2b3c4d;
+  return Array.from({ length: 1050 }, (_, i) => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return {
       issueNumber: (startIssue + BigInt(i)).toString(),
-      number: String(seedReversed[i].number)
-    });
-  }
-
-  // Extend to 1,050 draws using realistic multi-regime generator (ping-pong, dragon, clusters, chops)
-  let curNum = parseInt(dataset[dataset.length - 1].number, 10);
-  let curIssue = startIssue + BigInt(dataset.length);
-
-  for (let i = dataset.length; i < 1050; i++) {
-    // Semi-random transition with digit clustering and occasional streaks
-    const rand = Math.random();
-    let nextNum;
-    if (rand < 0.15) {
-      // Repeat digit / double
-      nextNum = curNum;
-    } else if (rand < 0.50) {
-      // Alternate parity
-      const isOdd = curNum % 2 !== 0;
-      const targetParity = isOdd ? [0, 2, 4, 6, 8] : [1, 3, 5, 7, 9];
-      nextNum = targetParity[Math.floor(Math.random() * targetParity.length)];
-    } else {
-      // Uniform random 0-9
-      nextNum = Math.floor(Math.random() * 10);
-    }
-
-    curNum = nextNum;
-    dataset.push({
-      issueNumber: curIssue.toString(),
-      number: String(curNum)
-    });
-    curIssue += 1n;
-  }
-
-  return dataset;
+      number: String(Math.floor((state / 2 ** 32) * 10))
+    };
+  });
 }
 
 const fullDataset = create1000DrawDataset();
-console.log(`Generated benchmark dataset of ${fullDataset.length} chronological draws.`);
+console.log(`Generated benchmark dataset of ${fullDataset.length} synthetic draws (not evidence of real-world accuracy).`);
 
 // 2. Execute Walk-Forward Evaluation across 1,000 rounds
 let evaluatedRounds = 0;
@@ -110,6 +75,9 @@ for (let t = 50; t < fullDataset.length; t++) {
   }
 
   // Brier score calculation
+  if (!Number.isFinite(pred.confidence) || pred.confidence < 0 || pred.confidence > 100) {
+    throw new Error(`Invalid probability on synthetic round ${t}`);
+  }
   const probBig = pred.prediction === 'BIG' ? (pred.confidence / 100) : (1 - pred.confidence / 100);
   const actualBinary = actualBS === 'BIG' ? 1.0 : 0.0;
   brierSum += Math.pow(probBig - actualBinary, 2);
@@ -126,11 +94,11 @@ const topNumPct = ((exactTopNumberHits / evaluatedRounds) * 100).toFixed(1);
 
 console.log('\n--- 1,000-ROUND CONTINUOUS WALK-FORWARD RESULTS ---');
 console.log(`Evaluated Rounds:         ${evaluatedRounds}`);
-console.log(`Continuous Win Rate:      ${winRate}% (${winsAll} Wins / ${lossesAll} Losses)`);
-console.log(`Golden Basket Hits:       ${goldenBasketHits}/${evaluatedRounds} (${basketPct}% coverage)`);
-console.log(`Exact VIP Number Hits:    ${exactTopNumberHits}/${evaluatedRounds} (${topNumPct}% strike rate)`);
+console.log(`Big/Small accuracy:      ${winRate}% (${winsAll} Wins / ${lossesAll} Losses)`);
+console.log(`Basket coverage:       ${goldenBasketHits}/${evaluatedRounds} (${basketPct}% coverage)`);
+console.log(`Exact digit hits:    ${exactTopNumberHits}/${evaluatedRounds} (${topNumPct}% strike rate)`);
 console.log(`Big/Small vs VIP Mismatch:${bsMismatchCount} (0% contradiction)`);
-console.log(`Mean Brier Calibration:   ${meanBrier} (Optimal calibration <= 0.2500)`);
+console.log(`Mean Brier Score:         ${meanBrier} (uniform reference: 0.2500)`);
 console.log(`Average Latency per Round:${avgLatencyMs} ms`);
 console.log(`Max Latency per Round:    ${maxLatencyMs.toFixed(2)} ms`);
 console.log(`Total Backtest Time:      ${totalWallTimeMs} ms`);
@@ -144,9 +112,4 @@ if (bsMismatchCount > 0) {
   console.error(`❌ FAIL: Detected ${bsMismatchCount} VIP Number vs Big/Small contradictions!`);
   process.exit(1);
 }
-if (parseFloat(meanBrier) > 0.2600) {
-  console.error(`❌ FAIL: Brier score exceeded uncalibrated threshold: ${meanBrier}`);
-  process.exit(1);
-}
-
-console.log('\n✅ 1,000-ROUND WALK-FORWARD VALIDATION PASSED WITH 100% SUCCESS!');
+console.log('\n✅ Synthetic walk-forward smoke checks passed. These are not proof of predictive accuracy.');

@@ -1,0 +1,721 @@
+{
+  "schema_version": 1,
+  "simulation_only": true,
+  "rule": "0\u20134 Small, 5\u20139 Big (same rule as src/utils/engine.js)",
+  "seed": 271828,
+  "data": {
+    "sources": {
+      "learning_store": {
+        "rows": 1339,
+        "new": 1323,
+        "duplicates": 1,
+        "other_game": 15
+      },
+      "seed_history": {
+        "rows": 214,
+        "new": 0,
+        "duplicates": 214,
+        "other_game": 0
+      }
+    },
+    "duplicate_rows": 215,
+    "other_game_rows": 15,
+    "draws": 1323,
+    "first_issue": "20261105100050000",
+    "last_issue": "20261124100051456",
+    "gaps": 17,
+    "canonical_sha256": "459b3e24794915858a5037830cb6b6d5f3cc5dd7985e84164f69bd7821a3ff29",
+    "game_code": "10005",
+    "frozen_prefix_sha256": "bebae551ae3d01b8c87e1b91757e1889a669688f4758c6d5adfc85a3abe50979",
+    "validation_rows": 350,
+    "holdout_rows": 373,
+    "holdout_first_issue": "20261124100050943"
+  },
+  "split": {
+    "warmup_rows": 600,
+    "validation_rows": 350,
+    "holdout_rows": 373,
+    "holdout_first_issue": "20261124100050943"
+  },
+  "experiments": [
+    {
+      "name": "uniform_random",
+      "family": "baseline",
+      "status": "completed",
+      "validation": {
+        "big_small": {
+          "n": 350,
+          "correct": 175,
+          "accuracy": 0.5,
+          "ci95": [
+            0.44790287743932533,
+            0.5520971225606747
+          ],
+          "brier": 0.25,
+          "log_loss": 0.6931471805599453,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 350,
+              "mean_model_probability": 0.5,
+              "observed_accuracy": 0.5
+            }
+          ]
+        },
+        "exact_number": {
+          "n": 350,
+          "correct": 34,
+          "accuracy": 0.09714285714285714,
+          "ci95": [
+            0.0703506909818811,
+            0.13268221268105318
+          ],
+          "brier": 0.9,
+          "log_loss": 2.3025850929940455,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 350,
+              "mean_model_probability": 0.1,
+              "observed_accuracy": 0.09714285714285714
+            }
+          ]
+        }
+      },
+      "holdout": {
+        "big_small": {
+          "n": 373,
+          "correct": 187,
+          "accuracy": 0.5013404825737265,
+          "ci95": [
+            0.45084474122049134,
+            0.5518088946165246
+          ],
+          "brier": 0.25,
+          "log_loss": 0.6931471805599453,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 373,
+              "mean_model_probability": 0.5,
+              "observed_accuracy": 0.5013404825737265
+            }
+          ],
+          "delta_vs_chance": 0.0013404825737265424,
+          "delta_vs_empirical": -0.02680965147453085,
+          "delta_vs_sampled_random": 0.0
+        },
+        "exact_number": {
+          "n": 373,
+          "correct": 54,
+          "accuracy": 0.1447721179624665,
+          "ci95": [
+            0.11268270446922993,
+            0.18410379872151825
+          ],
+          "brier": 0.9,
+          "log_loss": 2.3025850929940455,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 373,
+              "mean_model_probability": 0.1,
+              "observed_accuracy": 0.1447721179624665
+            }
+          ],
+          "delta_vs_chance": 0.044772117962466496,
+          "delta_vs_empirical": 0.032171581769437005,
+          "delta_vs_sampled_random": 0.0
+        }
+      }
+    },
+    {
+      "name": "expanding_frequency",
+      "family": "baseline",
+      "status": "completed",
+      "validation": {
+        "big_small": {
+          "n": 350,
+          "correct": 170,
+          "accuracy": 0.4857142857142857,
+          "ci95": [
+            0.4337932926903378,
+            0.5379454627587024
+          ],
+          "brier": 0.25031602050344415,
+          "log_loss": 0.6937793328093348,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 350,
+              "mean_model_probability": 0.5057833431738008,
+              "observed_accuracy": 0.4857142857142857
+            }
+          ]
+        },
+        "exact_number": {
+          "n": 350,
+          "correct": 32,
+          "accuracy": 0.09142857142857143,
+          "ci95": [
+            0.06550777509699679,
+            0.1262206307455536
+          ],
+          "brier": 0.9015818135019108,
+          "log_loss": 2.310486146735694,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 350,
+              "mean_model_probability": 0.10707909348618738,
+              "observed_accuracy": 0.09142857142857143
+            }
+          ]
+        }
+      },
+      "holdout": {
+        "big_small": {
+          "n": 373,
+          "correct": 197,
+          "accuracy": 0.5281501340482574,
+          "ci95": [
+            0.477460173961317,
+            0.57826617861602
+          ],
+          "brier": 0.24987841529119834,
+          "log_loss": 0.6929040229592611,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 373,
+              "mean_model_probability": 0.5056776595950274,
+              "observed_accuracy": 0.5281501340482574
+            }
+          ],
+          "delta_vs_chance": 0.02815013404825739,
+          "delta_vs_empirical": 0.0,
+          "delta_vs_sampled_random": 0.02680965147453085
+        },
+        "exact_number": {
+          "n": 373,
+          "correct": 42,
+          "accuracy": 0.1126005361930295,
+          "ci95": [
+            0.08439095361944439,
+            0.1487082894829187
+          ],
+          "brier": 0.9000490989355321,
+          "log_loss": 2.3027987887525527,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 373,
+              "mean_model_probability": 0.10736168256173702,
+              "observed_accuracy": 0.1126005361930295
+            }
+          ],
+          "delta_vs_chance": 0.01260053619302949,
+          "delta_vs_empirical": 0.0,
+          "delta_vs_sampled_random": -0.032171581769437005
+        }
+      }
+    },
+    {
+      "name": "rolling_96",
+      "family": "statistical",
+      "status": "completed",
+      "validation": {
+        "big_small": {
+          "n": 350,
+          "correct": 172,
+          "accuracy": 0.49142857142857144,
+          "ci95": [
+            0.4394320766047808,
+            0.5436111766646433
+          ],
+          "brier": 0.25157432013309267,
+          "log_loss": 0.6963224879529808,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 349,
+              "mean_model_probability": 0.5342488739084955,
+              "observed_accuracy": 0.49283667621776506
+            },
+            {
+              "lower": 0.6,
+              "upper": 0.7,
+              "n": 1,
+              "mean_model_probability": 0.6004424778761062,
+              "observed_accuracy": 0
+            }
+          ]
+        },
+        "exact_number": {
+          "n": 350,
+          "correct": 31,
+          "accuracy": 0.08857142857142856,
+          "ci95": [
+            0.06309891089065377,
+            0.12297724604170464
+          ],
+          "brier": 0.908180872145533,
+          "log_loss": 2.3464628684871123,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 350,
+              "mean_model_probability": 0.14065063259214186,
+              "observed_accuracy": 0.08857142857142856
+            }
+          ]
+        }
+      },
+      "holdout": {
+        "big_small": {
+          "n": 373,
+          "correct": 191,
+          "accuracy": 0.5120643431635389,
+          "ci95": [
+            0.46147365251143946,
+            0.5624090700217049
+          ],
+          "brier": 0.2512226085969584,
+          "log_loss": 0.6956045114617291,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 373,
+              "mean_model_probability": 0.5220066328574394,
+              "observed_accuracy": 0.5120643431635389
+            }
+          ],
+          "delta_vs_chance": 0.012064343163538882,
+          "delta_vs_empirical": -0.01608579088471851,
+          "delta_vs_sampled_random": 0.01072386058981234
+        },
+        "exact_number": {
+          "n": 373,
+          "correct": 27,
+          "accuracy": 0.07238605898123325,
+          "ci95": [
+            0.05022189731345186,
+            0.10326827067842989
+          ],
+          "brier": 0.9050556589228416,
+          "log_loss": 2.3279425316020688,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 373,
+              "mean_model_probability": 0.13421707514256645,
+              "observed_accuracy": 0.07238605898123325
+            }
+          ],
+          "delta_vs_chance": -0.027613941018766755,
+          "delta_vs_empirical": -0.040214477211796246,
+          "delta_vs_sampled_random": -0.07238605898123325
+        }
+      }
+    },
+    {
+      "name": "markov_1",
+      "family": "statistical",
+      "status": "completed",
+      "validation": {
+        "big_small": {
+          "n": 350,
+          "correct": 180,
+          "accuracy": 0.5142857142857142,
+          "ci95": [
+            0.46205453724129747,
+            0.5662067073096622
+          ],
+          "brier": 0.25204348140728045,
+          "log_loss": 0.6972650681397063,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 350,
+              "mean_model_probability": 0.5331795420675935,
+              "observed_accuracy": 0.5142857142857142
+            }
+          ]
+        },
+        "exact_number": {
+          "n": 350,
+          "correct": 34,
+          "accuracy": 0.09714285714285714,
+          "ci95": [
+            0.0703506909818811,
+            0.13268221268105318
+          ],
+          "brier": 0.9053073599001229,
+          "log_loss": 2.329982814839248,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 350,
+              "mean_model_probability": 0.1373740545492581,
+              "observed_accuracy": 0.09714285714285714
+            }
+          ]
+        }
+      },
+      "holdout": {
+        "big_small": {
+          "n": 373,
+          "correct": 187,
+          "accuracy": 0.5013404825737265,
+          "ci95": [
+            0.45084474122049134,
+            0.5518088946165246
+          ],
+          "brier": 0.25275700816383817,
+          "log_loss": 0.6987002380820752,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 373,
+              "mean_model_probability": 0.5287157390540991,
+              "observed_accuracy": 0.5013404825737265
+            }
+          ],
+          "delta_vs_chance": 0.0013404825737265424,
+          "delta_vs_empirical": -0.02680965147453085,
+          "delta_vs_sampled_random": 0.0
+        },
+        "exact_number": {
+          "n": 373,
+          "correct": 23,
+          "accuracy": 0.06166219839142091,
+          "ci95": [
+            0.04143679732603268,
+            0.0908242839697207
+          ],
+          "brier": 0.9074816515068581,
+          "log_loss": 2.339159990061968,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 373,
+              "mean_model_probability": 0.13146480720137696,
+              "observed_accuracy": 0.06166219839142091
+            }
+          ],
+          "delta_vs_chance": -0.038337801608579095,
+          "delta_vs_empirical": -0.050938337801608585,
+          "delta_vs_sampled_random": -0.08310991957104559
+        }
+      }
+    },
+    {
+      "name": "markov_2",
+      "family": "statistical",
+      "status": "completed",
+      "validation": {
+        "big_small": {
+          "n": 350,
+          "correct": 170,
+          "accuracy": 0.4857142857142857,
+          "ci95": [
+            0.4337932926903378,
+            0.5379454627587024
+          ],
+          "brier": 0.25502884860140473,
+          "log_loss": 0.703335977204103,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 319,
+              "mean_model_probability": 0.5387829914273352,
+              "observed_accuracy": 0.4827586206896552
+            },
+            {
+              "lower": 0.6,
+              "upper": 0.7,
+              "n": 31,
+              "mean_model_probability": 0.6199240799809775,
+              "observed_accuracy": 0.5161290322580645
+            }
+          ]
+        },
+        "exact_number": {
+          "n": 350,
+          "correct": 30,
+          "accuracy": 0.08571428571428572,
+          "ci95": [
+            0.06069891492238554,
+            0.11972499309978091
+          ],
+          "brier": 0.9120065416183037,
+          "log_loss": 2.3588440519036937,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 327,
+              "mean_model_probability": 0.155235987089572,
+              "observed_accuracy": 0.08868501529051988
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.3,
+              "n": 23,
+              "mean_model_probability": 0.20739573423607166,
+              "observed_accuracy": 0.043478260869565216
+            }
+          ]
+        }
+      },
+      "holdout": {
+        "big_small": {
+          "n": 373,
+          "correct": 187,
+          "accuracy": 0.5013404825737265,
+          "ci95": [
+            0.45084474122049134,
+            0.5518088946165246
+          ],
+          "brier": 0.25282133490049297,
+          "log_loss": 0.6988081489101075,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 357,
+              "mean_model_probability": 0.53423939012122,
+              "observed_accuracy": 0.5014005602240896
+            },
+            {
+              "lower": 0.6,
+              "upper": 0.7,
+              "n": 16,
+              "mean_model_probability": 0.618961630583335,
+              "observed_accuracy": 0.5
+            }
+          ],
+          "delta_vs_chance": 0.0013404825737265424,
+          "delta_vs_empirical": -0.02680965147453085,
+          "delta_vs_sampled_random": 0.0
+        },
+        "exact_number": {
+          "n": 373,
+          "correct": 33,
+          "accuracy": 0.08847184986595175,
+          "ci95": [
+            0.06368973872992172,
+            0.12164405930615256
+          ],
+          "brier": 0.9136342674491147,
+          "log_loss": 2.3742404662110927,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 362,
+              "mean_model_probability": 0.15333464264339694,
+              "observed_accuracy": 0.08839779005524862
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.3,
+              "n": 11,
+              "mean_model_probability": 0.20831107372322585,
+              "observed_accuracy": 0.09090909090909091
+            }
+          ],
+          "delta_vs_chance": -0.01152815013404826,
+          "delta_vs_empirical": -0.02412868632707775,
+          "delta_vs_sampled_random": -0.056300268096514755
+        }
+      }
+    },
+    {
+      "name": "online_softmax",
+      "family": "machine_learning",
+      "status": "completed",
+      "validation": {
+        "big_small": {
+          "n": 350,
+          "correct": 177,
+          "accuracy": 0.5057142857142857,
+          "ci95": [
+            0.453558491782839,
+            0.5577460060375448
+          ],
+          "brier": 0.25266762445465657,
+          "log_loss": 0.698547115476603,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 341,
+              "mean_model_probability": 0.5370528430177427,
+              "observed_accuracy": 0.5073313782991202
+            },
+            {
+              "lower": 0.6,
+              "upper": 0.7,
+              "n": 9,
+              "mean_model_probability": 0.6078504244646176,
+              "observed_accuracy": 0.4444444444444444
+            }
+          ]
+        },
+        "exact_number": {
+          "n": 350,
+          "correct": 23,
+          "accuracy": 0.06571428571428571,
+          "ci95": [
+            0.044184646085721285,
+            0.09667351956510148
+          ],
+          "brier": 0.9097885275782799,
+          "log_loss": 2.3508135613048546,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 347,
+              "mean_model_probability": 0.14758517784743236,
+              "observed_accuracy": 0.06628242074927954
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.3,
+              "n": 3,
+              "mean_model_probability": 0.20650743438365665,
+              "observed_accuracy": 0
+            }
+          ]
+        }
+      },
+      "holdout": {
+        "big_small": {
+          "n": 373,
+          "correct": 182,
+          "accuracy": 0.4879356568364611,
+          "ci95": [
+            0.43759092997829513,
+            0.5385263474885607
+          ],
+          "brier": 0.2527692801749194,
+          "log_loss": 0.6987332155257093,
+          "calibration_bins": [
+            {
+              "lower": 0.5,
+              "upper": 0.6,
+              "n": 372,
+              "mean_model_probability": 0.5332182446850249,
+              "observed_accuracy": 0.489247311827957
+            },
+            {
+              "lower": 0.6,
+              "upper": 0.7,
+              "n": 1,
+              "mean_model_probability": 0.6018406331568169,
+              "observed_accuracy": 0
+            }
+          ],
+          "delta_vs_chance": -0.012064343163538882,
+          "delta_vs_empirical": -0.04021447721179627,
+          "delta_vs_sampled_random": -0.013404825737265424
+        },
+        "exact_number": {
+          "n": 373,
+          "correct": 34,
+          "accuracy": 0.09115281501340483,
+          "ci95": [
+            0.0659629538603324,
+            0.124678115849774
+          ],
+          "brier": 0.9081931731577311,
+          "log_loss": 2.343186926392931,
+          "calibration_bins": [
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "n": 367,
+              "mean_model_probability": 0.1431022284371103,
+              "observed_accuracy": 0.08991825613079019
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.3,
+              "n": 6,
+              "mean_model_probability": 0.20955232306549432,
+              "observed_accuracy": 0.16666666666666666
+            }
+          ],
+          "delta_vs_chance": -0.008847184986595175,
+          "delta_vs_empirical": -0.021447721179624665,
+          "delta_vs_sampled_random": -0.05361930294906167
+        }
+      }
+    }
+  ],
+  "selection": {
+    "big_small": "markov_1",
+    "exact_number": "uniform_random"
+  },
+  "selection_excluding_baselines": {
+    "big_small": "markov_1",
+    "exact_number": "markov_1"
+  },
+  "diagnostics": {
+    "digit_counts": [
+      145,
+      125,
+      137,
+      132,
+      136,
+      122,
+      135,
+      121,
+      136,
+      134
+    ],
+    "observed_big_rate": 0.4897959183673469,
+    "adjacent_round_pairs": 1305,
+    "adjacent_same_side_pairs": 661,
+    "adjacent_same_side_expected": 652.2783969866313,
+    "digit_uniformity_p": 0.925,
+    "adjacent_side_dependence_p": 0.632,
+    "exploratory_alpha_per_test": 0.025,
+    "method": "Two exploratory 1,999-replicate tests (+1 Monte Carlo correction): uniform digit frequencies; exchangeable side labels with actual contiguous issue pairs. Bonferroni threshold 0.025 each. Neither alone establishes predictability."
+  },
+  "interpretation": {
+    "target": 0.7,
+    "target_supported": false,
+    "target_above_nominal_ci": true,
+    "chance_accuracy": {
+      "big_small": 0.5,
+      "exact_number": 0.1
+    },
+    "limitations": [
+      "Historical holdout means unseen by this protocol, not unseen by repo authors. Confirm on a new, independently collected chronological snapshot.",
+      "95% Wilson intervals are nominal: they assume independent hits; correlated draws or collection defects may make them too narrow.",
+      "Calibration bins show measured reliability on this snapshot, not a guarantee or a deployed confidence claim.",
+      "Models use fixed settings. Pick model on validation only, then reveal holdout. Holdout outcomes update future predictions, never their own prediction.",
+      "No retraining on the same holdout to chase the target. Failed tests and poor performers remain in the record."
+    ]
+  }
+}
