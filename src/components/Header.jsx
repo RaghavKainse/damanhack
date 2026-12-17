@@ -29,65 +29,58 @@ function Header({
   const winGoModes = Object.values(GAME_MODES).filter(g => g.id !== 'Aviator');
 
   return (
-    <header className="glass-panel" style={{ padding: '14px 20px', marginBottom: '20px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
+    <header className="glass-panel" style={{ padding: '12px 18px', marginBottom: '16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
         
         {/* Left: Brand & Status */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <div style={{
-            width: '44px',
-            height: '44px',
-            borderRadius: '12px',
-            background: 'linear-gradient(135deg, #38bdf8 0%, #10b981 100%)',
+            width: '38px',
+            height: '38px',
+            borderRadius: '10px',
+            background: 'linear-gradient(135deg, #059669 0%, #0284c7 100%)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            boxShadow: '0 6px 20px rgba(56, 189, 248, 0.28)'
+            boxShadow: '0 4px 12px rgba(5, 150, 105, 0.2)'
           }}>
-            <Sparkles size={22} color="#061421" />
+            <Sparkles size={19} color="#ffffff" />
           </div>
 
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h1 className="font-heading" style={{ fontSize: '1.3rem', fontWeight: 800, letterSpacing: '-0.4px', color: '#f8fafc' }}>
-                DAMAN <span style={{ color: 'var(--neon-cyan)' }}>WinGo</span> <span className="glow-text-green">AI</span>
-              </h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <h1 className="font-heading" style={{ fontSize: '1.22rem', fontWeight: 800, letterSpacing: '-0.4px', color: '#0f172a' }}>
+              DAMAN <span style={{ color: '#0284c7' }}>WinGo</span> <span style={{ color: '#059669' }}>AI</span>
+            </h1>
+            <span style={{
+              background: isLive ? '#ecfdf5' : '#fffbeb',
+              color: isLive ? '#047857' : '#b45309',
+              border: `1px solid ${isLive ? '#a7f3d0' : '#fde68a'}`,
+              padding: '2px 8px',
+              borderRadius: '6px',
+              fontSize: '0.68rem',
+              fontWeight: 800,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px'
+            }}>
               <span style={{
-                background: isLive ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.14)',
-                color: isLive ? 'var(--neon-green)' : 'var(--neon-gold)',
-                border: `1px solid ${isLive ? 'rgba(52, 211, 153, 0.35)' : 'rgba(251, 191, 36, 0.35)'}`,
-                padding: '2px 8px',
-                borderRadius: '6px',
-                fontSize: '0.7rem',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px'
-              }}>
-                <span style={{
-                  width: '6px',
-                  height: '6px',
-                  borderRadius: '50%',
-                  background: isLive ? 'var(--neon-green)' : 'var(--neon-gold)',
-                  boxShadow: `0 0 8px ${isLive ? 'rgba(52, 211, 153, 0.65)' : 'rgba(251, 191, 36, 0.65)'}`
-                }} />
-                {isLive ? 'LIVE FEED' : 'SIMULATION'}
-              </span>
-            </div>
-
-            <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '2px' }}>
-              {isHi ? 'BIG / SMALL एवं 0–9 संख्या प्रेडिक्शन (फुल-डेटा स्व-लर्निंग)' : 'BIG / SMALL & 0–9 Numbers Quantitative Predictor'}
-            </p>
+                width: '6px',
+                height: '6px',
+                borderRadius: '50%',
+                background: isLive ? '#059669' : '#d97706'
+              }} />
+              {isLive ? 'LIVE' : 'SIM'}
+            </span>
           </div>
         </div>
 
         {/* Middle: Game Selector Tabs */}
         <div style={{
           display: 'flex',
-          background: 'rgba(10, 15, 28, 0.72)',
+          background: '#f1f5f9',
           padding: '4px',
-          borderRadius: '12px',
-          border: '1px solid var(--border-subtle)',
+          borderRadius: '10px',
+          border: '1px solid #e2e8f0',
           gap: '4px'
         }}>
           {winGoModes.map((g) => {
@@ -97,15 +90,16 @@ function Header({
                 key={g.id}
                 onClick={() => onSelectGame(g.id)}
                 style={{
-                  background: isSelected ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(59, 130, 246, 0.22))' : 'transparent',
-                  color: isSelected ? '#7dd3fc' : '#94a3b8',
-                  border: isSelected ? '1px solid rgba(56, 189, 248, 0.42)' : '1px solid transparent',
-                  padding: '7px 14px',
-                  borderRadius: '8px',
+                  background: isSelected ? '#ffffff' : 'transparent',
+                  color: isSelected ? '#0f172a' : '#64748b',
+                  border: isSelected ? '1px solid #cbd5e1' : '1px solid transparent',
+                  boxShadow: isSelected ? '0 1px 3px rgba(15, 23, 42, 0.08)' : 'none',
+                  padding: '6px 12px',
+                  borderRadius: '7px',
                   cursor: 'pointer',
                   fontWeight: 700,
-                  fontSize: '0.82rem',
-                  transition: 'all 0.2s ease',
+                  fontSize: '0.8rem',
+                  transition: 'all 0.18s ease',
                   fontFamily: 'var(--font-heading)'
                 }}
               >
@@ -116,64 +110,59 @@ function Header({
         </div>
 
         {/* Right: Quick Action Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {/* Refresh button */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <button
             onClick={onRefresh}
             title={isHi ? 'ताज़ा करें' : 'Refresh Data'}
             className="btn-secondary"
-            style={{ padding: '8px 12px', fontSize: '0.82rem' }}
+            style={{ padding: '7px 10px', fontSize: '0.8rem' }}
           >
             <RefreshCw size={15} className={isRefreshing ? 'spin-slow' : ''} />
           </button>
 
-          {/* Sound Toggle */}
           <button
             onClick={onToggleSound}
             title={soundEnabled ? (isHi ? 'ध्वनि बंद करें' : 'Mute Sound') : (isHi ? 'ध्वनि चालू करें' : 'Unmute Sound')}
             className="btn-secondary"
             style={{
-              padding: '8px 12px',
-              fontSize: '0.82rem',
-              color: soundEnabled ? 'var(--neon-cyan)' : '#64748b'
+              padding: '7px 10px',
+              fontSize: '0.8rem',
+              color: soundEnabled ? '#0284c7' : '#94a3b8'
             }}
           >
-            {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
           </button>
 
-          {/* Voice Speech Assistant Toggle */}
           <button
             onClick={onToggleVoice}
             title={voiceEnabled ? (isHi ? 'वॉइस असिस्टेंट बंद करें' : 'Mute Voice') : (isHi ? 'वॉइस असिस्टेंट चालू करें' : 'Enable Voice')}
             className="btn-secondary"
             style={{
-              padding: '8px 12px',
-              fontSize: '0.82rem',
-              color: voiceEnabled ? 'var(--neon-green)' : '#64748b'
+              padding: '7px 10px',
+              fontSize: '0.8rem',
+              color: voiceEnabled ? '#059669' : '#94a3b8'
             }}
           >
-            {voiceEnabled ? <Mic size={16} /> : <MicOff size={16} />}
+            {voiceEnabled ? <Mic size={15} /> : <MicOff size={15} />}
           </button>
 
-          {/* Language Toggle */}
           <button
             onClick={onToggleLanguage}
             title="Switch Language"
             className="btn-secondary"
-            style={{ padding: '8px 12px', fontSize: '0.82rem', gap: '6px' }}
+            style={{ padding: '7px 11px', fontSize: '0.8rem', gap: '5px' }}
           >
-            <Globe size={15} />
-            <span style={{ fontWeight: 700 }}>{isHi ? 'English' : 'हिन्दी'}</span>
+            <Globe size={14} />
+            <span style={{ fontWeight: 700 }}>{isHi ? 'EN' : 'हिन्दी'}</span>
           </button>
 
-          {/* Manual Entry Button */}
           <button
             onClick={onOpenManual}
             className="btn-secondary"
-            style={{ padding: '8px 12px', fontSize: '0.82rem', gap: '6px' }}
+            style={{ padding: '7px 11px', fontSize: '0.8rem', gap: '5px' }}
           >
-            <PlusCircle size={15} />
-            <span>{isHi ? 'मैन्युअल' : 'Add'}</span>
+            <PlusCircle size={14} />
+            <span>{isHi ? 'जोड़ें' : 'Add'}</span>
           </button>
         </div>
       </div>

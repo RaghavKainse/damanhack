@@ -172,11 +172,12 @@ function HistoryTable({
     <div
       className="glass-panel"
       style={{
-        padding: heroSidebar ? '16px 18px' : '20px',
+        padding: heroSidebar ? '16px' : '20px',
         marginBottom: heroSidebar ? '0' : '20px',
         display: 'flex',
         flexDirection: 'column',
-        height: heroSidebar ? '100%' : 'auto'
+        height: heroSidebar ? '100%' : 'auto',
+        background: '#ffffff'
       }}
     >
       
@@ -189,24 +190,20 @@ function HistoryTable({
         gap: '10px',
         marginBottom: '10px'
       }}>
-        <div>
-          <h3 className="font-heading" style={{ fontSize: heroSidebar ? '0.96rem' : '1.05rem', fontWeight: 800 }}>
-            {isHi ? '📜 ड्रा हिस्ट्री एवं लाइव ऑडिट' : '📜 ROUND HISTORY & AUDIT'}
-          </h3>
-          <p style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-            {isHi ? 'हर राउंड के परिणाम, अनुमान और WIN/LOSS (पारदर्शी ऑडिट)' : 'Real results, predictions & WIN/LOSS (losses never hidden)'}
-          </p>
-        </div>
+        <h3 className="font-heading" style={{ fontSize: heroSidebar ? '0.96rem' : '1.05rem', fontWeight: 800, color: '#0f172a' }}>
+          {isHi ? 'लाइव हिस्ट्री' : 'ROUND HISTORY'}
+        </h3>
 
         {/* Source Toggle + Search + CSV */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
           {(normalizedLiveRows.length > 0 || liveDrawsFallbackRows.length > 0) && (
-            <div style={{ display: 'flex', gap: '3px', background: 'rgba(10, 15, 28, 0.72)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+            <div style={{ display: 'flex', gap: '3px', background: '#f1f5f9', padding: '3px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
               <button
                 onClick={() => { setSourceTab('WALK_FORWARD'); setFilterType('ALL'); }}
                 style={{
-                  background: effectiveTab === 'WALK_FORWARD' ? 'rgba(56, 189, 248, 0.18)' : 'transparent',
-                  color: effectiveTab === 'WALK_FORWARD' ? '#7dd3fc' : '#94a3b8',
+                  background: effectiveTab === 'WALK_FORWARD' ? '#ffffff' : 'transparent',
+                  color: effectiveTab === 'WALK_FORWARD' ? '#0f172a' : '#64748b',
+                  boxShadow: effectiveTab === 'WALK_FORWARD' ? '0 1px 2px rgba(15,23,42,0.06)' : 'none',
                   border: 'none',
                   padding: '4px 8px',
                   borderRadius: '6px',
@@ -221,8 +218,9 @@ function HistoryTable({
                 <button
                   onClick={() => { setSourceTab('DRAWS'); setFilterType('ALL'); }}
                   style={{
-                    background: effectiveTab === 'DRAWS' ? 'rgba(251, 191, 36, 0.18)' : 'transparent',
-                    color: effectiveTab === 'DRAWS' ? '#fcd34d' : '#94a3b8',
+                    background: effectiveTab === 'DRAWS' ? '#ffffff' : 'transparent',
+                    color: effectiveTab === 'DRAWS' ? '#0f172a' : '#64748b',
+                    boxShadow: effectiveTab === 'DRAWS' ? '0 1px 2px rgba(15,23,42,0.06)' : 'none',
                     border: 'none',
                     padding: '4px 8px',
                     borderRadius: '6px',
@@ -238,8 +236,9 @@ function HistoryTable({
                 <button
                   onClick={() => { setSourceTab('LIVE'); setFilterType('ALL'); }}
                   style={{
-                    background: effectiveTab === 'LIVE' ? 'rgba(16, 185, 129, 0.18)' : 'transparent',
-                    color: effectiveTab === 'LIVE' ? '#6ee7b7' : '#94a3b8',
+                    background: effectiveTab === 'LIVE' ? '#ffffff' : 'transparent',
+                    color: effectiveTab === 'LIVE' ? '#0f172a' : '#64748b',
+                    boxShadow: effectiveTab === 'LIVE' ? '0 1px 2px rgba(15,23,42,0.06)' : 'none',
                     border: 'none',
                     padding: '4px 8px',
                     borderRadius: '6px',
@@ -260,124 +259,116 @@ function HistoryTable({
             display: 'flex',
             alignItems: 'center'
           }}>
-            <Search size={14} color="#64748b" style={{ position: 'absolute', left: '10px' }} />
+            <Search size={13} color="#64748b" style={{ position: 'absolute', left: '9px' }} />
             <input
               type="text"
-              placeholder={isHi ? 'पीरियड खोजें...' : 'Search Period...'}
+              placeholder={isHi ? 'पीरियड...' : 'Period...'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
-                background: 'rgba(10, 15, 28, 0.72)',
-                border: '1px solid var(--border-subtle)',
+                background: '#ffffff',
+                border: '1px solid #cbd5e1',
                 borderRadius: '8px',
-                padding: '6px 12px 6px 30px',
-                color: '#f1f5f9',
-                fontSize: '0.8rem',
+                padding: '5px 10px 5px 28px',
+                color: '#0f172a',
+                fontSize: '0.76rem',
                 outline: 'none',
                 fontFamily: 'var(--font-mono)',
-                width: '140px'
+                width: '115px'
               }}
             />
           </div>
 
-          {/* Export CSV button */}
           <button
             onClick={handleExportCSV}
             className="btn-secondary"
-            style={{ padding: '6px 12px', fontSize: '0.78rem' }}
+            style={{ padding: '5px 10px', fontSize: '0.74rem' }}
           >
-            <Download size={14} />
-            <span>{isHi ? 'CSV डाउनलोड' : 'Export CSV'}</span>
+            <Download size={13} />
+            <span>CSV</span>
           </button>
         </div>
       </div>
 
-      {/* 📊 Live Transparency & Accuracy Banner */}
+      {/* Compact Stats Bar */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'space-between',
+        gap: '6px',
         flexWrap: 'wrap',
-        gap: '10px',
-        padding: '10px 14px',
-        background: 'rgba(10, 15, 28, 0.72)',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: '12px',
-        marginBottom: '14px'
+        padding: '8px 10px',
+        background: '#f8fafc',
+        border: '1px solid #e2e8f0',
+        borderRadius: '10px',
+        marginBottom: '10px'
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <span style={{
+          background: '#ecfdf5',
+          color: '#047857',
+          border: '1px solid #a7f3d0',
+          padding: '3px 8px',
+          borderRadius: '6px',
+          fontSize: '0.72rem',
+          fontWeight: 800,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '4px'
+        }}>
+          <CheckCircle size={12} /> {isHi ? `जीत: ${totalWins}` : `Win: ${totalWins}`}
+        </span>
+
+        <span style={{
+          background: '#fef2f2',
+          color: '#b91c1c',
+          border: '1px solid #fecaca',
+          padding: '3px 8px',
+          borderRadius: '6px',
+          fontSize: '0.72rem',
+          fontWeight: 800,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '4px'
+        }}>
+          <XCircle size={12} /> {isHi ? `हार: ${totalLosses}` : `Loss: ${totalLosses}`}
+        </span>
+
+        <span style={{
+          background: '#eff6ff',
+          color: '#1d4ed8',
+          border: '1px solid #bfdbfe',
+          padding: '3px 8px',
+          borderRadius: '6px',
+          fontSize: '0.72rem',
+          fontWeight: 800
+        }}>
+          {actualAccuracy}% ({decidedRounds}/{totalAudited})
+        </span>
+
+        <span style={{
+          background: '#fffbeb',
+          color: '#b45309',
+          border: '1px solid #fde68a',
+          padding: '3px 8px',
+          borderRadius: '6px',
+          fontSize: '0.72rem',
+          fontWeight: 800
+        }}>
+          #{exactDigitHits}
+        </span>
+
+        {totalSkips > 0 && (
           <span style={{
-            background: 'rgba(16, 185, 129, 0.14)',
-            color: '#6ee7b7',
-            border: '1px solid rgba(52, 211, 153, 0.32)',
-            padding: '4px 10px',
-            borderRadius: '8px',
-            fontSize: '0.76rem',
-            fontWeight: 800,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '5px'
+            background: '#f1f5f9',
+            color: '#64748b',
+            border: '1px solid #cbd5e1',
+            padding: '3px 8px',
+            borderRadius: '6px',
+            fontSize: '0.7rem',
+            fontWeight: 700
           }}>
-            <CheckCircle size={14} /> {isHi ? `जीत (Wins): ${totalWins}` : `Wins: ${totalWins}`}
+            Skip: {totalSkips}
           </span>
-
-          <span style={{
-            background: 'rgba(244, 63, 94, 0.14)',
-            color: '#fda4af',
-            border: '1px solid rgba(251, 113, 133, 0.32)',
-            padding: '4px 10px',
-            borderRadius: '8px',
-            fontSize: '0.76rem',
-            fontWeight: 800,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '5px'
-          }}>
-            <XCircle size={14} /> {isHi ? `हार (Losses): ${totalLosses}` : `Losses: ${totalLosses}`}
-          </span>
-
-          <span style={{
-            background: 'rgba(56, 189, 248, 0.14)',
-            color: '#7dd3fc',
-            border: '1px solid rgba(56, 189, 248, 0.32)',
-            padding: '4px 10px',
-            borderRadius: '8px',
-            fontSize: '0.76rem',
-            fontWeight: 800
-          }}>
-            {isHi ? `सटीकता: ${actualAccuracy}%` : `Actual Accuracy: ${actualAccuracy}%`} ({decidedRounds}/{totalAudited})
-          </span>
-
-          <span style={{
-            background: 'rgba(245, 158, 11, 0.14)',
-            color: '#fcd34d',
-            border: '1px solid rgba(251, 191, 36, 0.32)',
-            padding: '4px 10px',
-            borderRadius: '8px',
-            fontSize: '0.74rem',
-            fontWeight: 800
-          }}>
-            {isHi ? `सटीक अंक (#): ${exactDigitHits}` : `Exact # Hits: ${exactDigitHits}`}
-          </span>
-
-          {totalSkips > 0 && (
-            <span style={{
-              background: 'rgba(148, 163, 184, 0.12)',
-              color: '#94a3b8',
-              border: '1px solid rgba(148, 163, 184, 0.25)',
-              padding: '4px 10px',
-              borderRadius: '8px',
-              fontSize: '0.74rem',
-              fontWeight: 700
-            }}>
-              {isHi ? `पुराने स्किप्स: ${totalSkips}` : `Legacy Skips: ${totalSkips}`}
-            </span>
-          )}
-        </div>
-
-        <div style={{ fontSize: '0.72rem', color: '#fbbf24', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <span>💯 {isHi ? '100% पारदर्शी लाइव ऑडिट (हार कभी छिपाई नहीं जाती)' : '100% Transparent Live Audit (Losses Never Hidden)'}</span>
-        </div>
+        )}
       </div>
 
       {/* Filter Badges Bar */}
@@ -386,29 +377,28 @@ function HistoryTable({
         alignItems: 'center',
         justifyContent: 'space-between',
         flexWrap: 'wrap',
-        gap: '8px',
-        marginBottom: '14px',
-        paddingBottom: '4px'
+        gap: '6px',
+        marginBottom: '10px'
       }}>
-        <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', flexWrap: 'wrap' }}>
           {[
-            { id: 'ALL', label: isHi ? 'सभी' : 'All Draws' },
-            { id: 'WINS', label: isHi ? 'जीत (WINS)' : 'Wins Only' },
-            { id: 'LOSSES', label: isHi ? 'हार (LOSSES)' : 'Losses Only' },
-            { id: 'EXACT', label: isHi ? 'सटीक अंक (#HIT)' : 'Exact Digit Hit' },
-            { id: 'BIG', label: isHi ? 'बड़ा (BIG 5-9)' : 'Big Only' },
-            { id: 'SMALL', label: isHi ? 'छोटा (SMALL 0-4)' : 'Small Only' }
+            { id: 'ALL', label: isHi ? 'सभी' : 'All' },
+            { id: 'WINS', label: isHi ? 'जीत' : 'Wins' },
+            { id: 'LOSSES', label: isHi ? 'हार' : 'Loss' },
+            { id: 'EXACT', label: isHi ? 'अंक #' : '#Hit' },
+            { id: 'BIG', label: 'BIG' },
+            { id: 'SMALL', label: 'SMALL' }
           ].map(tab => (
             <button
               key={tab.id}
               onClick={() => setFilterType(tab.id)}
               style={{
-                background: filterType === tab.id ? 'rgba(56, 189, 248, 0.16)' : 'rgba(30, 41, 59, 0.45)',
-                color: filterType === tab.id ? '#7dd3fc' : '#94a3b8',
-                border: filterType === tab.id ? '1px solid rgba(56, 189, 248, 0.38)' : '1px solid var(--border-subtle)',
-                padding: '4px 12px',
+                background: filterType === tab.id ? '#0f172a' : '#f8fafc',
+                color: filterType === tab.id ? '#ffffff' : '#475569',
+                border: filterType === tab.id ? '1px solid #0f172a' : '1px solid #e2e8f0',
+                padding: '3px 10px',
                 borderRadius: '9999px',
-                fontSize: '0.75rem',
+                fontSize: '0.72rem',
                 fontWeight: 700,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap'
@@ -421,23 +411,22 @@ function HistoryTable({
 
         {/* Page Size Selector */}
         <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
-          <span style={{ fontSize: '0.72rem', color: '#64748b', marginRight: '4px' }}>{isHi ? 'दिखाएं:' : 'Show:'}</span>
           {(heroSidebar ? [20, 50, 100, 'ALL'] : [30, 60, 100, 'ALL']).map(ps => (
             <button
               key={ps}
               onClick={() => setPageSize(ps)}
               style={{
-                background: pageSize === ps ? 'rgba(16, 185, 129, 0.18)' : 'rgba(30, 41, 59, 0.45)',
-                color: pageSize === ps ? '#6ee7b7' : '#94a3b8',
-                border: pageSize === ps ? '1px solid rgba(52, 211, 153, 0.38)' : '1px solid var(--border-subtle)',
-                padding: '3px 8px',
+                background: pageSize === ps ? '#ecfdf5' : '#f8fafc',
+                color: pageSize === ps ? '#047857' : '#64748b',
+                border: pageSize === ps ? '1px solid #a7f3d0' : '1px solid #e2e8f0',
+                padding: '2px 7px',
                 borderRadius: '6px',
-                fontSize: '0.7rem',
+                fontSize: '0.68rem',
                 fontWeight: 700,
                 cursor: 'pointer'
               }}
             >
-              {ps === 'ALL' ? (isHi ? 'सभी' : 'All') : `${ps}`}
+              {ps === 'ALL' ? (isHi ? 'सब' : 'All') : `${ps}`}
             </button>
           ))}
         </div>
@@ -447,11 +436,11 @@ function HistoryTable({
       <div style={{
         overflowX: 'auto',
         overflowY: heroSidebar ? 'auto' : 'visible',
-        maxHeight: heroSidebar ? '760px' : 'none',
+        maxHeight: heroSidebar ? '640px' : 'none',
         flex: heroSidebar ? 1 : 'initial',
-        borderRadius: heroSidebar ? '12px' : '0',
-        border: heroSidebar ? '1px solid var(--border-subtle)' : 'none',
-        background: heroSidebar ? 'rgba(10, 15, 28, 0.65)' : 'transparent'
+        borderRadius: heroSidebar ? '10px' : '0',
+        border: heroSidebar ? '1px solid #e2e8f0' : 'none',
+        background: '#ffffff'
       }}>
         <table style={{
           width: '100%',
@@ -459,21 +448,21 @@ function HistoryTable({
           fontSize: heroSidebar ? '0.76rem' : '0.82rem',
           textAlign: 'left'
         }}>
-          <thead style={heroSidebar ? { position: 'sticky', top: 0, zIndex: 2, background: 'rgba(15, 23, 42, 0.96)', backdropFilter: 'blur(8px)' } : undefined}>
+          <thead style={heroSidebar ? { position: 'sticky', top: 0, zIndex: 2, background: '#f8fafc' } : { background: '#f8fafc' }}>
             <tr style={{
-              borderBottom: '1px solid var(--border-subtle)',
-              color: '#94a3b8',
+              borderBottom: '1px solid #e2e8f0',
+              color: '#475569',
               fontSize: heroSidebar ? '0.68rem' : '0.74rem',
               textTransform: 'uppercase',
-              letterSpacing: '0.5px'
+              letterSpacing: '0.4px'
             }}>
               <th style={{ padding: heroSidebar ? '8px 8px' : '10px 12px' }}>{isHi ? 'पीरियड' : 'Period'}</th>
-              <th style={{ padding: heroSidebar ? '8px 6px' : '10px 12px' }}>{isHi ? 'नंबर / आकार' : 'Winning #'}</th>
-              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'परिणाम' : 'Odd / Even'}</th>}
-              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'आकार' : 'Size'}</th>}
-              <th style={{ padding: heroSidebar ? '8px 6px' : '10px 12px' }}>{isHi ? 'अनुमान (#)' : 'Pred (#)'}</th>
-              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'संभावना / कॉन्फिडेंस' : 'Prob / Conf'}</th>}
-              <th style={{ padding: heroSidebar ? '8px 8px' : '10px 12px', textAlign: heroSidebar ? 'right' : 'left' }}>{isHi ? 'निर्णय' : 'Result'}</th>
+              <th style={{ padding: heroSidebar ? '8px 6px' : '10px 12px' }}>{isHi ? 'रिजल्ट' : 'Result #'}</th>
+              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'ओड/ईवन' : 'Odd / Even'}</th>}
+              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'साइज' : 'Size'}</th>}
+              <th style={{ padding: heroSidebar ? '8px 6px' : '10px 12px' }}>{isHi ? 'अनुमान' : 'Pred'}</th>
+              {!heroSidebar && <th style={{ padding: '10px 12px' }}>{isHi ? 'कॉन्फिडेंस' : 'Conf'}</th>}
+              <th style={{ padding: heroSidebar ? '8px 8px' : '10px 12px', textAlign: heroSidebar ? 'right' : 'left' }}>{isHi ? 'स्टेटस' : 'Status'}</th>
             </tr>
           </thead>
           <tbody>
@@ -490,13 +479,13 @@ function HistoryTable({
                   key={`${log.issueNumber}-${index}`}
                   className="history-row"
                   style={{
-                    borderBottom: '1px solid rgba(148, 163, 184, 0.08)',
-                    background: index % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent',
-                    transition: 'background 0.15s ease'
+                    borderBottom: '1px solid #f1f5f9',
+                    background: index % 2 === 0 ? '#ffffff' : '#f8fafc',
+                    transition: 'background 0.12s ease'
                   }}
                 >
                   {/* Period ID */}
-                  <td className="font-mono" style={{ padding: cellPad, color: '#cbd5e1', whiteSpace: 'nowrap' }} title={String(log.issueNumber)}>
+                  <td className="font-mono" style={{ padding: cellPad, color: '#334155', fontWeight: 600, whiteSpace: 'nowrap' }} title={String(log.issueNumber)}>
                     {heroSidebar && String(log.issueNumber || '').length > 6
                       ? `#${String(log.issueNumber).slice(-5)}`
                       : log.issueNumber}
@@ -513,11 +502,11 @@ function HistoryTable({
                         {hasValidNum ? num : '-'}
                       </div>
                       {heroSidebar ? (
-                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: log.actualBigSmall === 'BIG' ? 'var(--neon-green)' : 'var(--neon-blue)' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: log.actualBigSmall === 'BIG' ? '#059669' : '#2563eb' }}>
                           {log.actualBigSmall}
                         </span>
                       ) : (
-                        <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                        <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
                           {log.actualColor}
                         </span>
                       )}
@@ -535,8 +524,8 @@ function HistoryTable({
                   {!heroSidebar && (
                     <td style={{ padding: cellPad }}>
                       <span style={{
-                        background: 'rgba(255, 255, 255, 0.06)',
-                        color: '#e2e8f0',
+                        background: '#f1f5f9',
+                        color: '#0f172a',
                         padding: '2px 8px',
                         borderRadius: '6px',
                         fontSize: '0.72rem',
@@ -551,7 +540,7 @@ function HistoryTable({
                   <td style={{ padding: heroSidebar ? '7px 6px' : cellPad }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                       <span style={{
-                        color: log.predicted === 'BIG' ? 'var(--neon-green)' : (log.predicted === 'SMALL' ? 'var(--neon-blue)' : (log.predicted === 'ODD' ? 'var(--neon-cyan)' : (log.predicted === 'EVEN' ? 'var(--neon-gold)' : '#64748b'))),
+                        color: log.predicted === 'BIG' ? '#059669' : (log.predicted === 'SMALL' ? '#2563eb' : '#64748b'),
                         fontWeight: 800,
                         fontFamily: 'var(--font-mono)'
                       }}>
@@ -559,19 +548,19 @@ function HistoryTable({
                       </span>
                       {log.predictedNumber !== null && log.predictedNumber !== undefined && log.predictedNumber !== '---' && (
                         <span style={{
-                          background: log.exactHit ? 'rgba(16, 185, 129, 0.18)' : 'rgba(245, 158, 11, 0.14)',
-                          color: log.exactHit ? '#6ee7b7' : '#fcd34d',
-                          border: `1px solid ${log.exactHit ? 'rgba(52, 211, 153, 0.42)' : 'rgba(251, 191, 36, 0.32)'}`,
+                          background: log.exactHit ? '#ecfdf5' : '#fffbeb',
+                          color: log.exactHit ? '#047857' : '#b45309',
+                          border: `1px solid ${log.exactHit ? '#a7f3d0' : '#fde68a'}`,
                           padding: '1px 5px',
                           borderRadius: '4px',
-                          fontSize: '0.68rem',
+                          fontSize: '0.67rem',
                           fontWeight: 800
                         }}>
                           #{log.predictedNumber}{log.exactHit ? ' ✓' : ''}
                         </span>
                       )}
                       {heroSidebar && log.predicted !== '---' && (
-                        <span className="font-mono" style={{ fontSize: '0.64rem', color: '#94a3b8' }}>
+                        <span className="font-mono" style={{ fontSize: '0.64rem', color: '#64748b' }}>
                           {probDisplay}%
                         </span>
                       )}
@@ -579,9 +568,8 @@ function HistoryTable({
                   </td>
 
                   {!heroSidebar && (
-                    <td className="font-mono" style={{ padding: cellPad, color: '#94a3b8' }}>
-                      <span style={{ color: '#e2e8f0', fontWeight: 700 }}>{probDisplay}%</span>
-                      <span style={{ fontSize: '0.7rem', color: '#64748b' }}> ({log.confidence}%)</span>
+                    <td className="font-mono" style={{ padding: cellPad, color: '#64748b' }}>
+                      <span style={{ color: '#0f172a', fontWeight: 700 }}>{probDisplay}%</span>
                     </td>
                   )}
 
@@ -591,9 +579,9 @@ function HistoryTable({
                       <span style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        background: 'rgba(148, 163, 184, 0.12)',
-                        color: '#94a3b8',
-                        border: '1px solid rgba(148, 163, 184, 0.28)',
+                        background: '#f1f5f9',
+                        color: '#64748b',
+                        border: '1px solid #cbd5e1',
                         padding: '2px 7px',
                         borderRadius: '6px',
                         fontWeight: 700,
@@ -606,45 +594,45 @@ function HistoryTable({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
-                        background: 'rgba(251, 133, 0, 0.15)',
-                        color: 'var(--neon-amber)',
-                        border: '1px solid rgba(251, 133, 0, 0.4)',
+                        background: '#fffbeb',
+                        color: '#b45309',
+                        border: '1px solid #fde68a',
                         padding: '2px 8px',
                         borderRadius: '6px',
                         fontWeight: 800,
-                        fontSize: '0.72rem'
+                        fontSize: '0.7rem'
                       }}>
-                        ⏸️ SKIP
+                        SKIP
                       </span>
                     ) : log.isWin ? (
                       <span style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
-                        background: 'rgba(16, 185, 129, 0.14)',
-                        color: '#6ee7b7',
-                        border: '1px solid rgba(52, 211, 153, 0.35)',
+                        background: '#ecfdf5',
+                        color: '#047857',
+                        border: '1px solid #a7f3d0',
                         padding: '2px 8px',
                         borderRadius: '6px',
                         fontWeight: 800,
-                        fontSize: '0.72rem'
+                        fontSize: '0.7rem'
                       }}>
-                        <CheckCircle size={12} /> WIN
+                        <CheckCircle size={11} /> WIN
                       </span>
                     ) : (
                       <span style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
-                        background: 'rgba(244, 63, 94, 0.14)',
-                        color: '#fda4af',
-                        border: '1px solid rgba(251, 113, 133, 0.32)',
+                        background: '#fef2f2',
+                        color: '#b91c1c',
+                        border: '1px solid #fecaca',
                         padding: '2px 8px',
                         borderRadius: '6px',
                         fontWeight: 800,
-                        fontSize: '0.72rem'
+                        fontSize: '0.7rem'
                       }}>
-                        <XCircle size={12} /> LOSS
+                        <XCircle size={11} /> LOSS
                       </span>
                     )}
                   </td>

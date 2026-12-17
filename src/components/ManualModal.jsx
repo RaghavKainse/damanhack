@@ -35,8 +35,8 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
       left: 0,
       width: '100vw',
       height: '100vh',
-      background: 'rgba(0, 0, 0, 0.75)',
-      backdropFilter: 'blur(8px)',
+      background: 'rgba(15, 23, 42, 0.42)',
+      backdropFilter: 'blur(4px)',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
@@ -44,11 +44,12 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
       padding: '16px'
     }}>
       <div className="glass-panel" style={{
-        maxWidth: '440px',
+        maxWidth: '420px',
         width: '100%',
-        padding: '24px',
-        border: '1px solid var(--border-glow)',
-        boxShadow: 'var(--glow-cyan), var(--glass-shadow)',
+        padding: '22px',
+        background: '#ffffff',
+        border: '1px solid #cbd5e1',
+        boxShadow: '0 20px 40px rgba(15, 23, 42, 0.18)',
         position: 'relative'
       }}>
         {/* Close Button */}
@@ -56,51 +57,48 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
           onClick={onClose}
           style={{
             position: 'absolute',
-            top: '16px',
-            right: '16px',
-            background: 'rgba(255, 255, 255, 0.08)',
-            border: 'none',
+            top: '14px',
+            right: '14px',
+            background: '#f1f5f9',
+            border: '1px solid #e2e8f0',
             borderRadius: '50%',
-            width: '32px',
-            height: '32px',
+            width: '30px',
+            height: '30px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#cbd5e1',
+            color: '#475569',
             cursor: 'pointer'
           }}
         >
-          <X size={18} />
+          <X size={16} />
         </button>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
           <div style={{
-            width: '38px',
-            height: '38px',
+            width: '36px',
+            height: '36px',
             borderRadius: '10px',
-            background: 'rgba(0, 242, 254, 0.15)',
-            border: '1px solid rgba(0, 242, 254, 0.4)',
+            background: '#ecfdf5',
+            border: '1px solid #a7f3d0',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: 'var(--neon-cyan)'
+            color: '#059669'
           }}>
-            <PlusCircle size={20} />
+            <PlusCircle size={18} />
           </div>
           <div>
-            <h3 className="font-heading" style={{ fontSize: '1.2rem', fontWeight: 800 }}>
-              {isHi ? 'मैन्युअल राउंड जोड़ें' : 'Add Manual Draw Result'}
+            <h3 className="font-heading" style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
+              {isHi ? 'मैन्युअल राउंड जोड़ें' : 'Add Manual Result'}
             </h3>
-            <p style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-              {isHi ? 'कस्टम परिणाम दर्ज कर पैटर्न टेस्ट करें' : 'Record custom draw outcome to test predictive algorithms'}
-            </p>
           </div>
         </div>
 
         <form onSubmit={handleSubmit}>
           {/* Period ID Input */}
-          <div style={{ marginBottom: '16px' }}>
-            <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '4px' }}>
+          <div style={{ marginBottom: '14px' }}>
+            <label style={{ fontSize: '0.74rem', color: '#475569', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
               {isHi ? 'पीरियड नंबर' : 'Period Number'}
             </label>
             <input
@@ -110,21 +108,22 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
               className="font-mono"
               style={{
                 width: '100%',
-                background: 'rgba(0, 0, 0, 0.4)',
-                border: '1px solid var(--border-subtle)',
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
                 borderRadius: '8px',
                 padding: '8px 12px',
-                color: '#fff',
+                color: '#0f172a',
                 fontSize: '0.9rem',
+                fontWeight: 600,
                 outline: 'none'
               }}
             />
           </div>
 
           {/* Winning Number Selector */}
-          <div style={{ marginBottom: '16px' }}>
-            <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '8px' }}>
-              {isHi ? 'विजेता संख्या चुनें (0 - 9)' : 'Select Winning Number (0 - 9)'}
+          <div style={{ marginBottom: '14px' }}>
+            <label style={{ fontSize: '0.74rem', color: '#475569', fontWeight: 700, display: 'block', marginBottom: '8px' }}>
+              {isHi ? 'संख्या चुनें (0 - 9)' : 'Select Number (0 - 9)'}
             </label>
             <div style={{
               display: 'grid',
@@ -146,12 +145,12 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
                     }`}
                     style={{
                       width: '100%',
-                      height: '46px',
+                      height: '44px',
                       borderRadius: '10px',
                       cursor: 'pointer',
-                      border: isSelected ? '3px solid #ffffff' : 'none',
+                      border: isSelected ? '3px solid #0f172a' : 'none',
                       transform: isSelected ? 'scale(1.05)' : 'none',
-                      boxShadow: isSelected ? '0 0 16px rgba(255, 255, 255, 0.8)' : 'none'
+                      boxShadow: isSelected ? '0 4px 12px rgba(15, 23, 42, 0.28)' : 'none'
                     }}
                   >
                     {n}
@@ -163,27 +162,23 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
 
           {/* Selected Number Details */}
           <div style={{
-            background: 'rgba(0, 0, 0, 0.3)',
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
             borderRadius: '10px',
             padding: '10px 14px',
-            marginBottom: '20px',
+            marginBottom: '16px',
             display: 'flex',
             justifyContent: 'space-around',
-            fontSize: '0.82rem'
+            fontSize: '0.82rem',
+            color: '#0f172a'
           }}>
             <div>
-              <span style={{ color: '#94a3b8' }}>Type:</span>{' '}
-              <strong style={{ color: classified.oddEven === 'ODD' ? 'var(--neon-cyan)' : 'var(--neon-gold)' }}>
-                {classified.oddEven}
-              </strong>
+              <span style={{ color: '#64748b' }}>Size:</span>{' '}
+              <strong style={{ color: classified.bigSmall === 'BIG' ? '#059669' : '#2563eb' }}>{classified.bigSmall}</strong>
             </div>
             <div>
-              <span style={{ color: '#94a3b8' }}>Size:</span>{' '}
-              <strong>{classified.bigSmall}</strong>
-            </div>
-            <div>
-              <span style={{ color: '#94a3b8' }}>Color:</span>{' '}
-              <strong style={{ color: classified.color === 'green' ? 'var(--neon-green)' : 'var(--neon-red)' }}>
+              <span style={{ color: '#64748b' }}>Color:</span>{' '}
+              <strong style={{ color: classified.color === 'green' ? '#059669' : '#dc2626' }}>
                 {classified.colorLabel}
               </strong>
             </div>
@@ -193,10 +188,10 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
           <button
             type="submit"
             className="btn-primary"
-            style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
+            style={{ width: '100%', justifyContent: 'center', padding: '11px' }}
           >
-            <Check size={18} />
-            <span>{isHi ? 'परिणाम रिकॉर्ड करें' : 'Record & Recalculate'}</span>
+            <Check size={16} />
+            <span>{isHi ? 'जोड़ें' : 'Add & Calculate'}</span>
           </button>
         </form>
       </div>

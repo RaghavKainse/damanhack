@@ -805,15 +805,15 @@ export default function App() {
       {/* Footer Disclaimer */}
       <footer style={{
         textAlign: 'center',
-        padding: '18px 0 8px',
-        borderTop: '1px solid var(--border-subtle)',
-        fontSize: '0.73rem',
+        padding: '14px 0 6px',
+        borderTop: '1px solid #e2e8f0',
+        fontSize: '0.72rem',
         color: '#64748b'
       }}>
         <p>
           {language === 'hi' 
-            ? 'अस्वीकरण: यह सॉफ्टवेयर केवल सांख्यिकीय BIG/SMALL और नंबर पैटर्न विश्लेषण के लिए है — किसी जीत की गारंटी नहीं है।'
-            : 'Disclaimer: Quantitative BIG/SMALL and digit pattern analytics only — no wins are guaranteed.'}
+            ? 'केवल सांख्यिकीय BIG/SMALL व नंबर विश्लेषण — किसी जीत की गारंटी नहीं।'
+            : 'Statistical BIG/SMALL & digit analytics only — no guaranteed wins.'}
         </p>
       </footer>
 
