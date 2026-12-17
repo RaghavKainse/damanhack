@@ -177,7 +177,7 @@ function HistoryTable({
         display: 'flex',
         flexDirection: 'column',
         height: heroSidebar ? '100%' : 'auto',
-        background: '#ffffff'
+        background: 'var(--bg-card)'
       }}
     >
       
@@ -190,19 +190,19 @@ function HistoryTable({
         gap: '10px',
         marginBottom: '10px'
       }}>
-        <h3 className="font-heading" style={{ fontSize: heroSidebar ? '0.96rem' : '1.05rem', fontWeight: 800, color: '#0f172a' }}>
+        <h3 className="font-heading" style={{ fontSize: heroSidebar ? '0.96rem' : '1.05rem', fontWeight: 800, color: 'var(--text-primary)' }}>
           {isHi ? 'लाइव हिस्ट्री' : 'ROUND HISTORY'}
         </h3>
 
         {/* Source Toggle + Search + CSV */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
           {(normalizedLiveRows.length > 0 || liveDrawsFallbackRows.length > 0) && (
-            <div style={{ display: 'flex', gap: '3px', background: '#f1f5f9', padding: '3px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', gap: '3px', background: 'var(--bg-pill)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
               <button
                 onClick={() => { setSourceTab('WALK_FORWARD'); setFilterType('ALL'); }}
                 style={{
-                  background: effectiveTab === 'WALK_FORWARD' ? '#ffffff' : 'transparent',
-                  color: effectiveTab === 'WALK_FORWARD' ? '#0f172a' : '#64748b',
+                  background: effectiveTab === 'WALK_FORWARD' ? 'var(--bg-card)' : 'transparent',
+                  color: effectiveTab === 'WALK_FORWARD' ? 'var(--text-primary)' : 'var(--text-muted)',
                   boxShadow: effectiveTab === 'WALK_FORWARD' ? '0 1px 2px rgba(15,23,42,0.06)' : 'none',
                   border: 'none',
                   padding: '4px 8px',
@@ -218,8 +218,8 @@ function HistoryTable({
                 <button
                   onClick={() => { setSourceTab('DRAWS'); setFilterType('ALL'); }}
                   style={{
-                    background: effectiveTab === 'DRAWS' ? '#ffffff' : 'transparent',
-                    color: effectiveTab === 'DRAWS' ? '#0f172a' : '#64748b',
+                    background: effectiveTab === 'DRAWS' ? 'var(--bg-card)' : 'transparent',
+                    color: effectiveTab === 'DRAWS' ? 'var(--text-primary)' : 'var(--text-muted)',
                     boxShadow: effectiveTab === 'DRAWS' ? '0 1px 2px rgba(15,23,42,0.06)' : 'none',
                     border: 'none',
                     padding: '4px 8px',
@@ -236,8 +236,8 @@ function HistoryTable({
                 <button
                   onClick={() => { setSourceTab('LIVE'); setFilterType('ALL'); }}
                   style={{
-                    background: effectiveTab === 'LIVE' ? '#ffffff' : 'transparent',
-                    color: effectiveTab === 'LIVE' ? '#0f172a' : '#64748b',
+                    background: effectiveTab === 'LIVE' ? 'var(--bg-card)' : 'transparent',
+                    color: effectiveTab === 'LIVE' ? 'var(--text-primary)' : 'var(--text-muted)',
                     boxShadow: effectiveTab === 'LIVE' ? '0 1px 2px rgba(15,23,42,0.06)' : 'none',
                     border: 'none',
                     padding: '4px 8px',
@@ -259,18 +259,18 @@ function HistoryTable({
             display: 'flex',
             alignItems: 'center'
           }}>
-            <Search size={13} color="#64748b" style={{ position: 'absolute', left: '9px' }} />
+            <Search size={13} color="var(--text-muted)" style={{ position: 'absolute', left: '9px' }} />
             <input
               type="text"
               placeholder={isHi ? 'पीरियड...' : 'Period...'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border-strong)',
                 borderRadius: '8px',
                 padding: '5px 10px 5px 28px',
-                color: '#0f172a',
+                color: 'var(--text-primary)',
                 fontSize: '0.76rem',
                 outline: 'none',
                 fontFamily: 'var(--font-mono)',
@@ -297,15 +297,15 @@ function HistoryTable({
         gap: '6px',
         flexWrap: 'wrap',
         padding: '8px 10px',
-        background: '#f8fafc',
-        border: '1px solid #e2e8f0',
+        background: 'var(--bg-inset)',
+        border: '1px solid var(--border-subtle)',
         borderRadius: '10px',
         marginBottom: '10px'
       }}>
         <span style={{
-          background: '#ecfdf5',
-          color: '#047857',
-          border: '1px solid #a7f3d0',
+          background: 'var(--win-bg)',
+          color: 'var(--win-text)',
+          border: '1px solid var(--win-border)',
           padding: '3px 8px',
           borderRadius: '6px',
           fontSize: '0.72rem',
@@ -318,9 +318,9 @@ function HistoryTable({
         </span>
 
         <span style={{
-          background: '#fef2f2',
-          color: '#b91c1c',
-          border: '1px solid #fecaca',
+          background: 'var(--loss-bg)',
+          color: 'var(--loss-text)',
+          border: '1px solid var(--loss-border)',
           padding: '3px 8px',
           borderRadius: '6px',
           fontSize: '0.72rem',
@@ -333,9 +333,9 @@ function HistoryTable({
         </span>
 
         <span style={{
-          background: '#eff6ff',
-          color: '#1d4ed8',
-          border: '1px solid #bfdbfe',
+          background: 'var(--info-bg)',
+          color: 'var(--info-text)',
+          border: '1px solid var(--info-border)',
           padding: '3px 8px',
           borderRadius: '6px',
           fontSize: '0.72rem',
@@ -345,9 +345,9 @@ function HistoryTable({
         </span>
 
         <span style={{
-          background: '#fffbeb',
-          color: '#b45309',
-          border: '1px solid #fde68a',
+          background: 'var(--warn-bg)',
+          color: 'var(--warn-text)',
+          border: '1px solid var(--warn-border)',
           padding: '3px 8px',
           borderRadius: '6px',
           fontSize: '0.72rem',
@@ -358,9 +358,9 @@ function HistoryTable({
 
         {totalSkips > 0 && (
           <span style={{
-            background: '#f1f5f9',
-            color: '#64748b',
-            border: '1px solid #cbd5e1',
+            background: 'var(--bg-pill)',
+            color: 'var(--text-muted)',
+            border: '1px solid var(--border-subtle)',
             padding: '3px 8px',
             borderRadius: '6px',
             fontSize: '0.7rem',
@@ -393,9 +393,9 @@ function HistoryTable({
               key={tab.id}
               onClick={() => setFilterType(tab.id)}
               style={{
-                background: filterType === tab.id ? '#0f172a' : '#f8fafc',
-                color: filterType === tab.id ? '#ffffff' : '#475569',
-                border: filterType === tab.id ? '1px solid #0f172a' : '1px solid #e2e8f0',
+                background: filterType === tab.id ? 'var(--filter-active-bg)' : 'var(--bg-inset)',
+                color: filterType === tab.id ? 'var(--filter-active-text)' : 'var(--text-secondary)',
+                border: filterType === tab.id ? '1px solid var(--filter-active-bg)' : '1px solid var(--border-subtle)',
                 padding: '3px 10px',
                 borderRadius: '9999px',
                 fontSize: '0.72rem',
@@ -416,9 +416,9 @@ function HistoryTable({
               key={ps}
               onClick={() => setPageSize(ps)}
               style={{
-                background: pageSize === ps ? '#ecfdf5' : '#f8fafc',
-                color: pageSize === ps ? '#047857' : '#64748b',
-                border: pageSize === ps ? '1px solid #a7f3d0' : '1px solid #e2e8f0',
+                background: pageSize === ps ? 'var(--win-bg)' : 'var(--bg-inset)',
+                color: pageSize === ps ? 'var(--win-text)' : 'var(--text-muted)',
+                border: pageSize === ps ? '1px solid var(--win-border)' : '1px solid var(--border-subtle)',
                 padding: '2px 7px',
                 borderRadius: '6px',
                 fontSize: '0.68rem',
@@ -439,8 +439,8 @@ function HistoryTable({
         maxHeight: heroSidebar ? '640px' : 'none',
         flex: heroSidebar ? 1 : 'initial',
         borderRadius: heroSidebar ? '10px' : '0',
-        border: heroSidebar ? '1px solid #e2e8f0' : 'none',
-        background: '#ffffff'
+        border: heroSidebar ? '1px solid var(--border-subtle)' : 'none',
+        background: 'var(--bg-card)'
       }}>
         <table style={{
           width: '100%',
@@ -448,10 +448,10 @@ function HistoryTable({
           fontSize: heroSidebar ? '0.76rem' : '0.82rem',
           textAlign: 'left'
         }}>
-          <thead style={heroSidebar ? { position: 'sticky', top: 0, zIndex: 2, background: '#f8fafc' } : { background: '#f8fafc' }}>
+          <thead style={heroSidebar ? { position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg-inset)' } : { background: 'var(--bg-inset)' }}>
             <tr style={{
-              borderBottom: '1px solid #e2e8f0',
-              color: '#475569',
+              borderBottom: '1px solid var(--border-subtle)',
+              color: 'var(--text-secondary)',
               fontSize: heroSidebar ? '0.68rem' : '0.74rem',
               textTransform: 'uppercase',
               letterSpacing: '0.4px'
@@ -479,13 +479,13 @@ function HistoryTable({
                   key={`${log.issueNumber}-${index}`}
                   className="history-row"
                   style={{
-                    borderBottom: '1px solid #f1f5f9',
-                    background: index % 2 === 0 ? '#ffffff' : '#f8fafc',
+                    borderBottom: '1px solid var(--border-subtle)',
+                    background: index % 2 === 0 ? 'transparent' : 'var(--row-alt)',
                     transition: 'background 0.12s ease'
                   }}
                 >
                   {/* Period ID */}
-                  <td className="font-mono" style={{ padding: cellPad, color: '#334155', fontWeight: 600, whiteSpace: 'nowrap' }} title={String(log.issueNumber)}>
+                  <td className="font-mono" style={{ padding: cellPad, color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }} title={String(log.issueNumber)}>
                     {heroSidebar && String(log.issueNumber || '').length > 6
                       ? `#${String(log.issueNumber).slice(-5)}`
                       : log.issueNumber}
@@ -502,11 +502,11 @@ function HistoryTable({
                         {hasValidNum ? num : '-'}
                       </div>
                       {heroSidebar ? (
-                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: log.actualBigSmall === 'BIG' ? '#059669' : '#2563eb' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: log.actualBigSmall === 'BIG' ? 'var(--neon-green)' : 'var(--neon-blue)' }}>
                           {log.actualBigSmall}
                         </span>
                       ) : (
-                        <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
                           {log.actualColor}
                         </span>
                       )}
@@ -524,8 +524,8 @@ function HistoryTable({
                   {!heroSidebar && (
                     <td style={{ padding: cellPad }}>
                       <span style={{
-                        background: '#f1f5f9',
-                        color: '#0f172a',
+                        background: 'var(--bg-pill)',
+                        color: 'var(--text-primary)',
                         padding: '2px 8px',
                         borderRadius: '6px',
                         fontSize: '0.72rem',
@@ -540,7 +540,7 @@ function HistoryTable({
                   <td style={{ padding: heroSidebar ? '7px 6px' : cellPad }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                       <span style={{
-                        color: log.predicted === 'BIG' ? '#059669' : (log.predicted === 'SMALL' ? '#2563eb' : '#64748b'),
+                        color: log.predicted === 'BIG' ? 'var(--neon-green)' : (log.predicted === 'SMALL' ? 'var(--neon-blue)' : 'var(--text-muted)'),
                         fontWeight: 800,
                         fontFamily: 'var(--font-mono)'
                       }}>
@@ -548,9 +548,9 @@ function HistoryTable({
                       </span>
                       {log.predictedNumber !== null && log.predictedNumber !== undefined && log.predictedNumber !== '---' && (
                         <span style={{
-                          background: log.exactHit ? '#ecfdf5' : '#fffbeb',
-                          color: log.exactHit ? '#047857' : '#b45309',
-                          border: `1px solid ${log.exactHit ? '#a7f3d0' : '#fde68a'}`,
+                          background: log.exactHit ? 'var(--win-bg)' : 'var(--warn-bg)',
+                          color: log.exactHit ? 'var(--win-text)' : 'var(--warn-text)',
+                          border: `1px solid ${log.exactHit ? 'var(--win-border)' : 'var(--warn-border)'}`,
                           padding: '1px 5px',
                           borderRadius: '4px',
                           fontSize: '0.67rem',
@@ -560,7 +560,7 @@ function HistoryTable({
                         </span>
                       )}
                       {heroSidebar && log.predicted !== '---' && (
-                        <span className="font-mono" style={{ fontSize: '0.64rem', color: '#64748b' }}>
+                        <span className="font-mono" style={{ fontSize: '0.64rem', color: 'var(--text-muted)' }}>
                           {probDisplay}%
                         </span>
                       )}
@@ -568,8 +568,8 @@ function HistoryTable({
                   </td>
 
                   {!heroSidebar && (
-                    <td className="font-mono" style={{ padding: cellPad, color: '#64748b' }}>
-                      <span style={{ color: '#0f172a', fontWeight: 700 }}>{probDisplay}%</span>
+                    <td className="font-mono" style={{ padding: cellPad, color: 'var(--text-muted)' }}>
+                      <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>{probDisplay}%</span>
                     </td>
                   )}
 
@@ -579,9 +579,9 @@ function HistoryTable({
                       <span style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        background: '#f1f5f9',
-                        color: '#64748b',
-                        border: '1px solid #cbd5e1',
+                        background: 'var(--bg-pill)',
+                        color: 'var(--text-muted)',
+                        border: '1px solid var(--border-subtle)',
                         padding: '2px 7px',
                         borderRadius: '6px',
                         fontWeight: 700,
@@ -594,9 +594,9 @@ function HistoryTable({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
-                        background: '#fffbeb',
-                        color: '#b45309',
-                        border: '1px solid #fde68a',
+                        background: 'var(--warn-bg)',
+                        color: 'var(--warn-text)',
+                        border: '1px solid var(--warn-border)',
                         padding: '2px 8px',
                         borderRadius: '6px',
                         fontWeight: 800,
@@ -609,9 +609,9 @@ function HistoryTable({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
-                        background: '#ecfdf5',
-                        color: '#047857',
-                        border: '1px solid #a7f3d0',
+                        background: 'var(--win-bg)',
+                        color: 'var(--win-text)',
+                        border: '1px solid var(--win-border)',
                         padding: '2px 8px',
                         borderRadius: '6px',
                         fontWeight: 800,
@@ -624,9 +624,9 @@ function HistoryTable({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
-                        background: '#fef2f2',
-                        color: '#b91c1c',
-                        border: '1px solid #fecaca',
+                        background: 'var(--loss-bg)',
+                        color: 'var(--loss-text)',
+                        border: '1px solid var(--loss-border)',
                         padding: '2px 8px',
                         borderRadius: '6px',
                         fontWeight: 800,

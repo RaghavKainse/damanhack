@@ -28,10 +28,10 @@ import {
   warmupInMemoryLearning,
   needsInMemoryWarmup
 } from './utils/engine';
-import { soundManager } from './utils/audio';
 import { INITIAL_SEED_HISTORY } from './data/seedHistory';
 
 const STORAGE_CLOCK_OFFSET = 'wingo_server_clock_offset_v3';
+const STORAGE_UI_THEME = 'wingo_ui_theme_v1';
 
 function getGamePrefix(gameCode) {
   if (gameCode === 'WinGo_1M') return '10001';
@@ -125,8 +125,14 @@ export default function App() {
   const [dataSource, setDataSource] = useState('Connecting to Daman...');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [language, setLanguage] = useState('hi'); // Default Hindi per user request
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [theme, setTheme] = useState(() => {
+    if (typeof window === 'undefined') return 'light';
+    try {
+      return localStorage.getItem(STORAGE_UI_THEME) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
 
   const [predictionMode, setPredictionMode] = useState('all'); // 'all' (Continuous prediction on every round without skips)
   const targetType = 'bigSmall';
@@ -146,7 +152,6 @@ export default function App() {
 
   // Synchronization Refs
   const prevIssueRef = useRef(null);
-  const lastSpokenPeriodRef = useRef(null);
   const serverClockOffsetRef = useRef(getSavedClockOffset());
   const lastSecondRef = useRef(-1);
   const isFetchingRef = useRef(false);
@@ -176,10 +181,16 @@ export default function App() {
   const currentGame = GAME_MODES[selectedGame] || GAME_MODES['WinGo_30S'];
   const totalDuration = currentGame.duration;
 
-  // Language update in sound manager
+  // Sync White / Night theme attribute cleanly to document
   useEffect(() => {
-    soundManager.setLanguage(language);
-  }, [language]);
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.body.className = theme === 'dark' ? 'bg-dark' : 'bg-light';
+    }
+    try {
+      localStorage.setItem(STORAGE_UI_THEME, theme);
+    } catch {}
+  }, [theme]);
 
   // Load official game state & history in parallel
   const loadData = useCallback(async (isManualRefresh = false) => {
@@ -354,19 +365,15 @@ export default function App() {
       return merged;
     });
 
-      // Track settled prediction win/loss & audio/visual alert
+      // Track settled prediction win visual confetti
       if (activePred && activePred.action === 'CONFIRMED_BET') {
         const actualTarget = classified.bigSmall;
-        const isWin = activePred.prediction === actualTarget;
-        if (isWin) {
-          soundManager.playWin();
+        if (activePred.prediction === actualTarget) {
           confetti({
             particleCount: 85,
             spread: 75,
             origin: { y: 0.6 }
           });
-        } else {
-          soundManager.playWarning();
         }
       }
 
@@ -687,24 +694,6 @@ export default function App() {
         if (remSec === totalDuration - 2 || remSec === totalDuration - 4 || remSec === totalDuration - 7) {
           loadDataRef.current();
         }
-
-        // Audio beeps for last 5 seconds (lock phase)
-        if (remSec <= 5 && remSec > 0) {
-          soundManager.playWarning();
-        }
-
-        // Voice announcement at 12 seconds remaining
-        const currentPred = predictionRef.current;
-        if (remSec === 12 && currentPred && activeIssue !== lastSpokenPeriodRef.current) {
-          soundManager.speakPrediction(
-            currentPred.prediction,
-            currentPred.confidence,
-            currentPred.action,
-            currentPred.topNumber?.number,
-            currentPred.badge === 'HIGH_CONVICTION' || currentPred.badge === 'ULTRA_SNIPER'
-          );
-          lastSpokenPeriodRef.current = activeIssue;
-        }
       }
     };
 
@@ -713,13 +702,8 @@ export default function App() {
     return () => clearInterval(interval);
   }, [totalDuration, selectedGame]);
 
-  // Audio toggles & memoized callbacks so 1s timer ticks never re-render heavy child panels
-  const handleToggleSound = useCallback(() => {
-    setSoundEnabled(soundManager.toggleSound());
-  }, []);
-
-  const handleToggleVoice = useCallback(() => {
-    setVoiceEnabled(soundManager.toggleVoice());
+  const handleToggleTheme = useCallback(() => {
+    setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
   const handleToggleLanguage = useCallback(() => {
@@ -752,11 +736,8 @@ export default function App() {
         selectedGame={selectedGame}
         onSelectGame={setSelectedGame}
         isLive={isLive}
-        dataSource={dataSource}
-        soundEnabled={soundEnabled}
-        onToggleSound={handleToggleSound}
-        voiceEnabled={voiceEnabled}
-        onToggleVoice={handleToggleVoice}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
         language={language}
         onToggleLanguage={handleToggleLanguage}
         onOpenManual={handleOpenManual}

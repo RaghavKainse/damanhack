@@ -37,18 +37,18 @@ function LiveTimerCard({
         <div style={{ flex: '1 1 230px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <span style={{
-              background: '#f1f5f9',
-              border: '1px solid #e2e8f0',
+              background: 'var(--bg-pill)',
+              border: '1px solid var(--border-subtle)',
               padding: '3px 8px',
               borderRadius: '6px',
               fontSize: '0.7rem',
               fontWeight: 800,
-              color: '#475569',
+              color: 'var(--text-secondary)',
               fontFamily: 'var(--font-mono)'
             }}>
               {isHi ? 'पीरियड' : 'PERIOD'}
             </span>
-            <span className="font-mono" style={{ fontSize: '1.25rem', fontWeight: 900, color: '#0f172a' }}>
+            <span className="font-mono" style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-primary)' }}>
               {currentPeriod || '---'}
             </span>
           </div>
@@ -59,9 +59,9 @@ function LiveTimerCard({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
-                background: '#fef2f2',
-                border: '1px solid #fecaca',
-                color: '#dc2626',
+                background: 'var(--loss-bg)',
+                border: '1px solid var(--loss-border)',
+                color: 'var(--loss-text)',
                 padding: '5px 12px',
                 borderRadius: '8px',
                 fontWeight: 800,
@@ -75,9 +75,9 @@ function LiveTimerCard({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
-                background: '#ecfdf5',
-                border: '1px solid #a7f3d0',
-                color: '#047857',
+                background: 'var(--win-bg)',
+                border: '1px solid var(--win-border)',
+                color: 'var(--win-text)',
                 padding: '5px 12px',
                 borderRadius: '8px',
                 fontWeight: 800,
@@ -104,7 +104,7 @@ function LiveTimerCard({
                 cx="65"
                 cy="65"
                 r={radius}
-                stroke="#e2e8f0"
+                stroke="var(--track-bg)"
                 strokeWidth="9"
                 fill="none"
               />
@@ -148,19 +148,19 @@ function LiveTimerCard({
         {lastClassified && (
           <div style={{
             flex: '0 1 220px',
-            background: '#f8fafc',
+            background: 'var(--bg-inset)',
             borderRadius: '12px',
             padding: '10px 14px',
-            border: '1px solid #e2e8f0',
+            border: '1px solid var(--border-subtle)',
             display: 'flex',
             flexDirection: 'column',
             gap: '6px'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <History size={12} /> {isHi ? 'पिछला रिजल्ट' : 'Last Result'}
               </span>
-              <span className="font-mono" style={{ fontSize: '0.72rem', color: '#475569', fontWeight: 700 }}>
+              <span className="font-mono" style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
                 #{lastResult?.issueNumber?.slice(-4)}
               </span>
             </div>
@@ -175,9 +175,9 @@ function LiveTimerCard({
               </div>
 
               <span style={{
-                background: lastClassified.bigSmall === 'BIG' ? '#ecfdf5' : '#eff6ff',
-                color: lastClassified.bigSmall === 'BIG' ? '#047857' : '#1d4ed8',
-                border: `1px solid ${lastClassified.bigSmall === 'BIG' ? '#a7f3d0' : '#bfdbfe'}`,
+                background: lastClassified.bigSmall === 'BIG' ? 'var(--win-bg)' : 'var(--info-bg)',
+                color: lastClassified.bigSmall === 'BIG' ? 'var(--win-text)' : 'var(--info-text)',
+                border: `1px solid ${lastClassified.bigSmall === 'BIG' ? 'var(--win-border)' : 'var(--info-border)'}`,
                 fontSize: '0.76rem',
                 fontWeight: 800,
                 padding: '3px 10px',

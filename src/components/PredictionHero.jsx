@@ -26,7 +26,7 @@ function PredictionHero({
   if (!predictionData) {
     return (
       <div className="glass-panel" style={{ padding: '30px', textAlign: 'center' }}>
-        <p style={{ color: '#64748b' }}>
+        <p style={{ color: 'var(--text-muted)' }}>
           {isHi ? 'डेटा गणना हो रही है...' : 'Calculating prediction...'}
         </p>
       </div>
@@ -56,9 +56,9 @@ function PredictionHero({
   const isLowEdgeCoinflip = Boolean(shields?.isLowDeltaNoise || algorithmInsight?.isEquilibriumCoinflip || predictionData?.evidenceLevel === 'EQUILIBRIUM');
   const isBig = prediction === 'BIG';
 
-  const primaryColor = isBig ? '#059669' : '#2563eb';
-  const primaryBg = isBig ? '#f0fdf4' : '#eff6ff';
-  const primaryBorder = isBig ? '#a7f3d0' : '#bfdbfe';
+  const primaryColor = isBig ? 'var(--neon-green)' : 'var(--neon-blue)';
+  const primaryBg = isBig ? 'var(--big-bg)' : 'var(--small-bg)';
+  const primaryBorder = isBig ? 'var(--big-border)' : 'var(--small-border)';
   const activeModelsCount = signals ? Object.values(signals).filter(s => s && s.weight > 0).length : 8;
 
   const fmtP = (val) => {
@@ -75,7 +75,7 @@ function PredictionHero({
         marginBottom: '18px',
         position: 'relative',
         border: `1px solid ${primaryBorder}`,
-        background: '#ffffff'
+        background: 'var(--bg-card)'
       }}
     >
       {/* Top Bar */}
@@ -91,9 +91,9 @@ function PredictionHero({
       >
         <div
           style={{
-            background: '#f8fafc',
-            color: '#0f172a',
-            border: '1px solid #e2e8f0',
+            background: 'var(--bg-inset)',
+            color: 'var(--text-primary)',
+            border: '1px solid var(--border-subtle)',
             padding: '5px 11px',
             borderRadius: '8px',
             fontSize: '0.76rem',
@@ -103,7 +103,7 @@ function PredictionHero({
             gap: '6px'
           }}
         >
-          <Maximize2 size={13} color="#0284c7" />
+          <Maximize2 size={13} color="var(--neon-cyan)" />
           <span>{isHi ? 'BIG / SMALL व अंक (0–9)' : 'BIG / SMALL & NUMBERS (0–9)'}</span>
         </div>
 
@@ -111,20 +111,20 @@ function PredictionHero({
         <div
           style={{
             display: 'flex',
-            background: '#f1f5f9',
+            background: 'var(--bg-pill)',
             padding: '3px',
             borderRadius: '10px',
-            border: '1px solid #e2e8f0',
+            border: '1px solid var(--border-subtle)',
             gap: '3px'
           }}
         >
           <button
             onClick={() => onTogglePredictionMode('all')}
             style={{
-              background: predictionMode === 'all' ? '#ffffff' : 'transparent',
-              color: predictionMode === 'all' ? '#0f172a' : '#64748b',
-              border: predictionMode === 'all' ? '1px solid #cbd5e1' : '1px solid transparent',
-              boxShadow: predictionMode === 'all' ? '0 1px 2px rgba(15, 23, 42, 0.06)' : 'none',
+              background: predictionMode === 'all' ? 'var(--bg-card)' : 'transparent',
+              color: predictionMode === 'all' ? 'var(--text-primary)' : 'var(--text-muted)',
+              border: predictionMode === 'all' ? '1px solid var(--border-strong)' : '1px solid transparent',
+              boxShadow: predictionMode === 'all' ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
               padding: '4px 10px',
               borderRadius: '7px',
               fontSize: '0.72rem',
@@ -135,17 +135,17 @@ function PredictionHero({
               gap: '4px'
             }}
           >
-            <Zap size={11} color="#d97706" />
+            <Zap size={11} color="var(--neon-gold)" />
             <span>{isHi ? 'सभी राउंड' : 'All'}</span>
           </button>
 
           <button
             onClick={() => onTogglePredictionMode('sniper')}
             style={{
-              background: predictionMode === 'sniper' ? '#ffffff' : 'transparent',
-              color: predictionMode === 'sniper' ? '#0f172a' : '#64748b',
-              border: predictionMode === 'sniper' ? '1px solid #cbd5e1' : '1px solid transparent',
-              boxShadow: predictionMode === 'sniper' ? '0 1px 2px rgba(15, 23, 42, 0.06)' : 'none',
+              background: predictionMode === 'sniper' ? 'var(--bg-card)' : 'transparent',
+              color: predictionMode === 'sniper' ? 'var(--text-primary)' : 'var(--text-muted)',
+              border: predictionMode === 'sniper' ? '1px solid var(--border-strong)' : '1px solid transparent',
+              boxShadow: predictionMode === 'sniper' ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
               padding: '4px 9px',
               borderRadius: '7px',
               fontSize: '0.72rem',
@@ -156,17 +156,17 @@ function PredictionHero({
               gap: '4px'
             }}
           >
-            <Crosshair size={11} color="#0284c7" />
+            <Crosshair size={11} color="var(--neon-cyan)" />
             <span>{isHi ? 'संतुलित' : 'Balanced'}</span>
           </button>
 
           <button
             onClick={() => onTogglePredictionMode('ultra_sniper')}
             style={{
-              background: predictionMode === 'ultra_sniper' ? '#ffffff' : 'transparent',
-              color: predictionMode === 'ultra_sniper' ? '#0f172a' : '#64748b',
-              border: predictionMode === 'ultra_sniper' ? '1px solid #cbd5e1' : '1px solid transparent',
-              boxShadow: predictionMode === 'ultra_sniper' ? '0 1px 2px rgba(15, 23, 42, 0.06)' : 'none',
+              background: predictionMode === 'ultra_sniper' ? 'var(--bg-card)' : 'transparent',
+              color: predictionMode === 'ultra_sniper' ? 'var(--text-primary)' : 'var(--text-muted)',
+              border: predictionMode === 'ultra_sniper' ? '1px solid var(--border-strong)' : '1px solid transparent',
+              boxShadow: predictionMode === 'ultra_sniper' ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
               padding: '4px 9px',
               borderRadius: '7px',
               fontSize: '0.72rem',
@@ -177,12 +177,12 @@ function PredictionHero({
               gap: '4px'
             }}
           >
-            <ShieldCheck size={11} color="#059669" />
+            <ShieldCheck size={11} color="var(--neon-green)" />
             <span>{isHi ? 'हाई-एज' : 'Strict'}</span>
           </button>
         </div>
 
-        <span className="font-mono" style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0284c7' }}>
+        <span className="font-mono" style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--neon-cyan)' }}>
           #{targetPeriod || '---'}
         </span>
       </div>
@@ -211,7 +211,7 @@ function PredictionHero({
             {action === 'NO_CLEAR_SIGNAL' || prediction === 'NO CLEAR SIGNAL' ? (
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: '5px',
-                background: '#fffbeb', border: '1px solid #fde68a', color: '#b45309',
+                background: 'var(--warn-bg)', border: '1px solid var(--warn-border)', color: 'var(--warn-text)',
                 padding: '3px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800
               }}>
                 <AlertTriangle size={12} /> {isHi ? 'कम साक्ष्य — रुकें' : 'No Clear Edge'}
@@ -219,7 +219,7 @@ function PredictionHero({
             ) : hasShieldAlert ? (
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: '5px',
-                background: '#fffbeb', border: '1px solid #fde68a', color: '#b45309',
+                background: 'var(--warn-bg)', border: '1px solid var(--warn-border)', color: 'var(--warn-text)',
                 padding: '3px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800
               }}>
                 <ShieldCheck size={12} />
@@ -230,7 +230,7 @@ function PredictionHero({
             ) : isLowEdgeCoinflip ? (
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: '5px',
-                background: '#fffbeb', border: '1px solid #fde68a', color: '#b45309',
+                background: 'var(--warn-bg)', border: '1px solid var(--warn-border)', color: 'var(--warn-text)',
                 padding: '3px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800
               }}>
                 <AlertTriangle size={12} /> {isHi ? 'हल्का एज' : 'Low Edge'}
@@ -238,7 +238,7 @@ function PredictionHero({
             ) : (
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: '5px',
-                background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857',
+                background: 'var(--win-bg)', border: '1px solid var(--win-border)', color: 'var(--win-text)',
                 padding: '3px 10px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800
               }}>
                 <Sparkles size={12} />
@@ -252,7 +252,7 @@ function PredictionHero({
             style={{
               fontSize: (action === 'NO_CLEAR_SIGNAL' || prediction === 'NO CLEAR SIGNAL') ? '2rem' : '3.4rem',
               fontWeight: 900,
-              color: (action === 'NO_CLEAR_SIGNAL' || prediction === 'NO CLEAR SIGNAL') ? '#d97706' : primaryColor,
+              color: (action === 'NO_CLEAR_SIGNAL' || prediction === 'NO CLEAR SIGNAL') ? 'var(--neon-gold)' : primaryColor,
               lineHeight: 1.05,
               letterSpacing: '-1px'
             }}
@@ -260,7 +260,7 @@ function PredictionHero({
             {(action === 'NO_CLEAR_SIGNAL' || prediction === 'NO CLEAR SIGNAL') ? 'SKIP' : prediction}
           </h2>
 
-          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#475569', marginTop: '4px' }}>
+          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-secondary)', marginTop: '4px' }}>
             {(action === 'NO_CLEAR_SIGNAL' || prediction === 'NO CLEAR SIGNAL')
               ? (isHi ? '50/50 समता' : '50/50 Equilibrium')
               : (isBig ? '5, 6, 7, 8, 9' : '0, 1, 2, 3, 4')}
@@ -272,8 +272,8 @@ function PredictionHero({
               style={{
                 marginTop: '14px',
                 padding: '12px',
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border-subtle)',
                 borderRadius: '12px'
               }}
             >
@@ -283,11 +283,11 @@ function PredictionHero({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   paddingBottom: '10px',
-                  borderBottom: '1px solid #f1f5f9'
+                  borderBottom: '1px solid var(--border-subtle)'
                 }}
               >
-                <span style={{ fontSize: '0.75rem', color: '#b45309', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Crown size={13} color="#d97706" /> {isHi ? 'मुख्य VIP अंक' : 'VIP DIGIT'}
+                <span style={{ fontSize: '0.75rem', color: 'var(--warn-text)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <Crown size={13} color="var(--neon-gold)" /> {isHi ? 'मुख्य VIP अंक' : 'VIP DIGIT'}
                 </span>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -297,7 +297,7 @@ function PredictionHero({
                   >
                     {topNumber.number}
                   </div>
-                  <span className="font-mono" style={{ fontSize: '0.95rem', fontWeight: 900, color: '#059669' }}>
+                  <span className="font-mono" style={{ fontSize: '0.95rem', fontWeight: 900, color: 'var(--neon-green)' }}>
                     {topNumber.prob}%
                   </span>
                 </div>
@@ -305,11 +305,11 @@ function PredictionHero({
 
               <div style={{ marginTop: '10px', textAlign: 'left' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '0.72rem', color: '#0284c7', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Award size={12} color="#0284c7" />
+                  <span style={{ fontSize: '0.72rem', color: 'var(--neon-cyan)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Award size={12} color="var(--neon-cyan)" />
                     {isHi ? 'टॉप-3 अंक' : 'Top-3 Digits'}
                   </span>
-                  <span className="font-mono" style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 800 }}>
+                  <span className="font-mono" style={{ fontSize: '0.72rem', color: 'var(--neon-green)', fontWeight: 800 }}>
                     {goldenBasketCoverage}%
                   </span>
                 </div>
@@ -322,8 +322,8 @@ function PredictionHero({
                         display: 'flex',
                         alignItems: 'center',
                         gap: '5px',
-                        background: '#f8fafc',
-                        border: '1px solid #e2e8f0',
+                        background: 'var(--bg-inset)',
+                        border: '1px solid var(--border-subtle)',
                         padding: '4px 8px',
                         borderRadius: '8px',
                         flex: 1,
@@ -336,7 +336,7 @@ function PredictionHero({
                       >
                         {gb.number}
                       </div>
-                      <span className="font-mono" style={{ fontSize: '0.72rem', color: '#0f172a', fontWeight: 800 }}>
+                      <span className="font-mono" style={{ fontSize: '0.72rem', color: 'var(--text-primary)', fontWeight: 800 }}>
                         {gb.prob}%
                       </span>
                     </div>
@@ -351,9 +351,9 @@ function PredictionHero({
             <button
               onClick={() => setShowAllNumbers(!showAllNumbers)}
               style={{
-                background: '#ffffff',
-                color: '#0284c7',
-                border: '1px solid #bae6fd',
+                background: 'var(--bg-card)',
+                color: 'var(--neon-cyan)',
+                border: '1px solid var(--info-border)',
                 padding: '4px 12px',
                 borderRadius: '9999px',
                 fontSize: '0.72rem',
@@ -373,10 +373,10 @@ function PredictionHero({
             <div
               style={{
                 marginTop: '8px',
-                background: '#ffffff',
+                background: 'var(--bg-card)',
                 borderRadius: '10px',
                 padding: '8px',
-                border: '1px solid #e2e8f0'
+                border: '1px solid var(--border-subtle)'
               }}
             >
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '5px' }}>
@@ -384,20 +384,20 @@ function PredictionHero({
                   <div
                     key={np.number}
                     style={{
-                      background: np.number === topNumber?.number ? '#ecfdf5' : '#f8fafc',
+                      background: np.number === topNumber?.number ? 'var(--win-bg)' : 'var(--bg-inset)',
                       padding: '5px 3px',
                       borderRadius: '7px',
                       textAlign: 'center',
-                      border: np.number === topNumber?.number ? '1px solid #059669' : '1px solid #e2e8f0'
+                      border: np.number === topNumber?.number ? '1px solid var(--neon-green)' : '1px solid var(--border-subtle)'
                     }}
                   >
-                    <div className="font-mono" style={{ fontSize: '0.9rem', fontWeight: 900, color: np.color === 'green' ? '#059669' : '#dc2626' }}>
+                    <div className="font-mono" style={{ fontSize: '0.9rem', fontWeight: 900, color: np.color === 'green' ? 'var(--neon-green)' : 'var(--neon-red)' }}>
                       {np.number}
                     </div>
-                    <div className="font-mono" style={{ fontSize: '0.68rem', color: '#0f172a', fontWeight: 800 }}>
+                    <div className="font-mono" style={{ fontSize: '0.68rem', color: 'var(--text-primary)', fontWeight: 800 }}>
                       {np.prob}%
                     </div>
-                    <div style={{ fontSize: '0.58rem', color: np.omission >= 15 ? '#d97706' : '#64748b' }}>
+                    <div style={{ fontSize: '0.58rem', color: np.omission >= 15 ? 'var(--neon-gold)' : 'var(--text-muted)' }}>
                       G:{np.omission}
                     </div>
                   </div>
@@ -411,15 +411,15 @@ function PredictionHero({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div
             style={{
-              background: '#ffffff',
-              border: '1px solid #e2e8f0',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-subtle)',
               borderRadius: '14px',
               padding: '14px 16px'
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <span style={{ fontSize: '0.8rem', color: '#475569', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
-                <TrendingUp size={14} color="#059669" />
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
+                <TrendingUp size={14} color="var(--neon-green)" />
                 {isHi ? `${prediction} कॉन्फिडेंस` : 'Confidence'}
               </span>
               <span className="font-mono" style={{ fontSize: '1.25rem', fontWeight: 900, color: primaryColor }}>
@@ -433,7 +433,7 @@ function PredictionHero({
                   display: 'flex',
                   justifyContent: 'space-between',
                   fontSize: '0.72rem',
-                  color: '#475569',
+                  color: 'var(--text-secondary)',
                   fontFamily: 'var(--font-mono)',
                   fontWeight: 700,
                   marginBottom: '6px'
@@ -448,7 +448,7 @@ function PredictionHero({
               style={{
                 width: '100%',
                 height: '8px',
-                background: '#e2e8f0',
+                background: 'var(--track-bg)',
                 borderRadius: '9999px',
                 overflow: 'hidden'
               }}
@@ -458,15 +458,15 @@ function PredictionHero({
                   width: `${confidence}%`,
                   height: '100%',
                   background: isBig
-                    ? 'linear-gradient(90deg, #0284c7 0%, #059669 100%)'
-                    : 'linear-gradient(90deg, #3b82f6 0%, #0284c7 100%)',
+                    ? 'linear-gradient(90deg, var(--neon-cyan) 0%, var(--neon-green) 100%)'
+                    : 'linear-gradient(90deg, var(--neon-blue) 0%, var(--neon-cyan) 100%)',
                   borderRadius: '9999px',
                   transition: 'width 0.4s ease'
                 }}
               />
             </div>
 
-            <div style={{ marginTop: '8px', fontSize: '0.72rem', color: '#64748b', display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
+            <div style={{ marginTop: '8px', fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
               <span>{agreementCount}/{activeModelsCount} {isHi ? 'मॉडल एकमत' : 'Signals Aligned'}</span>
               <span>{algorithmInsight?.fullDataScan?.totalDrawsScanned ? `${algorithmInsight.fullDataScan.totalDrawsScanned} draws` : 'Live'}</span>
             </div>
@@ -476,14 +476,14 @@ function PredictionHero({
             <div
               style={{
                 padding: '14px',
-                background: '#ffffff',
-                border: `1px solid ${fourEnginePipeline.allAligned ? '#a7f3d0' : '#e2e8f0'}`,
+                background: 'var(--bg-card)',
+                border: `1px solid ${fourEnginePipeline.allAligned ? 'var(--win-border)' : 'var(--border-subtle)'}`,
                 borderRadius: '14px'
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
-                <span style={{ color: '#0f172a', fontSize: '0.78rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <ShieldCheck size={14} color="#059669" />
+                <span style={{ color: 'var(--text-primary)', fontSize: '0.78rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <ShieldCheck size={14} color="var(--neon-green)" />
                   {isHi ? '4-इंजन स्टेप-बाई-स्टेप जांच' : '4-Engine Step-by-Step Verification'}
                 </span>
                 <span
@@ -493,9 +493,9 @@ function PredictionHero({
                     fontWeight: 800,
                     padding: '2px 8px',
                     borderRadius: '6px',
-                    background: fourEnginePipeline.allAligned ? '#ecfdf5' : '#eff6ff',
-                    border: `1px solid ${fourEnginePipeline.allAligned ? '#a7f3d0' : '#bfdbfe'}`,
-                    color: fourEnginePipeline.allAligned ? '#047857' : '#1d4ed8'
+                    background: fourEnginePipeline.allAligned ? 'var(--win-bg)' : 'var(--info-bg)',
+                    border: `1px solid ${fourEnginePipeline.allAligned ? 'var(--win-border)' : 'var(--info-border)'}`,
+                    color: fourEnginePipeline.allAligned ? 'var(--win-text)' : 'var(--info-text)'
                   }}
                 >
                   {fourEnginePipeline.consensusCount}/{fourEnginePipeline.totalCheckers} → {fourEnginePipeline.finalChoice}
@@ -509,11 +509,11 @@ function PredictionHero({
                   const isStepWarn = ['ADJUSTED', 'CHALLENGED'].includes(st.status);
                   const stChoiceBig = st.choice === 'BIG';
                   const badgeBg = isStepFinal || isStepOk
-                    ? '#ecfdf5'
+                    ? 'var(--win-bg)'
                     : isStepWarn
-                    ? '#fffbeb'
-                    : '#eff6ff';
-                  const badgeCol = isStepFinal || isStepOk ? '#047857' : (isStepWarn ? '#b45309' : '#1d4ed8');
+                    ? 'var(--warn-bg)'
+                    : 'var(--info-bg)';
+                  const badgeCol = isStepFinal || isStepOk ? 'var(--win-text)' : (isStepWarn ? 'var(--warn-text)' : 'var(--info-text)');
                   const statusLabel = {
                     PROPOSED: isHi ? 'स्टेप 1' : 'STEP 1',
                     CONFIRMED: isHi ? '✓ पुष्ट' : '✓ OK',
@@ -528,8 +528,8 @@ function PredictionHero({
                     <div
                       key={st.id}
                       style={{
-                        background: isStepFinal ? '#f0fdf4' : '#f8fafc',
-                        border: `1px solid ${isStepFinal ? '#86efac' : '#e2e8f0'}`,
+                        background: isStepFinal ? 'var(--big-bg)' : 'var(--bg-inset)',
+                        border: `1px solid ${isStepFinal ? 'var(--win-border)' : 'var(--border-subtle)'}`,
                         borderRadius: '10px',
                         padding: '8px 9px',
                         display: 'flex',
@@ -538,7 +538,7 @@ function PredictionHero({
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ fontSize: '0.67rem', fontWeight: 800, color: '#334155' }}>
+                        <span style={{ fontSize: '0.67rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
                           {isHi ? st.nameHi : `${st.step}. ${st.name}`}
                         </span>
                         <span
@@ -562,12 +562,12 @@ function PredictionHero({
                           style={{
                             fontSize: '0.94rem',
                             fontWeight: 900,
-                            color: stChoiceBig ? '#059669' : '#2563eb'
+                            color: stChoiceBig ? 'var(--neon-green)' : 'var(--neon-blue)'
                           }}
                         >
                           {st.choice}
                         </span>
-                        <span className="font-mono" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0f172a' }}>
+                        <span className="font-mono" style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                           {st.probSidePct}%
                         </span>
                       </div>
@@ -576,9 +576,9 @@ function PredictionHero({
                         className="font-mono"
                         style={{
                           fontSize: '0.61rem',
-                          color: st.learnedWinRate >= 51.5 ? '#047857' : '#64748b',
+                          color: st.learnedWinRate >= 51.5 ? 'var(--win-text)' : 'var(--text-muted)',
                           paddingTop: '3px',
-                          borderTop: '1px solid #e2e8f0',
+                          borderTop: '1px solid var(--border-subtle)',
                           display: 'flex',
                           justifyContent: 'space-between',
                           fontWeight: 700

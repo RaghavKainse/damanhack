@@ -35,7 +35,7 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
       left: 0,
       width: '100vw',
       height: '100vh',
-      background: 'rgba(15, 23, 42, 0.42)',
+      background: 'var(--modal-overlay)',
       backdropFilter: 'blur(4px)',
       display: 'flex',
       alignItems: 'center',
@@ -47,9 +47,9 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
         maxWidth: '420px',
         width: '100%',
         padding: '22px',
-        background: '#ffffff',
-        border: '1px solid #cbd5e1',
-        boxShadow: '0 20px 40px rgba(15, 23, 42, 0.18)',
+        background: 'var(--bg-card)',
+        border: '1px solid var(--border-strong)',
+        boxShadow: 'var(--glass-shadow)',
         position: 'relative'
       }}>
         {/* Close Button */}
@@ -59,15 +59,15 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
             position: 'absolute',
             top: '14px',
             right: '14px',
-            background: '#f1f5f9',
-            border: '1px solid #e2e8f0',
+            background: 'var(--bg-pill)',
+            border: '1px solid var(--border-subtle)',
             borderRadius: '50%',
             width: '30px',
             height: '30px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#475569',
+            color: 'var(--text-secondary)',
             cursor: 'pointer'
           }}
         >
@@ -79,17 +79,17 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
             width: '36px',
             height: '36px',
             borderRadius: '10px',
-            background: '#ecfdf5',
-            border: '1px solid #a7f3d0',
+            background: 'var(--win-bg)',
+            border: '1px solid var(--win-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#059669'
+            color: 'var(--win-text)'
           }}>
             <PlusCircle size={18} />
           </div>
           <div>
-            <h3 className="font-heading" style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
+            <h3 className="font-heading" style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               {isHi ? 'मैन्युअल राउंड जोड़ें' : 'Add Manual Result'}
             </h3>
           </div>
@@ -98,7 +98,7 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
         <form onSubmit={handleSubmit}>
           {/* Period ID Input */}
           <div style={{ marginBottom: '14px' }}>
-            <label style={{ fontSize: '0.74rem', color: '#475569', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
+            <label style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
               {isHi ? 'पीरियड नंबर' : 'Period Number'}
             </label>
             <input
@@ -108,11 +108,11 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
               className="font-mono"
               style={{
                 width: '100%',
-                background: '#f8fafc',
-                border: '1px solid #cbd5e1',
+                background: 'var(--bg-inset)',
+                border: '1px solid var(--border-strong)',
                 borderRadius: '8px',
                 padding: '8px 12px',
-                color: '#0f172a',
+                color: 'var(--text-primary)',
                 fontSize: '0.9rem',
                 fontWeight: 600,
                 outline: 'none'
@@ -122,7 +122,7 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
 
           {/* Winning Number Selector */}
           <div style={{ marginBottom: '14px' }}>
-            <label style={{ fontSize: '0.74rem', color: '#475569', fontWeight: 700, display: 'block', marginBottom: '8px' }}>
+            <label style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontWeight: 700, display: 'block', marginBottom: '8px' }}>
               {isHi ? 'संख्या चुनें (0 - 9)' : 'Select Number (0 - 9)'}
             </label>
             <div style={{
@@ -148,9 +148,8 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
                       height: '44px',
                       borderRadius: '10px',
                       cursor: 'pointer',
-                      border: isSelected ? '3px solid #0f172a' : 'none',
-                      transform: isSelected ? 'scale(1.05)' : 'none',
-                      boxShadow: isSelected ? '0 4px 12px rgba(15, 23, 42, 0.28)' : 'none'
+                      border: isSelected ? '3px solid var(--text-primary)' : 'none',
+                      transform: isSelected ? 'scale(1.05)' : 'none'
                     }}
                   >
                     {n}
@@ -162,23 +161,23 @@ export default function ManualModal({ isOpen, onClose, onAddResult, lastPeriod, 
 
           {/* Selected Number Details */}
           <div style={{
-            background: '#f8fafc',
-            border: '1px solid #e2e8f0',
+            background: 'var(--bg-inset)',
+            border: '1px solid var(--border-subtle)',
             borderRadius: '10px',
             padding: '10px 14px',
             marginBottom: '16px',
             display: 'flex',
             justifyContent: 'space-around',
             fontSize: '0.82rem',
-            color: '#0f172a'
+            color: 'var(--text-primary)'
           }}>
             <div>
-              <span style={{ color: '#64748b' }}>Size:</span>{' '}
-              <strong style={{ color: classified.bigSmall === 'BIG' ? '#059669' : '#2563eb' }}>{classified.bigSmall}</strong>
+              <span style={{ color: 'var(--text-muted)' }}>Size:</span>{' '}
+              <strong style={{ color: classified.bigSmall === 'BIG' ? 'var(--neon-green)' : 'var(--neon-blue)' }}>{classified.bigSmall}</strong>
             </div>
             <div>
-              <span style={{ color: '#64748b' }}>Color:</span>{' '}
-              <strong style={{ color: classified.color === 'green' ? '#059669' : '#dc2626' }}>
+              <span style={{ color: 'var(--text-muted)' }}>Color:</span>{' '}
+              <strong style={{ color: classified.color === 'green' ? 'var(--neon-green)' : 'var(--neon-red)' }}>
                 {classified.colorLabel}
               </strong>
             </div>

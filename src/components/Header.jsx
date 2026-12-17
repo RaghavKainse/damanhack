@@ -1,31 +1,28 @@
 import React from 'react';
-import { 
-  Volume2, 
-  VolumeX, 
-  Mic, 
-  MicOff, 
-  PlusCircle, 
+import {
+  PlusCircle,
   RefreshCw,
   Globe,
-  Sparkles
+  Sparkles,
+  Moon,
+  Sun
 } from 'lucide-react';
 import { GAME_MODES } from '../utils/api';
 
-function Header({ 
-  selectedGame, 
-  onSelectGame, 
-  isLive, 
-  soundEnabled, 
-  onToggleSound, 
-  voiceEnabled, 
-  onToggleVoice, 
-  language, 
-  onToggleLanguage, 
+function Header({
+  selectedGame,
+  onSelectGame,
+  isLive,
+  theme = 'light',
+  onToggleTheme,
+  language,
+  onToggleLanguage,
   onOpenManual,
   onRefresh,
   isRefreshing
 }) {
   const isHi = language === 'hi';
+  const isDark = theme === 'dark';
   const winGoModes = Object.values(GAME_MODES).filter(g => g.id !== 'Aviator');
 
   return (
@@ -48,13 +45,13 @@ function Header({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <h1 className="font-heading" style={{ fontSize: '1.22rem', fontWeight: 800, letterSpacing: '-0.4px', color: '#0f172a' }}>
-              DAMAN <span style={{ color: '#0284c7' }}>WinGo</span> <span style={{ color: '#059669' }}>AI</span>
+            <h1 className="font-heading" style={{ fontSize: '1.22rem', fontWeight: 800, letterSpacing: '-0.4px', color: 'var(--text-primary)' }}>
+              DAMAN <span style={{ color: 'var(--neon-cyan)' }}>WinGo</span> <span style={{ color: 'var(--neon-green)' }}>AI</span>
             </h1>
             <span style={{
-              background: isLive ? '#ecfdf5' : '#fffbeb',
-              color: isLive ? '#047857' : '#b45309',
-              border: `1px solid ${isLive ? '#a7f3d0' : '#fde68a'}`,
+              background: isLive ? 'var(--win-bg)' : 'var(--warn-bg)',
+              color: isLive ? 'var(--win-text)' : 'var(--warn-text)',
+              border: `1px solid ${isLive ? 'var(--win-border)' : 'var(--warn-border)'}`,
               padding: '2px 8px',
               borderRadius: '6px',
               fontSize: '0.68rem',
@@ -67,7 +64,7 @@ function Header({
                 width: '6px',
                 height: '6px',
                 borderRadius: '50%',
-                background: isLive ? '#059669' : '#d97706'
+                background: isLive ? 'var(--neon-green)' : 'var(--neon-gold)'
               }} />
               {isLive ? 'LIVE' : 'SIM'}
             </span>
@@ -77,10 +74,10 @@ function Header({
         {/* Middle: Game Selector Tabs */}
         <div style={{
           display: 'flex',
-          background: '#f1f5f9',
+          background: 'var(--bg-pill)',
           padding: '4px',
           borderRadius: '10px',
-          border: '1px solid #e2e8f0',
+          border: '1px solid var(--border-subtle)',
           gap: '4px'
         }}>
           {winGoModes.map((g) => {
@@ -90,9 +87,9 @@ function Header({
                 key={g.id}
                 onClick={() => onSelectGame(g.id)}
                 style={{
-                  background: isSelected ? '#ffffff' : 'transparent',
-                  color: isSelected ? '#0f172a' : '#64748b',
-                  border: isSelected ? '1px solid #cbd5e1' : '1px solid transparent',
+                  background: isSelected ? 'var(--bg-card)' : 'transparent',
+                  color: isSelected ? 'var(--text-primary)' : 'var(--text-muted)',
+                  border: isSelected ? '1px solid var(--border-strong)' : '1px solid transparent',
                   boxShadow: isSelected ? '0 1px 3px rgba(15, 23, 42, 0.08)' : 'none',
                   padding: '6px 12px',
                   borderRadius: '7px',
@@ -109,7 +106,7 @@ function Header({
           })}
         </div>
 
-        {/* Right: Quick Action Controls */}
+        {/* Right: Refresh, White/Night Toggle, Lang & Add */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <button
             onClick={onRefresh}
@@ -121,29 +118,20 @@ function Header({
           </button>
 
           <button
-            onClick={onToggleSound}
-            title={soundEnabled ? (isHi ? 'ध्वनि बंद करें' : 'Mute Sound') : (isHi ? 'ध्वनि चालू करें' : 'Unmute Sound')}
+            onClick={onToggleTheme}
+            title={isDark ? (isHi ? 'व्हाइट मोड' : 'White Mode') : (isHi ? 'नाइट मोड' : 'Night Mode')}
             className="btn-secondary"
             style={{
-              padding: '7px 10px',
+              padding: '7px 11px',
               fontSize: '0.8rem',
-              color: soundEnabled ? '#0284c7' : '#94a3b8'
+              gap: '5px',
+              color: isDark ? '#fbbf24' : '#334155'
             }}
           >
-            {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-          </button>
-
-          <button
-            onClick={onToggleVoice}
-            title={voiceEnabled ? (isHi ? 'वॉइस असिस्टेंट बंद करें' : 'Mute Voice') : (isHi ? 'वॉइस असिस्टेंट चालू करें' : 'Enable Voice')}
-            className="btn-secondary"
-            style={{
-              padding: '7px 10px',
-              fontSize: '0.8rem',
-              color: voiceEnabled ? '#059669' : '#94a3b8'
-            }}
-          >
-            {voiceEnabled ? <Mic size={15} /> : <MicOff size={15} />}
+            {isDark ? <Sun size={14} /> : <Moon size={14} />}
+            <span style={{ fontWeight: 700 }}>
+              {isDark ? (isHi ? 'व्हाइट' : 'Light') : (isHi ? 'नाइट' : 'Night')}
+            </span>
           </button>
 
           <button
