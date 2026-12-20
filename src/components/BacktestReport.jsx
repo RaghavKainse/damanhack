@@ -1,3 +1,4 @@
+import ShadowHistorical from './ShadowHistorical.jsx';
 import { useEffect, useState } from 'react';
 import { Activity, ArrowLeft, Download, FlaskConical } from 'lucide-react';
 import report from '../../research/dashboard/report.json';
@@ -62,6 +63,7 @@ export default function BacktestReport() {
         </div>
       </section>
       <HistoricalReplay />
+      <ShadowHistorical />
       <section className="glass-panel backtest-panel" aria-labelledby="backtest-models">
         <div className="backtest-toolbar">
           <h2 id="backtest-models" className="font-heading"><Activity size={20} aria-hidden="true" /> Model comparison</h2>
