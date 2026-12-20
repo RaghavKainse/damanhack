@@ -1,0 +1,50 @@
+{
+  "kind": "historical_simulation_only",
+  "sourceDigest": "459b3e24794915858a5037830cb6b6d5f3cc5dd7985e84164f69bd7821a3ff29",
+  "sideModel": "markov_1",
+  "digitModel": "markov_1",
+  "rounds": [
+    {
+      "issue": "20261124100050943",
+      "previousIssue": "20261124100050942",
+      "predictionSide": "Big",
+      "predictionDigit": 9,
+      "actualDigit": 2
+    },
+    {
+      "issue": "20261124100050944",
+      "previousIssue": "20261124100050943",
+      "predictionSide": "Small",
+      "predictionDigit": 3,
+      "actualDigit": 9
+    },
+    {
+      "issue": "20261124100050945",
+      "previousIssue": "20261124100050944",
+      "predictionSide": "Small",
+      "predictionDigit": 4,
+      "actualDigit": 4
+    },
+    {
+      "issue": "20261124100050946",
+      "previousIssue": "20261124100050945",
+      "predictionSide": "Big",
+      "predictionDigit": 7,
+      "actualDigit": 7
+    },
+    {
+      "issue": "20261124100050947",
+      "previousIssue": "20261124100050946",
+      "predictionSide": "Small",
+      "predictionDigit": 0,
+      "actualDigit": 6
+    },
+    {
+      "issue": "20261124100050948",
+      "previousIssue": "20261124100050947",
+      "predictionSide": "Big",
+      "predictionDigit": 9,
+      "actualDigit": 1
+    }
+  ]
+}
