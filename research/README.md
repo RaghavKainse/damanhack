@@ -32,6 +32,18 @@ python3 research/backtest.py --ledger /private/path/wingo-rounds.sqlite \
 
 The `rounds` table keeps the round ID, prefix length, previous settled ID, actual digit, evaluation phase, initial/fresh label and each functioning model's simulated Big–Small and exact-digit picks and hits. These are **offline walk-forward picks**, not timestamps proving a prediction existed before the original live draw. Picks use only the earlier chronological prefix; the settled result scores them, then updates model state. Reruns replay the prefix to rebuild model state and reports but never overwrite or duplicate ledger entries. An append is transactional. A revised or incomplete stored prefix, a mismatching prior report, or an unsupported schema is rejected. To continue after a successful append use the newest report, not the older first report. Warm-up picks are stored for inspection, not counted as evaluation scores.
 
+## Offline 24-hour comparison
+
+Run this only against saved, settled simulation inputs with verified settlement timestamps:
+
+```sh
+python3 research/compare_24h.py --ledger /private/path/wingo-rounds.sqlite \
+  --settled-at /private/path/verified-settled-at.json \
+  --as-of 2026-12-20T19:00:00+05:30
+```
+
+The timestamp file is a JSON object keyed by ledger issue ID, with a timezone-aware ISO 8601 settlement time for each supplied issue. Verify those times independently; do not derive them from IDs, fallback ingestion times, or today's clock. An empty object means timestamps are unavailable. The report uses the two non-overlapping intervals `(as-of - 24h, as-of]` and `(as-of - 48h, as-of - 24h]`, plus UTC calendar-day segments clipped to that 48-hour range. It reports model and baseline hits/sample, percentage-point changes, and timestamp coverage. No-data results have null accuracy, and even fully timestamped ledger rows do not prove complete game-feed coverage. Warm-up rows are counted for coverage but excluded from accuracy. No input database is changed or pruned.
+
 ## Locked snapshot
 
 The sources are the tracked `data/learning_store.json` and `src/data/seedHistory.js` at main commit `88e01ed7fcedb2abbfc5490729ed16052904f109`. Together they supply 1,553 rows (including duplicates). The 30-second game has 1,323 eligible unique settled outcomes across seven observed dates, November 5–24, 2026. The run discarded 215 duplicate 30-second rows and 15 rows from the 1-minute game. No result was scraped, imputed, or manufactured. The history is incomplete; audit records, snapshots of learned weights, and legacy model scores are not inputs.
