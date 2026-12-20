@@ -23,3 +23,30 @@ class ShadowTest(unittest.TestCase):
     def test_wrong_warmup_boundary_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Warmup"):
             evaluate(self.warmup[:-1], self.first, self.second)
+
+    def test_screen_only_awards_perfect_big_small(self):
+        from unittest.mock import patch
+        import shadow_learning as mod
+
+        class Fixed:
+            def probabilities(self, previous):
+                return {name: [.02] * 5 + [.18] * 5 for name in mod.EXPERTS}, None
+            def observe(self, *args):
+                pass
+
+        first = [[f"2026121010005{i:04d}", 6] for i in range(19)]
+        first.append(["20261211100050001", 7])
+        with patch.object(mod, "Models", Fixed):
+            a = evaluate(self.warmup, first, screen_20=True)
+            self.assertTrue(a["screen_20"]["big_small_pass"])
+            self.assertFalse(a["promotion_eligible"])
+            self.assertEqual(a["batches"][0]["results"]["shadow"], {"big_small_hits": 20, "exact_hits": 0})
+            self.assertEqual(a["batches"][0]["gaps"], 2)
+            first[-1][1] = 1
+            a = evaluate(self.warmup, first, screen_20=True)
+            self.assertFalse(a["screen_20"]["big_small_pass"])
+            self.assertEqual(a["batches"][0]["results"]["shadow"]["big_small_hits"], 19)
+
+    def test_screen_rejects_incomplete_list(self):
+        with self.assertRaisesRegex(ValueError, "first 20"):
+            evaluate(self.warmup, self.first, screen_20=True)
