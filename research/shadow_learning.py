@@ -30,18 +30,22 @@ def checked(rows):
     return rows
 
 
-def evaluate(warmup, first, second):
-    for batch in (warmup, first, second):
+def evaluate(warmup, first, second=None, *, screen_20=False):
+    batches = (warmup, first) if screen_20 else (warmup, first, second)
+    for batch in batches:
         checked(batch)
     if len(warmup) != 2326 or warmup[-1][0] != CUTOFF:
         raise ValueError("Warmup must match the known 2,326-round through-cutoff checkpoint")
-    if not first or not second or not CUTOFF < first[0][0] or first[-1][0] >= second[0][0]:
+    if screen_20:
+        if second is not None or len(first) != 20 or first[0][0] <= CUTOFF:
+            raise ValueError("Screen requires the first 20 eligible post-registration positions only")
+    elif not first or not second or not CUTOFF < first[0][0] or first[-1][0] >= second[0][0]:
         raise ValueError("Two disjoint chronological post-cutoff batches are required")
     model, lookback, rng = Models(), deque(maxlen=2), random.Random(SEED)
     losses = dict.fromkeys(EXPERTS, 0.0)
     prior = None
     reports = []
-    for index, batch in enumerate((warmup, first, second)):
+    for index, batch in enumerate(batches):
         hits = {key: [0, 0] for key in ("shadow", "uniform_random", "expanding_frequency")}
         gaps = 0
         for issue, digit in batch:
@@ -81,20 +85,27 @@ def evaluate(warmup, first, second):
                                 results={name: {"big_small_hits": h[0], "exact_hits": h[1]} for name,h in hits.items()}))
     return dict(simulation_only=True, protocol="shadow-hedge-v1", warmup_sha256=digest(warmup),
                 batches=reports, promotion_eligible=False,
+                **({"screen_20": {"big_small_pass": hits['shadow'][0] == 20,
+                                   "required_big_small_hits": 20}} if screen_20 else {}),
                 caveat="Post-cutoff IDs alone are not prospective provenance. No inference or promotion is automated.")
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    for name in ("warmup", "first", "second", "output"):
+    for name in ("warmup", "first", "output"):
         cli.add_argument("--"+name, type=Path, required=True)
+    cli.add_argument("--second", type=Path)
+    cli.add_argument("--screen-20", action="store_true", help="Only the first 20 locked forward observations")
     cli.add_argument("--warmup-sha256", required=True, help="Canonical digest from the independently verified checkpoint")
     args = cli.parse_args()
+    if args.screen_20 == (args.second is not None):
+        cli.error("specify either --screen-20 or --second, not both")
     try:
-        warmup, first, second = [json.loads(p.read_text()) for p in (args.warmup, args.first, args.second)]
+        warmup, first = [json.loads(p.read_text()) for p in (args.warmup, args.first)]
+        second = json.loads(args.second.read_text()) if args.second else None
         if digest(warmup) != args.warmup_sha256:
             raise ValueError("Warmup digest mismatch")
-        report = evaluate(warmup, first, second)
+        report = evaluate(warmup, first, second, screen_20=args.screen_20)
         with args.output.open("x", encoding="utf-8") as out:
             json.dump(report, out, indent=2, allow_nan=False)
     except (ValueError, OSError) as exc:
