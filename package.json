@@ -11,7 +11,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node tests/prediction_engine.test.js && node tests/aviator_engine.test.js && node tests/walkforward_1000.js",
+    "test": "node tests/prediction_engine.test.js && node tests/aviator_engine.test.js && node tests/walkforward_1000.js && node tests/replay_state.test.js",
     "start:daemon": "node server/learningDaemon.js",
     "start:metrics": "node server/api.js"
   },
