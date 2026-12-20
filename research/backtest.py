@@ -187,7 +187,7 @@ def diagnostics(rows):
         "method": "Two exploratory 1,999-replicate tests (+1 Monte Carlo correction): uniform digit frequencies; exchangeable side labels with actual contiguous issue pairs. Bonferroni threshold 0.025 each. Neither alone establishes predictability."
     }
 
-def evaluate(rows, source_data, warmup=WARMUP, validation=VALIDATION, fresh_start=None):
+def evaluate(rows, source_data, warmup=WARMUP, validation=VALIDATION, fresh_start=None, ledger=None):
     if warmup < 100 or validation < 50 or len(rows) < warmup + validation + 50:
         raise ValueError("need at least 100 warmup, 50 selection and 50 holdout draws")
     if any(b[0] <= a[0] for a,b in zip(rows,rows[1:])):
@@ -208,6 +208,7 @@ def evaluate(rows, source_data, warmup=WARMUP, validation=VALIDATION, fresh_star
         probabilities, features = models.probabilities(previous)
         random_digit, random_side = models.seed.randrange(CLASSES), models.seed.randrange(2)
         phase = "validation" if warmup <= i < cutoff else "holdout" if i >= cutoff else None
+        picks = {} if ledger is not None and i >= ledger.offset else None
         for name, family in MODEL_SPEC:
             if name in failures:
                 continue
@@ -215,12 +216,20 @@ def evaluate(rows, source_data, warmup=WARMUP, validation=VALIDATION, fresh_star
                 prob = probabilities[name]
                 if len(prob) != CLASSES or any(not math.isfinite(p) or p <= 0 for p in prob) or abs(sum(prob)-1) > 1e-9:
                     raise ValueError("invalid probability distribution")
-                if phase:
+                if phase or picks is not None:
                     number_pick = random_digit if name == "uniform_random" else max(range(10), key=prob.__getitem__)
                     side_pick = random_side if name == "uniform_random" else sum(prob[5:]) > 0.5 + 1e-12
-                    outcomes[phase][name].append(output_score(prob, digit, number_pick, side_pick))
+                    if phase:
+                        outcomes[phase][name].append(output_score(prob, digit, number_pick, side_pick))
+                    if picks is not None:
+                        picks[name] = {"big_small": "Big" if side_pick else "Small",
+                                       "exact_number": number_pick,
+                                       "big_small_correct": bool(side_pick == (digit >= 5)),
+                                       "exact_number_correct": number_pick == digit}
             except (ArithmeticError, ValueError) as exc:
                 failures[name] = {"issue": issue, "phase": phase or "warmup", "error": str(exc)}
+        if picks is not None:
+            ledger.add(i, issue, digit, prior_id, phase or "warmup", picks)
         if "online_softmax" not in failures:
             models.observe(digit, previous, probabilities["online_softmax"], features)
         else:
@@ -305,7 +314,12 @@ def main():
     p.add_argument("--seed-history", type=Path, default=Path("src/data/seedHistory.js"))
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--prior-report", type=Path, help="Fail if locked training or selection prefix changed")
+    p.add_argument("--ledger", type=Path, help="Append simulation rounds to a local SQLite audit ledger")
     args = p.parse_args()
+    if args.output.exists():
+        p.error("output already exists; choose a new report path")
+    if args.ledger and args.ledger.resolve() in {args.output.resolve(), args.store.resolve(), args.seed_history.resolve(), *( [args.prior_report.resolve()] if args.prior_report else [])}:
+        p.error("ledger must be a separate file")
     raw = args.seed_history.read_text(encoding="utf-8")
     match = re.search(r"export\s+const\s+INITIAL_SEED_HISTORY\s*=\s*(\[.*?\])\s*;?\s*$", raw, re.S)
     if not match:
@@ -320,10 +334,18 @@ def main():
         n = lock["data"]["draws"]
         if len(rows) < n or digest(rows[:n]) != lock["data"]["canonical_sha256"]:
             p.error("previously scored rounds changed; only append to an existing evaluation series")
-    report = evaluate(rows, source, fresh_start=n)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("x", encoding="utf-8") as output:
-        output.write(json.dumps(report, indent=2, allow_nan=False)+"\n")
+    def write_report(report):
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with args.output.open("x", encoding="utf-8") as output:
+            output.write(json.dumps(report, indent=2, allow_nan=False)+"\n")
+
+    if args.ledger:
+        from round_ledger import open_ledger
+        with open_ledger(args.ledger, rows, n) as ledger:
+            fresh_start = n if n is not None else ledger.offset or None
+            write_report(evaluate(rows, source, fresh_start=fresh_start, ledger=ledger))
+    else:
+        write_report(evaluate(rows, source, fresh_start=n))
 
 if __name__ == "__main__":
     main()
