@@ -3,6 +3,7 @@ import { Activity, ArrowLeft, Download, FlaskConical } from 'lucide-react';
 import report from '../../research/dashboard/report.json';
 import reportUrl from '../../research/dashboard/report.json?url';
 import './BacktestReport.css';
+import ShadowHistorical from './ShadowHistorical.jsx';
 
 const fmt = new Intl.NumberFormat('en-IN');
 const pct = value => Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : '—';
@@ -60,6 +61,7 @@ export default function BacktestReport() {
           <article><h2>Final holdout</h2><b>{fmt.format(report.split.holdout_rows)}</b><p>Later rounds excluded from model selection</p></article>
         </div>
       </section>
+        <ShadowHistorical />
       <section className="glass-panel backtest-panel" aria-labelledby="backtest-models">
         <div className="backtest-toolbar">
           <h2 id="backtest-models" className="font-heading"><Activity size={20} aria-hidden="true" /> Model comparison</h2>
