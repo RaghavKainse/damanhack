@@ -18,6 +18,20 @@ python3 research/backtest.py --store /path/to/new/learning_store.json \
 
 If the input has not added any new rounds, stop rather than repeat experiments. Never replace prior scores. Duplicate IDs deduplicate; conflicting outcomes or a changed historical prefix fail closed. A non-append revision needs a separately documented benchmark, not a silently reset holdout. New results are scored before being used for subsequent predictions. Reports include a separately scored `fresh_append` section on extension runs so cumulative accuracy cannot hide performance on fresh data. The standalone dashboard shows the original locked run; subsequent reports can be inspected as JSON.
 
+## Per-round SQLite audit ledger (optional)
+
+Add `--ledger /private/path/wingo-rounds.sqlite` to the offline command and reuse the same database when a verified historical snapshot is extended. Keep the database and timestamped output reports outside the repo. For example:
+
+```sh
+python3 research/backtest.py --ledger /private/path/wingo-rounds.sqlite \
+  --output /private/path/first.json
+python3 research/backtest.py --ledger /private/path/wingo-rounds.sqlite \
+  --store /path/to/new/learning_store.json --seed-history /path/to/seedHistory.js \
+  --prior-report /private/path/first.json --output /private/path/second.json
+```
+
+The `rounds` table keeps the round ID, prefix length, previous settled ID, actual digit, evaluation phase, initial/fresh label and each functioning model's simulated Big–Small and exact-digit picks and hits. These are **offline walk-forward picks**, not timestamps proving a prediction existed before the original live draw. Picks use only the earlier chronological prefix; the settled result scores them, then updates model state. Reruns replay the prefix to rebuild model state and reports but never overwrite or duplicate ledger entries. An append is transactional. A revised or incomplete stored prefix, a mismatching prior report, or an unsupported schema is rejected. To continue after a successful append use the newest report, not the older first report. Warm-up picks are stored for inspection, not counted as evaluation scores.
+
 ## Locked snapshot
 
 The sources are the tracked `data/learning_store.json` and `src/data/seedHistory.js` at main commit `88e01ed7fcedb2abbfc5490729ed16052904f109`. Together they supply 1,553 rows (including duplicates). The 30-second game has 1,323 eligible unique settled outcomes across seven observed dates, November 5–24, 2026. The run discarded 215 duplicate 30-second rows and 15 rows from the 1-minute game. No result was scraped, imputed, or manufactured. The history is incomplete; audit records, snapshots of learned weights, and legacy model scores are not inputs.
